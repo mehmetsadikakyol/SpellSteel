@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using ForgeOfMagic.Cards;
+using ForgeOfMagic.Network;
+
+namespace ForgeOfMagic.Core
+{
+    public class GameManager : MonoBehaviour
+    {
+        public static GameManager Instance { get; private set; }
+
+        // ── Events (UI'lar bunlara subscribe olur) ───────
+        public event Action<GameSnapshot> OnSnapshotChanged;
+        public event Action<string>       OnError;
+
+        // ── State ────────────────────────────────────────
+        public GameSnapshot CurrentSnapshot { get; private set; }
+
+        GameEngine _engine;
+        string     _selectedHandIndex   = null;   // seçili el kartı indexi (string çünkü nullable int yok)
+        string     _selectedMinionId    = null;   // seçili board minionu
+
+        // ── Config ───────────────────────────────────────
+        [Header("Starting Config")]
+        public string startingRace   = "human";
+        public string startingHeroId = "hero_paladin_001";
+
+        // ── Lifecycle ────────────────────────────────────
+
+        void Awake()
+        {
+            if (Instance != null) { Destroy(gameObject); return; }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+
+        void Start()
+        {
+            LoadAndStartGame();
+        }
+
+        // ── Game Init ────────────────────────────────────
+
+        public void LoadAndStartGame()
+        {
+            var api = ApiClient.Instance;
+            if (api == null) { Debug.LogError("ApiClient not found in scene!"); return; }
+
+            List<CardData> loadedCards = null;
+            HeroData       loadedHero  = null;
+            int            pending     = 2;
+
+            api.GetCards(startingRace, cards =>
+            {
+                loadedCards = cards;
+                if (--pending == 0) StartGame(loadedCards, loadedHero);
+            },
+            err => OnError?.Invoke($"Cards load failed: {err}"));
+
+            api.GetHero(startingHeroId, hero =>
+            {
+                loadedHero = hero;
+                if (--pending == 0) StartGame(loadedCards, loadedHero);
+            },
+            err => OnError?.Invoke($"Hero load failed: {err}"));
+        }
+
+        void StartGame(List<CardData> deck, HeroData hero)
+        {
+            _engine = new GameEngine(deck, hero);
+            ClearSelection();
+            Publish(_engine.Snapshot());
+            Debug.Log("Game started!");
+        }
+
+        // ── Player Actions ───────────────────────────────
+
+        public void SelectHandCard(int index)
+        {
+            if (_engine == null || !_engine.CanPlayCard(index)) return;
+            _selectedHandIndex = index.ToString();
+            _selectedMinionId  = null;
+        }
+
+        public void SelectBoardMinion(string instanceId)
+        {
+            if (_engine == null) return;
+
+            if (_selectedMinionId == instanceId)
+            {
+                ClearSelection(); return;
+            }
+
+            if (_engine.CanAttack(instanceId))
+            {
+                _selectedMinionId  = instanceId;
+                _selectedHandIndex = null;
+            }
+            else
+            {
+                ClearSelection();
+            }
+        }
+
+        public void PlaySelectedCard()
+        {
+            if (_selectedHandIndex == null) return;
+            var snap = _engine.PlayCard(int.Parse(_selectedHandIndex));
+            ClearSelection();
+            Publish(snap);
+        }
+
+        public void AttackTarget(string targetId)
+        {
+            if (_selectedMinionId == null) return;
+            var snap = _engine.AttackTarget(_selectedMinionId, targetId);
+            ClearSelection();
+            Publish(snap);
+        }
+
+        public void EndTurn()
+        {
+            if (_engine == null) return;
+            ClearSelection();
+            var snap = _engine.EndTurn();
+            Publish(snap);
+        }
+
+        public void RestartGame() => LoadAndStartGame();
+
+        // ── Queries ──────────────────────────────────────
+
+        public bool IsHandCardSelected(int index)   => _selectedHandIndex == index.ToString();
+        public bool IsMinionSelected(string id)     => _selectedMinionId == id;
+        public bool HasHandSelection()              => _selectedHandIndex != null;
+        public bool HasMinionSelection()            => _selectedMinionId != null;
+
+        // ── Helpers ──────────────────────────────────────
+
+        void ClearSelection()
+        {
+            _selectedHandIndex = null;
+            _selectedMinionId  = null;
+        }
+
+        void Publish(GameSnapshot snap)
+        {
+            CurrentSnapshot = snap;
+            OnSnapshotChanged?.Invoke(snap);
+        }
+    }
+}

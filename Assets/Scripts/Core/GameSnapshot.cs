@@ -1,0 +1,47 @@
+using System.Collections.Generic;
+using ForgeOfMagic.Cards;
+
+namespace ForgeOfMagic.Core
+{
+    public class PlayerSnapshot
+    {
+        public HeroData          Hero      { get; set; }
+        public int               Health    { get; set; }
+        public int               Armor     { get; set; }
+        public int               Mana      { get; set; }
+        public int               MaxMana   { get; set; }
+        public List<CardData>    Hand      { get; set; }
+        public List<BoardMinion> Board     { get; set; }
+        public int               DeckCount { get; set; }
+        public int               Fatigue   { get; set; }
+    }
+
+    public class OpponentSnapshot
+    {
+        public HeroData          Hero      { get; set; }
+        public int               Health    { get; set; }
+        public int               Armor     { get; set; }
+        public List<BoardMinion> Board     { get; set; }
+        public int               DeckCount { get; set; }
+        public int               HandCount { get; set; }
+    }
+
+    public class OpponentEvent
+    {
+        public string EventType { get; set; }  // "minion" | "spell" | "attack"
+        public string Name      { get; set; }
+        public string ImageUrl  { get; set; }
+    }
+
+    public class GameSnapshot
+    {
+        public PlayerSnapshot       Player         { get; set; }
+        public OpponentSnapshot     Opponent       { get; set; }
+        public string               Active         { get; set; }  // "player" | "opponent"
+        public int                  Turn           { get; set; }
+        public string               Status         { get; set; }  // "active" | "finished"
+        public string               Winner         { get; set; }  // "player" | "opponent" | null
+        public List<string>         Log            { get; set; }
+        public List<OpponentEvent>  OpponentEvents { get; set; }
+    }
+}
