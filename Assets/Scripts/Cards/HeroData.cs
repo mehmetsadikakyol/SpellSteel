@@ -17,6 +17,8 @@ namespace ForgeOfMagic.Cards
         public string    name;
         public string    title;
         public string    image_url;
+        public int       health;
+        public int       armor;
         public HeroPower hero_power;
     }
 }

@@ -41,6 +41,8 @@ namespace ForgeOfMagic.Core
             var deck = Shuffle(playerDeck.Concat(playerDeck).ToList());
             foreach (var c in deck) _player.Deck.Enqueue(c);
             _player.Hero    = playerHero;
+            _player.Health  = playerHero.health > 0 ? playerHero.health : 30;
+            _player.Armor   = playerHero.armor;
             _player.Mana    = 1;
             _player.MaxMana = 1;
 
