@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using ForgeOfMagic.Cards;
+using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
@@ -11,21 +12,39 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI nameText;
         public TextMeshProUGUI healthText;
         public TextMeshProUGUI armorText;
-        public Image           portrait;
+        public Image           portrait;       // mask container
+        public Image           portraitImage;  // gerçek görsel (Portrait'in child'ı)
         public Button          heroButton;
+
+        string _lastImageUrl;
 
         public void Refresh(HeroData hero, int health, int armor)
         {
             if (nameText)   nameText.text   = hero?.name ?? "—";
             if (healthText) healthText.text = health.ToString();
-            if (armorText)  armorText.gameObject.SetActive(armor > 0);
-            if (armorText)  armorText.text  = armor.ToString();
+
+            if (armorText)
+            {
+                armorText.gameObject.SetActive(armor > 0);
+                armorText.text = armor.ToString();
+            }
+
+            // Görseli yalnızca URL değişince yükle
+            var targetImage = portraitImage != null ? portraitImage : portrait;
+            if (targetImage != null && hero?.image_url != _lastImageUrl)
+            {
+                _lastImageUrl = hero?.image_url;
+                if (!string.IsNullOrEmpty(hero?.image_url))
+                    ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
+            }
         }
 
         public void SetAttackTarget(bool isTarget)
         {
-            // İleride glow efekti buradan tetiklenecek
-            if (heroButton) heroButton.targetGraphic.color = isTarget ? Color.red : Color.white;
+            if (heroButton)
+                heroButton.targetGraphic.color = isTarget
+                    ? new Color(1f, 0.2f, 0.2f)
+                    : Color.white;
         }
     }
 }
