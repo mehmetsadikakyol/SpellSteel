@@ -13,9 +13,10 @@ namespace ForgeOfMagic.Board
     public class BoardController : MonoBehaviour
     {
         [Header("Zones")]
-        public Transform opponentBoardZone;
-        public Transform playerBoardZone;
-        public Transform playerHandZone;
+        public Transform           opponentBoardZone;
+        public Transform           playerBoardZone;
+        public Transform           playerHandZone;
+        public HandLayoutController handLayout;
 
         [Header("Hero UI")]
         public HeroView playerHeroView;
@@ -68,13 +69,18 @@ namespace ForgeOfMagic.Board
         void RefreshHand(GameSnapshot snap)
         {
             ClearChildren(playerHandZone);
+            var cardObjects = new System.Collections.Generic.List<GameObject>();
+
             for (int i = 0; i < snap.Player.Hand.Count; i++)
             {
-                int   capturedIndex = i;
-                var   cardGO        = Instantiate(cardPrefab, playerHandZone);
-                var   cardView      = cardGO.GetComponent<CardView>();
+                int capturedIndex = i;
+                var cardGO        = Instantiate(cardPrefab, playerHandZone);
+                var cardView      = cardGO.GetComponent<CardView>();
                 cardView?.Setup(snap.Player.Hand[i], capturedIndex);
+                cardObjects.Add(cardGO);
             }
+
+            handLayout?.ArrangeCards(cardObjects);
         }
 
         // ── Boards ───────────────────────────────────────
