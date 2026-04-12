@@ -105,7 +105,18 @@ namespace ForgeOfMagic.Board
             // 3. Canvas'ı bul — backGO world space'de çalışsın
             var canvas = GetComponentInParent<Canvas>();
 
-            // 5. Yeni kartın arka yüzünü Canvas'a bağla, DeckPile world pozisyonundan başlat
+            // Layout settle olması için bir frame bekle
+            yield return null;
+
+            // Deck ve hedef pozisyonları layout sonrası hesapla
+            Vector3 startWorld = playerDeckPileRect.position;
+            // targets alt-orta pivot (0.5,0) — merkeze çevirmek için cardHeight/2 ekle
+            Vector3 endWorld   = handRT.TransformPoint(new Vector3(
+                targets[n - 1].x,
+                targets[n - 1].y + handLayout.cardHeight / 2f,
+                0f));
+
+            // 5. Yeni kartın arka yüzünü Canvas'a bağla
             var backGO = new GameObject("CardBack_Fly");
             backGO.transform.SetParent(canvas.transform, false);
             backGO.transform.SetAsLastSibling();
@@ -113,25 +124,21 @@ namespace ForgeOfMagic.Board
             backImg.sprite = cardBackSprite;
             var backRT    = backGO.GetComponent<RectTransform>();
             backRT.sizeDelta  = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
-            backRT.pivot      = new Vector2(0.5f, 0f);
+            backRT.pivot      = new Vector2(0.5f, 0.5f); // merkez pivot — position deck merkezi ile eşleşir
             backRT.localScale = new Vector3(0.5f, 0.5f, 1f);
-
-            Vector3 startWorld = playerDeckPileRect.position;
-            Vector3 endWorld   = handRT.TransformPoint(new Vector3(targets[n - 1].x, targets[n - 1].y, 0f));
             backGO.transform.position = startWorld;
 
             // 6. Yeni kartın ön yüzünü hedef pozisyonda gizli oluştur
             var newCardGO   = Instantiate(cardPrefab, playerHandZone);
             var newCardView = newCardGO.GetComponent<CardView>();
             newCardView?.Setup(snap.Player.Hand[n - 1], n - 1);
-            // Setup içindeki AnimateScale coroutine'ini durdur, scale'i sıfırla
             newCardView?.StopAllCoroutines();
             var newCardRT        = newCardGO.GetComponent<RectTransform>();
             newCardRT.sizeDelta  = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
             newCardRT.pivot      = new Vector2(0.5f, 0f);
             newCardRT.anchoredPosition = targets[n - 1];
-            newCardRT.localScale = new Vector3(0f, 1f, 1f); // scaleX=0 → gizli
-            newCardGO.transform.SetSiblingIndex(0); // en üstte
+            newCardRT.localScale = new Vector3(0f, 1f, 1f);
+            newCardGO.transform.SetSiblingIndex(0);
 
             // ── Animasyon döngüsü ────────────────────────
             float moveDuration  = 0.45f;
