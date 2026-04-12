@@ -135,6 +135,7 @@ namespace ForgeOfMagic.Core
         public bool IsMinionSelected(string id)     => _selectedMinionId == id;
         public bool HasHandSelection()              => _selectedHandIndex != null;
         public bool HasMinionSelection()            => _selectedMinionId != null;
+        public void ClearHandSelection()            => _selectedHandIndex = null;
 
         // ── Helpers ──────────────────────────────────────
 

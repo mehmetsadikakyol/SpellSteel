@@ -10,19 +10,24 @@ namespace ForgeOfMagic.Board
     public class HandLayoutController : MonoBehaviour
     {
         [Header("Layout")]
-        public float cardWidth       = 210f;
-        public float cardHeight      = 315f;
-        public float maxTotalWidth   = 1400f; // PlayerHand zone genişliği
-        public float minSpacing      = -80f;  // maksimum overlap
-        public float normalSpacing   = 20f;   // az kartta boşluk
+        public float cardWidth     = 210f;
+        public float cardHeight    = 315f;
+        public float normalSpacing = 20f;   // az kartta boşluk
+
+        RectTransform _rt;
+
+        void Awake()
+        {
+            _rt = GetComponent<RectTransform>();
+        }
 
         public void ArrangeCards(List<GameObject> cards)
         {
             int n = cards.Count;
             if (n == 0) return;
 
-            // Toplam genişliği hesapla
-            float spacing   = CalculateSpacing(n);
+            float zoneWidth = _rt != null ? _rt.rect.width : 1200f;
+            float spacing   = CalculateSpacing(n, zoneWidth);
             float totalWidth = cardWidth + (n - 1) * (cardWidth + spacing);
             float startX    = -totalWidth / 2f + cardWidth / 2f;
 
@@ -32,21 +37,25 @@ namespace ForgeOfMagic.Board
                 if (rt == null) continue;
 
                 rt.sizeDelta        = new Vector2(cardWidth, cardHeight);
-                rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), 0);
+                rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f);
                 rt.localScale       = Vector3.one;
 
-                // Hover için z-order — seçili kart üste çıksın
-                cards[i].transform.SetSiblingIndex(i);
+                // Soldaki kart üstte olsun (overlap'ta sol kart görünsün)
+                cards[i].transform.SetSiblingIndex(n - 1 - i);
             }
         }
 
-        float CalculateSpacing(int n)
+        float CalculateSpacing(int n, float zoneWidth)
         {
-            if (n <= 5) return normalSpacing;
+            // Tüm kartlar sığıyorsa normal spacing kullan
+            float totalWithNormal = cardWidth + (n - 1) * (cardWidth + normalSpacing);
+            if (totalWithNormal <= zoneWidth) return normalSpacing;
 
-            // n=5'ten n=10'a doğru spacing lineer azalır
-            float t = Mathf.Clamp01((n - 5) / 5f);
-            return Mathf.Lerp(normalSpacing, minSpacing, t);
+            // Sığmıyorsa: zone genişliğine tam sığacak spacing hesapla
+            // totalWidth = cardWidth + (n-1) * (cardWidth + spacing) = zoneWidth
+            // spacing = (zoneWidth - cardWidth) / (n-1) - cardWidth
+            float spacing = (zoneWidth - cardWidth) / (n - 1) - cardWidth;
+            return spacing; // negatif olabilir (overlap)
         }
     }
 }
