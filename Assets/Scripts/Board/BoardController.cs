@@ -27,6 +27,10 @@ namespace ForgeOfMagic.Board
         public ManaDisplay manaDisplay;
         public TextMeshProUGUI battleLogText;
 
+        [Header("Deck")]
+        public TextMeshProUGUI playerDeckCountText;
+        public TextMeshProUGUI opponentDeckCountText;
+
         [Header("Prefabs")]
         public GameObject cardPrefab;
         public GameObject minionPrefab;
@@ -55,6 +59,9 @@ namespace ForgeOfMagic.Board
             playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
             manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
+
+            if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
+            if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
             endTurnButton.interactable = snap.Status == "active";
 
