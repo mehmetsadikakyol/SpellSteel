@@ -108,10 +108,6 @@ namespace ForgeOfMagic.Board
             RectTransformUtility.ScreenPointToLocalPointInRectangle(handRT, screenPoint, cam, out Vector2 deckLocalPos);
             deckLocalPos.y = -handLayout.cardHeight / 2f; // pivot alt-orta
 
-            // 4. Mevcut kartları yeni hedeflerine doğru başlat (sibling order güncelle)
-            for (int i = 0; i < existingCards.Count; i++)
-                existingCards[i].SetSiblingIndex(n - 1 - i);
-
             // 5. Yeni kartın arka yüzünü deck pozisyonunda oluştur
             var backGO = new GameObject("CardBack_Fly");
             backGO.transform.SetParent(playerHandZone, false);
@@ -122,6 +118,7 @@ namespace ForgeOfMagic.Board
             backRT.sizeDelta        = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
             backRT.pivot            = new Vector2(0.5f, 0f);
             backRT.anchoredPosition = deckLocalPos;
+            backGO.transform.SetAsLastSibling(); // uçan kart hep en üstte
 
             // 6. Yeni kartın ön yüzünü hedef pozisyonda gizli oluştur
             var newCardGO   = Instantiate(cardPrefab, playerHandZone);
@@ -197,14 +194,9 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
 
-            // Temizle & son hale getir
+            // Animasyon bitti — ели temiz rebuild et (sibling order dahil)
             if (backGO != null) Destroy(backGO);
-            if (newCardRT != null) newCardRT.localScale = Vector3.one;
-
-            // Tüm kartları kesin pozisyonlara otur
-            for (int i = 0; i < existingCards.Count; i++)
-                if (existingCards[i] != null)
-                    existingCards[i].anchoredPosition = targets[i];
+            RefreshHand(snap);
         }
 
         // ── Hand ─────────────────────────────────────────
