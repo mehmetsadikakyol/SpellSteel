@@ -114,7 +114,7 @@ namespace ForgeOfMagic.Board
             var backRT    = backGO.GetComponent<RectTransform>();
             backRT.sizeDelta  = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
             backRT.pivot      = new Vector2(0.5f, 0f);
-            backRT.localScale = new Vector3(1f, 0.5f, 1f);
+            backRT.localScale = new Vector3(0.5f, 0.5f, 1f);
 
             Vector3 startWorld = playerDeckPileRect.position;
             Vector3 endWorld   = handRT.TransformPoint(new Vector3(targets[n - 1].x, targets[n - 1].y, 0f));
@@ -195,8 +195,8 @@ namespace ForgeOfMagic.Board
                 }
                 else if (backGO != null)
                 {
-                    // Flip başlamadan önce sadece Y büyür
-                    backRT.localScale = new Vector3(1f, scaleY, 1f);
+                    // Flip başlamadan önce X ve Y birlikte büyür
+                    backRT.localScale = new Vector3(scaleY, scaleY, 1f);
                 }
 
                 yield return null;
