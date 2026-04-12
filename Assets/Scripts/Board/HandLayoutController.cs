@@ -10,8 +10,8 @@ namespace ForgeOfMagic.Board
     public class HandLayoutController : MonoBehaviour
     {
         [Header("Layout")]
-        public float cardWidth       = 220f;
-        public float cardHeight      = 310f;
+        public float cardWidth       = 210f;
+        public float cardHeight      = 315f;
         public float maxTotalWidth   = 1400f; // PlayerHand zone genişliği
         public float minSpacing      = -80f;  // maksimum overlap
         public float normalSpacing   = 20f;   // az kartta boşluk
