@@ -102,23 +102,23 @@ namespace ForgeOfMagic.Board
             // 2. Yeni hedef pozisyonları hesapla
             Vector2[] targets = handLayout.CalculatePositions(n);
 
-            // 3. Deck pozisyonunu handZone local space'e çevir
-            Camera cam = Camera.main;
-            Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(cam, playerDeckPileRect.position);
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(handRT, screenPoint, cam, out Vector2 deckLocalPos);
-            deckLocalPos.y = -handLayout.cardHeight / 2f; // pivot alt-orta
+            // 3. Canvas'ı bul — backGO world space'de çalışsın
+            var canvas = GetComponentInParent<Canvas>();
 
-            // 5. Yeni kartın arka yüzünü deck pozisyonunda oluştur
+            // 5. Yeni kartın arka yüzünü Canvas'a bağla, DeckPile world pozisyonundan başlat
             var backGO = new GameObject("CardBack_Fly");
-            backGO.transform.SetParent(playerHandZone, false);
+            backGO.transform.SetParent(canvas.transform, false);
             backGO.transform.SetAsLastSibling();
             var backImg = backGO.AddComponent<Image>();
             backImg.sprite = cardBackSprite;
-            var backRT     = backGO.GetComponent<RectTransform>();
-            backRT.sizeDelta        = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
-            backRT.pivot            = new Vector2(0.5f, 0f);
-            backRT.anchoredPosition = deckLocalPos;
-            backGO.transform.SetAsLastSibling(); // uçan kart hep en üstte
+            var backRT    = backGO.GetComponent<RectTransform>();
+            backRT.sizeDelta  = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            backRT.pivot      = new Vector2(0.5f, 0f);
+            backRT.localScale = new Vector3(1f, 0.5f, 1f);
+
+            Vector3 startWorld = playerDeckPileRect.position;
+            Vector3 endWorld   = handRT.TransformPoint(new Vector3(targets[n - 1].x, targets[n - 1].y, 0f));
+            backGO.transform.position = startWorld;
 
             // 6. Yeni kartın ön yüzünü hedef pozisyonda gizli oluştur
             var newCardGO   = Instantiate(cardPrefab, playerHandZone);
@@ -159,9 +159,12 @@ namespace ForgeOfMagic.Board
                     existingCards[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], targets[i], moveEase);
                 }
 
-                // Arka yüzü hareket ettir
+                // Arka yüzü hareket ettir (world space)
                 if (backGO != null)
-                    backRT.anchoredPosition = Vector2.LerpUnclamped(deckLocalPos, targets[n - 1], moveEase);
+                    backGO.transform.position = Vector3.LerpUnclamped(startWorld, endWorld, moveEase);
+
+                // Y scale: deste boyutundan (0.5) tam boya (1) büyü
+                float scaleY = Mathf.Lerp(0.5f, 1f, moveEase);
 
                 // Flip zamanı geldiyse
                 float flipElapsed = elapsed - flipDelay;
@@ -171,10 +174,10 @@ namespace ForgeOfMagic.Board
 
                     if (ft < 0.5f)
                     {
-                        // Arka yüz: scaleX 1 → 0 (90 dereceye kadar)
-                        float s = 1f - ft * 2f;
+                        // Arka yüz: scaleX 1 → 0, scaleY büyümeye devam
+                        float sx = 1f - ft * 2f;
                         if (backGO != null)
-                            backRT.localScale = new Vector3(s, 1f, 1f);
+                            backRT.localScale = new Vector3(sx, scaleY, 1f);
                     }
                     else
                     {
@@ -184,11 +187,16 @@ namespace ForgeOfMagic.Board
                             if (backGO != null) Destroy(backGO);
                             flipped = true;
                         }
-                        // Ön yüz: scaleX 0 → 1 (90 dereceden 0'a)
-                        float s = (ft - 0.5f) * 2f;
+                        // Ön yüz: scaleX 0 → 1
+                        float sx = (ft - 0.5f) * 2f;
                         if (newCardRT != null)
-                            newCardRT.localScale = new Vector3(s, 1f, 1f);
+                            newCardRT.localScale = new Vector3(sx, 1f, 1f);
                     }
+                }
+                else if (backGO != null)
+                {
+                    // Flip başlamadan önce sadece Y büyür
+                    backRT.localScale = new Vector3(1f, scaleY, 1f);
                 }
 
                 yield return null;
