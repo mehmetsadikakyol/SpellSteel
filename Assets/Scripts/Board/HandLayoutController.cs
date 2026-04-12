@@ -21,6 +21,19 @@ namespace ForgeOfMagic.Board
             _rt = GetComponent<RectTransform>();
         }
 
+        public Vector2[] CalculatePositions(int n)
+        {
+            if (n == 0) return new Vector2[0];
+            float zoneWidth  = _rt != null ? _rt.rect.width : 1200f;
+            float spacing    = CalculateSpacing(n, zoneWidth);
+            float totalWidth = cardWidth + (n - 1) * (cardWidth + spacing);
+            float startX     = -totalWidth / 2f + cardWidth / 2f;
+            var   positions  = new Vector2[n];
+            for (int i = 0; i < n; i++)
+                positions[i] = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f);
+            return positions;
+        }
+
         public void ArrangeCards(List<GameObject> cards)
         {
             int n = cards.Count;

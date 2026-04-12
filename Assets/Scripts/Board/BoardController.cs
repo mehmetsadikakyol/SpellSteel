@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,16 +7,12 @@ using ForgeOfMagic.Core;
 
 namespace ForgeOfMagic.Board
 {
-    /// <summary>
-    /// Sahnenin kök controller'ı. GameManager snapshot'larına subscribe olur,
-    /// tüm alt zone'ları günceller.
-    /// </summary>
     public class BoardController : MonoBehaviour
     {
         [Header("Zones")]
-        public Transform           opponentBoardZone;
-        public Transform           playerBoardZone;
-        public Transform           playerHandZone;
+        public Transform            opponentBoardZone;
+        public Transform            playerBoardZone;
+        public Transform            playerHandZone;
         public HandLayoutController handLayout;
 
         [Header("Hero UI")]
@@ -23,17 +20,21 @@ namespace ForgeOfMagic.Board
         public HeroView opponentHeroView;
 
         [Header("HUD")]
-        public Button      endTurnButton;
-        public ManaDisplay manaDisplay;
+        public Button          endTurnButton;
+        public ManaDisplay     manaDisplay;
         public TextMeshProUGUI battleLogText;
 
         [Header("Deck")]
+        public RectTransform   playerDeckPileRect;
         public TextMeshProUGUI playerDeckCountText;
         public TextMeshProUGUI opponentDeckCountText;
+        public Sprite          cardBackSprite;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
         public GameObject minionPrefab;
+
+        int _prevPlayerDeckCount = -1;
 
         // ── Lifecycle ────────────────────────────────────
 
@@ -65,10 +66,145 @@ namespace ForgeOfMagic.Board
 
             endTurnButton.interactable = snap.Status == "active";
 
-            RefreshHand(snap);
+            bool cardDrawn = _prevPlayerDeckCount > 0 && snap.Player.DeckCount < _prevPlayerDeckCount;
+            _prevPlayerDeckCount = snap.Player.DeckCount;
+
+            if (cardDrawn && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
+                StartCoroutine(DrawCardAnimation(snap));
+            else
+                RefreshHand(snap);
+
             RefreshPlayerBoard(snap);
             RefreshOpponentBoard(snap);
             RefreshBattleLog(snap);
+        }
+
+        // ── Draw Card Animation ───────────────────────────
+
+        IEnumerator DrawCardAnimation(GameSnapshot snap)
+        {
+            int n     = snap.Player.Hand.Count;
+            int prevN = n - 1;
+
+            // 1. Mevcut kartların pozisyonlarını kaydet (soldan sağa sırala)
+            var handRT        = (RectTransform)playerHandZone;
+            var existingCards = new List<RectTransform>();
+            foreach (RectTransform child in playerHandZone)
+                existingCards.Add(child);
+
+            // Sibling sırası sağdan sola — X'e göre sıralayarak soldan sağa al
+            existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+
+            var oldPositions = new Vector2[existingCards.Count];
+            for (int i = 0; i < existingCards.Count; i++)
+                oldPositions[i] = existingCards[i].anchoredPosition;
+
+            // 2. Yeni hedef pozisyonları hesapla
+            Vector2[] targets = handLayout.CalculatePositions(n);
+
+            // 3. Deck pozisyonunu handZone local space'e çevir
+            Camera cam = Camera.main;
+            Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(cam, playerDeckPileRect.position);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(handRT, screenPoint, cam, out Vector2 deckLocalPos);
+            deckLocalPos.y = -handLayout.cardHeight / 2f; // pivot alt-orta
+
+            // 4. Mevcut kartları yeni hedeflerine doğru başlat (sibling order güncelle)
+            for (int i = 0; i < existingCards.Count; i++)
+                existingCards[i].SetSiblingIndex(n - 1 - i);
+
+            // 5. Yeni kartın arka yüzünü deck pozisyonunda oluştur
+            var backGO = new GameObject("CardBack_Fly");
+            backGO.transform.SetParent(playerHandZone, false);
+            backGO.transform.SetAsLastSibling();
+            var backImg = backGO.AddComponent<Image>();
+            backImg.sprite = cardBackSprite;
+            var backRT     = backGO.GetComponent<RectTransform>();
+            backRT.sizeDelta        = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            backRT.pivot            = new Vector2(0.5f, 0f);
+            backRT.anchoredPosition = deckLocalPos;
+
+            // 6. Yeni kartın ön yüzünü hedef pozisyonda gizli oluştur
+            var newCardGO   = Instantiate(cardPrefab, playerHandZone);
+            var newCardView = newCardGO.GetComponent<CardView>();
+            newCardView?.Setup(snap.Player.Hand[n - 1], n - 1);
+            // Setup içindeki AnimateScale coroutine'ini durdur, scale'i sıfırla
+            newCardView?.StopAllCoroutines();
+            var newCardRT        = newCardGO.GetComponent<RectTransform>();
+            newCardRT.sizeDelta  = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            newCardRT.pivot      = new Vector2(0.5f, 0f);
+            newCardRT.anchoredPosition = targets[n - 1];
+            newCardRT.localScale = new Vector3(0f, 1f, 1f); // scaleX=0 → gizli
+            newCardGO.transform.SetSiblingIndex(0); // en üstte
+
+            // ── Animasyon döngüsü ────────────────────────
+            float moveDuration  = 0.45f;
+            float flipDuration  = 0.35f;
+            float flipDelay     = moveDuration * 0.55f;
+            float totalDuration = flipDelay + flipDuration; // flip tamamen bitene kadar bekle
+            float elapsed       = 0f;
+
+            bool flipped = false;
+
+            while (elapsed < totalDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / totalDuration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+                // Hareket: sadece moveDuration sürer
+                float moveT    = Mathf.Clamp01(elapsed / moveDuration);
+                float moveEase = 1f - Mathf.Pow(1f - moveT, 3f);
+
+                // Mevcut kartları kaydır
+                for (int i = 0; i < existingCards.Count; i++)
+                {
+                    if (existingCards[i] == null) continue;
+                    existingCards[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], targets[i], moveEase);
+                }
+
+                // Arka yüzü hareket ettir
+                if (backGO != null)
+                    backRT.anchoredPosition = Vector2.LerpUnclamped(deckLocalPos, targets[n - 1], moveEase);
+
+                // Flip zamanı geldiyse
+                float flipElapsed = elapsed - flipDelay;
+                if (flipElapsed > 0f)
+                {
+                    float ft = Mathf.Clamp01(flipElapsed / flipDuration);
+
+                    if (ft < 0.5f)
+                    {
+                        // Arka yüz: scaleX 1 → 0 (90 dereceye kadar)
+                        float s = 1f - ft * 2f;
+                        if (backGO != null)
+                            backRT.localScale = new Vector3(s, 1f, 1f);
+                    }
+                    else
+                    {
+                        // Tam 90 derecede arka yüzü kaldır, ön yüzü göster
+                        if (!flipped)
+                        {
+                            if (backGO != null) Destroy(backGO);
+                            flipped = true;
+                        }
+                        // Ön yüz: scaleX 0 → 1 (90 dereceden 0'a)
+                        float s = (ft - 0.5f) * 2f;
+                        if (newCardRT != null)
+                            newCardRT.localScale = new Vector3(s, 1f, 1f);
+                    }
+                }
+
+                yield return null;
+            }
+
+            // Temizle & son hale getir
+            if (backGO != null) Destroy(backGO);
+            if (newCardRT != null) newCardRT.localScale = Vector3.one;
+
+            // Tüm kartları kesin pozisyonlara otur
+            for (int i = 0; i < existingCards.Count; i++)
+                if (existingCards[i] != null)
+                    existingCards[i].anchoredPosition = targets[i];
         }
 
         // ── Hand ─────────────────────────────────────────
@@ -76,7 +212,7 @@ namespace ForgeOfMagic.Board
         void RefreshHand(GameSnapshot snap)
         {
             ClearChildren(playerHandZone);
-            var cardObjects = new System.Collections.Generic.List<GameObject>();
+            var cardObjects = new List<GameObject>();
 
             for (int i = 0; i < snap.Player.Hand.Count; i++)
             {
