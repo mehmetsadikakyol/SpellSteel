@@ -13,7 +13,9 @@ namespace ForgeOfMagic.Board
         public Transform            opponentBoardZone;
         public Transform            playerBoardZone;
         public Transform            playerHandZone;
+        public Transform            opponentHandZone;
         public HandLayoutController handLayout;
+        public HandLayoutController opponentHandLayout;
 
         [Header("Hero UI")]
         public HeroView playerHeroView;
@@ -26,6 +28,7 @@ namespace ForgeOfMagic.Board
 
         [Header("Deck")]
         public RectTransform   playerDeckPileRect;
+        public RectTransform   opponentDeckPileRect;
         public TextMeshProUGUI playerDeckCountText;
         public TextMeshProUGUI opponentDeckCountText;
         public Sprite          cardBackSprite;
@@ -34,7 +37,8 @@ namespace ForgeOfMagic.Board
         public GameObject cardPrefab;
         public GameObject minionPrefab;
 
-        int _prevPlayerDeckCount = -1;
+        int _prevPlayerDeckCount   = -1;
+        int _prevOpponentDeckCount = -1;
 
         // ── Lifecycle ────────────────────────────────────
 
@@ -66,17 +70,38 @@ namespace ForgeOfMagic.Board
 
             endTurnButton.interactable = snap.Status == "active";
 
-            bool cardDrawn = _prevPlayerDeckCount > 0 && snap.Player.DeckCount < _prevPlayerDeckCount;
-            _prevPlayerDeckCount = snap.Player.DeckCount;
+            bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
+            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
+            _prevPlayerDeckCount   = snap.Player.DeckCount;
+            _prevOpponentDeckCount = snap.Opponent.DeckCount;
 
-            if (cardDrawn && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
+            bool canAnimatePlayer   = playerCardDrawn   && playerDeckPileRect   != null && cardBackSprite != null && handLayout != null;
+            bool canAnimateOpponent = opponentCardDrawn && opponentDeckPileRect != null && cardBackSprite != null;
+
+            if (canAnimateOpponent && canAnimatePlayer)
+                StartCoroutine(DrawSequentialAnimations(snap));        // önce opponent, sonra player
+            else if (canAnimateOpponent)
+                StartCoroutine(DrawOpponentCardAnimation(snap));
+            else if (canAnimatePlayer)
                 StartCoroutine(DrawCardAnimation(snap));
             else
+            {
                 RefreshHand(snap);
-
+                RefreshOpponentHand(snap);
+            }
             RefreshPlayerBoard(snap);
             RefreshOpponentBoard(snap);
             RefreshBattleLog(snap);
+        }
+
+        // ── Sequential Animation ──────────────────────────
+
+        IEnumerator DrawSequentialAnimations(GameSnapshot snap)
+        {
+            endTurnButton.interactable = false; // animasyon boyunca kilitle
+            yield return StartCoroutine(DrawOpponentCardAnimation(snap));
+            yield return StartCoroutine(DrawCardAnimation(snap));
+            endTurnButton.interactable = snap.Status == "active";
         }
 
         // ── Draw Card Animation ───────────────────────────
@@ -234,6 +259,155 @@ namespace ForgeOfMagic.Board
             }
 
             handLayout?.ArrangeCards(cardObjects);
+        }
+
+        // ── Draw Opponent Card Animation ──────────────────
+
+        Vector2[] CalculateOpponentHandPositions(int n)
+        {
+            var   hl        = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            float cardW     = hl.cardWidth;
+            float cardH     = hl.cardHeight;
+            var   zoneRT    = opponentHandZone as RectTransform;
+            float zoneWidth = zoneRT != null ? zoneRT.rect.width : 1200f;
+
+            float totalWithNormal = cardW + (n - 1) * (cardW + hl.normalSpacing);
+            float spacing = totalWithNormal <= zoneWidth
+                ? hl.normalSpacing
+                : (zoneWidth - cardW) / Mathf.Max(n - 1, 1) - cardW;
+
+            float totalWidth = cardW + (n - 1) * (cardW + spacing);
+            float startX     = -totalWidth / 2f + cardW / 2f;
+
+            var positions = new Vector2[n];
+            for (int i = 0; i < n; i++)
+                positions[i] = new Vector2(startX + i * (cardW + spacing), cardH * 0.6f);
+            return positions;
+        }
+
+        IEnumerator DrawOpponentCardAnimation(GameSnapshot snap)
+        {
+            int n = snap.Opponent.HandCount;
+            if (n <= 0) { RefreshOpponentHand(snap); yield break; }
+
+            var oppHandRT = (RectTransform)opponentHandZone;
+            var hl        = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            var canvas    = GetComponentInParent<Canvas>();
+
+            // 1. Mevcut kartları yield'dan ÖNCE topla (player animasyonuyla aynı pattern)
+            var existingCards = new List<RectTransform>();
+            foreach (RectTransform child in opponentHandZone)
+                existingCards.Add(child);
+            existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+
+            var oldPositions = new Vector2[existingCards.Count];
+            for (int i = 0; i < existingCards.Count; i++)
+                oldPositions[i] = existingCards[i].anchoredPosition;
+
+            // Her zaman "1 kart ekleniyor" gibi animate et — net el sayısından bağımsız
+            int animN = existingCards.Count + 1;
+            Vector2[] targets = CalculateOpponentHandPositions(animN);
+
+            yield return null; // layout settle
+
+            Vector3 startWorld = opponentDeckPileRect.position;
+            // Kartın görünür %40'ının merkezi: pivot (top) = cardH*0.6 yukarı,
+            // görünür merkez = cardH*0.6 - cardH*0.8 = -cardH*0.2 (zone topunun altı)
+            Vector3 endWorld = oppHandRT.TransformPoint(new Vector3(
+                targets[animN - 1].x,
+                targets[animN - 1].y - hl.cardHeight * 0.8f,
+                0f));
+
+            // Uçan kart-back
+            var backGO  = new GameObject("OppCardBack_Fly");
+            backGO.transform.SetParent(canvas.transform, false);
+            backGO.transform.SetAsLastSibling();
+            var backImg    = backGO.AddComponent<Image>();
+            backImg.sprite = cardBackSprite;
+            var backRT     = backGO.GetComponent<RectTransform>();
+            backRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
+            backRT.pivot      = new Vector2(0.5f, 0.5f);
+
+            Rect deckRect    = opponentDeckPileRect.rect;
+            float initScaleX = deckRect.width  / hl.cardWidth;
+            float initScaleY = deckRect.height / hl.cardHeight;
+            backRT.localScale         = new Vector3(initScaleX, initScaleY, 1f);
+            backGO.transform.position = startWorld;
+
+            float moveDuration  = 0.45f;
+            float totalDuration = moveDuration;
+            float elapsed       = 0f;
+
+            while (elapsed < totalDuration)
+            {
+                elapsed += Time.deltaTime;
+                float moveT    = Mathf.Clamp01(elapsed / moveDuration);
+                float moveEase = 1f - Mathf.Pow(1f - moveT, 3f);
+
+                for (int i = 0; i < existingCards.Count && i < targets.Length; i++)
+                {
+                    if (!existingCards[i]) continue;
+                    existingCards[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], targets[i], moveEase);
+                }
+
+                if (backGO != null)
+                    backGO.transform.position = Vector3.LerpUnclamped(startWorld, endWorld, moveEase);
+
+                float scaleX = Mathf.Lerp(initScaleX, 1f, moveEase);
+                float scaleY = Mathf.Lerp(initScaleY, 1f, moveEase);
+                if (backGO != null)
+                    backRT.localScale = new Vector3(scaleX, scaleY, 1f);
+
+                yield return null;
+            }
+
+            if (backGO != null) Destroy(backGO);
+            RefreshOpponentHand(snap);
+        }
+
+        // ── Opponent Hand ─────────────────────────────────
+
+        void RefreshOpponentHand(GameSnapshot snap)
+        {
+            if (opponentHandZone == null) return;
+            ClearChildren(opponentHandZone);
+
+            int n = snap.Opponent.HandCount;
+            if (n == 0) return;
+
+            var   hl     = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            float cardW  = hl.cardWidth;
+            float cardH  = hl.cardHeight;
+            var   zoneRT = opponentHandZone as RectTransform;
+            float zoneWidth = zoneRT != null ? zoneRT.rect.width : 1200f;
+
+            float totalWithNormal = cardW + (n - 1) * (cardW + hl.normalSpacing);
+            float spacing = totalWithNormal <= zoneWidth
+                ? hl.normalSpacing
+                : (zoneWidth - cardW) / Mathf.Max(n - 1, 1) - cardW;
+
+            float totalWidth = cardW + (n - 1) * (cardW + spacing);
+            float startX     = -totalWidth / 2f + cardW / 2f;
+
+            for (int i = 0; i < n; i++)
+            {
+                var go  = new GameObject($"OppCard_{i}");
+                go.transform.SetParent(opponentHandZone, false);
+
+                var img    = go.AddComponent<Image>();
+                img.sprite = cardBackSprite;
+
+                var rt          = go.GetComponent<RectTransform>();
+                rt.sizeDelta    = new Vector2(cardW, cardH);
+                rt.pivot        = new Vector2(0.5f, 1f); // top-center — üstten ekran dışına taşar
+                rt.anchoredPosition = new Vector2(
+                    startX + i * (cardW + spacing),
+                    cardH * 0.6f  // %60'ı zone üstünde (ekran dışı)
+                );
+
+                // Soldan sağa overlap: soldaki üstte
+                go.transform.SetSiblingIndex(n - 1 - i);
+            }
         }
 
         // ── Boards ───────────────────────────────────────
