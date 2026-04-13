@@ -61,6 +61,15 @@ namespace ForgeOfMagic.Board
             _currentSelected = null;
         }
 
+        public static Vector3 GetCurrentSelectedWorldCenter()
+        {
+            if (_currentSelected == null) return Vector3.zero;
+            var rt = _currentSelected.GetComponent<RectTransform>();
+            if (rt == null) return _currentSelected.transform.position;
+            // pivot (0.5,0) → merkez local'de (0, height/2, 0)
+            return rt.TransformPoint(new Vector3(0f, rt.rect.height / 2f, 0f));
+        }
+
         void OnClicked()
         {
             var gm = GameManager.Instance;

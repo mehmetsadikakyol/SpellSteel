@@ -45,8 +45,10 @@ namespace ForgeOfMagic.Board
         public GameObject cardPrefab;
         public GameObject minionPrefab;
 
-        int _prevPlayerDeckCount   = -1;
-        int _prevOpponentDeckCount = -1;
+        int     _prevPlayerDeckCount   = -1;
+        int     _prevOpponentDeckCount = -1;
+        bool    _pendingPlayAnimation  = false;
+        Vector3 _pendingPlayStartWorld = Vector3.zero;
 
         // ── Lifecycle ────────────────────────────────────
 
@@ -83,9 +85,10 @@ namespace ForgeOfMagic.Board
         void OnPlayerBoardDropZoneClicked()
         {
             var gm = GameManager.Instance;
-            Debug.Log($"[DropZoneClicked] hasHand={gm?.HasHandSelection()} card={gm?.GetSelectedHandCard()?.name} type={gm?.GetSelectedHandCard()?.CardType}");
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
+            _pendingPlayStartWorld = CardView.GetCurrentSelectedWorldCenter();
+            _pendingPlayAnimation  = true;
             CardView.ClearCurrentSelected();
             gm.PlaySelectedCard();
         }
@@ -100,17 +103,10 @@ namespace ForgeOfMagic.Board
             var  selCard         = gm.GetSelectedHandCard();
             bool handMinionReady = hasHand && selCard?.CardType == CardType.Minion;
 
-            Debug.Log($"[UpdateGlows] hasHand={hasHand} selCard={selCard?.name} type={selCard?.CardType} handMinionReady={handMinionReady} minionAttacking={minionAttacking}");
-
-            // Player board drop zone
-            Debug.Log($"[DropZone] dropZone={playerBoardDropZone != null} glowOverlay={playerBoardGlowOverlay != null} handMinionReady={handMinionReady}");
             if (playerBoardDropZone != null)
                 playerBoardDropZone.gameObject.SetActive(handMinionReady);
             if (playerBoardGlowOverlay != null)
-            {
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
-                Debug.Log($"[DropZone] glowOverlay color={playerBoardGlowOverlay.color} active={playerBoardGlowOverlay.gameObject.activeInHierarchy}");
-            }
 
             // Opponent minyonlarına glow
             var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();
@@ -148,8 +144,16 @@ namespace ForgeOfMagic.Board
             bool canAnimatePlayer   = playerCardDrawn   && playerDeckPileRect   != null && cardBackSprite != null && handLayout != null;
             bool canAnimateOpponent = opponentCardDrawn && opponentDeckPileRect != null && cardBackSprite != null;
 
-            if (canAnimateOpponent && canAnimatePlayer)
-                StartCoroutine(DrawSequentialAnimations(snap));        // önce opponent, sonra player
+            bool playingMinionAnim = _pendingPlayAnimation;
+            _pendingPlayAnimation  = false;
+
+            if (playingMinionAnim)
+            {
+                RefreshHand(snap);
+                StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld));
+            }
+            else if (canAnimateOpponent && canAnimatePlayer)
+                StartCoroutine(DrawSequentialAnimations(snap));
             else if (canAnimateOpponent)
                 StartCoroutine(DrawOpponentCardAnimation(snap));
             else if (canAnimatePlayer)
@@ -159,7 +163,8 @@ namespace ForgeOfMagic.Board
                 RefreshHand(snap);
                 RefreshOpponentHand(snap);
             }
-            RefreshPlayerBoard(snap);
+
+            if (!playingMinionAnim) RefreshPlayerBoard(snap);
             RefreshOpponentBoard(snap);
             RefreshBattleLog(snap);
         }
@@ -172,6 +177,87 @@ namespace ForgeOfMagic.Board
             yield return StartCoroutine(DrawOpponentCardAnimation(snap));
             yield return StartCoroutine(DrawCardAnimation(snap));
             endTurnButton.interactable = snap.Status == "active";
+        }
+
+        // ── Play Minion Card Animation ────────────────────
+
+        IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld)
+        {
+            int n = snap.Player.Board.Count;
+            if (n == 0 || playerBoardLayout == null) { RefreshPlayerBoard(snap); yield break; }
+
+            var canvas  = GetComponentInParent<Canvas>();
+            var boardRT = (RectTransform)playerBoardZone;
+
+            // Yeni minyonun hedef pozisyonu
+            Vector2[] boardPositions = playerBoardLayout.CalculatePositions(n);
+            Vector2   targetLocal    = boardPositions[n - 1];
+            Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y, 0f));
+
+            // Flying card: canvas'a bağlı, kart görünümünde
+            var flyGO   = Instantiate(cardPrefab, canvas.transform);
+            flyGO.transform.SetAsLastSibling();
+            var flyView = flyGO.GetComponent<CardView>();
+            if (flyView != null)
+            {
+                flyView.Setup(snap.Player.Board[n - 1].Card, -1);
+                flyView.StopAllCoroutines();
+                flyView.cardButton?.onClick.RemoveAllListeners();
+            }
+            var flyRT      = flyGO.GetComponent<RectTransform>();
+            flyRT.sizeDelta = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            flyRT.pivot     = new Vector2(0.5f, 0.5f);
+            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f); // kart seçiliyken 1.8x
+            flyGO.transform.position = startWorld;
+
+            float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth; // uniform
+
+            // Uçuş + scale animasyonu
+            float moveDuration = 0.4f;
+            float elapsed      = 0f;
+            while (elapsed < moveDuration)
+            {
+                elapsed += Time.deltaTime;
+                float ease = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / moveDuration), 3f);
+                flyGO.transform.position = Vector3.LerpUnclamped(startWorld, endWorld, ease);
+                float s = Mathf.Lerp(1.8f, targetScale, ease);
+                flyRT.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+
+            // Minyon prefabını yerleştir, gizli başlat
+            RefreshPlayerBoard(snap);
+            GameObject newMinionGO = playerBoardZone.childCount > 0
+                ? playerBoardZone.GetChild(playerBoardZone.childCount - 1).gameObject
+                : null;
+            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+
+            // Crossfade: flying card out, minyon in
+            float fadeDuration = 0.25f;
+            elapsed = 0f;
+            while (elapsed < fadeDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / fadeDuration);
+                SetChildrenAlpha(flyGO,      1f - t);
+                if (newMinionGO != null) SetChildrenAlpha(newMinionGO, t);
+                yield return null;
+            }
+
+            Destroy(flyGO);
+            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+        }
+
+        void SetChildrenAlpha(GameObject go, float alpha)
+        {
+            foreach (var img in go.GetComponentsInChildren<Image>(true))
+            {
+                var c = img.color; img.color = new Color(c.r, c.g, c.b, alpha);
+            }
+            foreach (var tmp in go.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
+            {
+                var c = tmp.color; tmp.color = new Color(c.r, c.g, c.b, alpha);
+            }
         }
 
         // ── Draw Card Animation ───────────────────────────

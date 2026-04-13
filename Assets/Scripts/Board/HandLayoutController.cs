@@ -31,7 +31,7 @@ namespace ForgeOfMagic.Board
             float startX     = -totalWidth / 2f + cardWidth / 2f;
             var   positions  = new Vector2[n];
             for (int i = 0; i < n; i++)
-                positions[i] = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f);
+                positions[i] = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f + yOffset);
             return positions;
         }
 
