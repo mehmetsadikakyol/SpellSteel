@@ -18,6 +18,8 @@ namespace ForgeOfMagic.Board
         public Transform            opponentHandZone;
         public HandLayoutController handLayout;
         public HandLayoutController opponentHandLayout;
+        public HandLayoutController playerBoardLayout;
+        public HandLayoutController opponentBoardLayout;
 
         [Header("Hero UI")]
         public HeroView playerHeroView;
@@ -483,23 +485,29 @@ namespace ForgeOfMagic.Board
         void RefreshPlayerBoard(GameSnapshot snap)
         {
             ClearChildren(playerBoardZone);
+            var gos = new List<GameObject>();
             foreach (var minion in snap.Player.Board)
             {
                 var go   = Instantiate(minionPrefab, playerBoardZone);
                 var view = go.GetComponent<MinionView>();
                 view?.Setup(minion, isOpponent: false);
+                gos.Add(go);
             }
+            playerBoardLayout?.ArrangeCards(gos);
         }
 
         void RefreshOpponentBoard(GameSnapshot snap)
         {
             ClearChildren(opponentBoardZone);
+            var gos = new List<GameObject>();
             foreach (var minion in snap.Opponent.Board)
             {
                 var go   = Instantiate(minionPrefab, opponentBoardZone);
                 var view = go.GetComponent<MinionView>();
                 view?.Setup(minion, isOpponent: true);
+                gos.Add(go);
             }
+            opponentBoardLayout?.ArrangeCards(gos);
         }
 
         // ── Battle Log ───────────────────────────────────
