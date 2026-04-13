@@ -53,8 +53,8 @@ namespace ForgeOfMagic.Board
                 rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f);
                 rt.localScale       = Vector3.one;
 
-                // Soldaki kart üstte olsun (overlap'ta sol kart görünsün)
-                cards[i].transform.SetSiblingIndex(n - 1 - i);
+                // Sağdaki kart üstte olsun (mana sol üstte okunabilir kalsın)
+                cards[i].transform.SetSiblingIndex(i);
             }
         }
 
