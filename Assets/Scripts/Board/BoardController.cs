@@ -100,10 +100,14 @@ namespace ForgeOfMagic.Board
             Debug.Log($"[UpdateGlows] hasHand={hasHand} selCard={selCard?.name} type={selCard?.CardType} handMinionReady={handMinionReady} minionAttacking={minionAttacking}");
 
             // Player board drop zone
+            Debug.Log($"[DropZone] dropZone={playerBoardDropZone != null} glowOverlay={playerBoardGlowOverlay != null} handMinionReady={handMinionReady}");
             if (playerBoardDropZone != null)
                 playerBoardDropZone.gameObject.SetActive(handMinionReady);
             if (playerBoardGlowOverlay != null)
+            {
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
+                Debug.Log($"[DropZone] glowOverlay color={playerBoardGlowOverlay.color} active={playerBoardGlowOverlay.gameObject.activeInHierarchy}");
+            }
 
             // Opponent minyonlarına glow
             var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();

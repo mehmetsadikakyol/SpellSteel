@@ -68,10 +68,7 @@ namespace ForgeOfMagic.Board
 
             if (_currentSelected == this)
             {
-                // 2. tıklamada oyna (Minion veya Spell)
-                AnimateScale(Vector3.one);
-                _currentSelected = null;
-                gm.PlaySelectedCard();
+                Deselect();
                 return;
             }
 
@@ -93,6 +90,15 @@ namespace ForgeOfMagic.Board
 
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
+        }
+
+        void SetAlpha(float a)
+        {
+            foreach (var img in GetComponentsInChildren<Image>(true))
+            {
+                var c = img.color;
+                img.color = new Color(c.r, c.g, c.b, a);
+            }
         }
 
         public void Deselect()
