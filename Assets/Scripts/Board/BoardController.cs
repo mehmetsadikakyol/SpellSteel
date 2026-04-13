@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using ForgeOfMagic.Cards;
 using ForgeOfMagic.Core;
@@ -27,6 +28,10 @@ namespace ForgeOfMagic.Board
         public ManaDisplay     manaDisplay;
         public TextMeshProUGUI battleLogText;
 
+        [Header("Play Zone")]
+        public Button playerBoardDropZone;
+        public Image  playerBoardGlowOverlay;
+
         [Header("Deck")]
         public RectTransform   playerDeckPileRect;
         public RectTransform   opponentDeckPileRect;
@@ -49,6 +54,18 @@ namespace ForgeOfMagic.Board
             GameManager.Instance.OnSelectionChanged += UpdateGlows;
             endTurnButton.onClick.AddListener(() => GameManager.Instance.EndTurn());
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
+            playerBoardDropZone?.onClick.AddListener(OnPlayerBoardDropZoneClicked);
+            if (playerBoardDropZone != null)
+            {
+                playerBoardDropZone.gameObject.SetActive(false);
+                // Seçili kartın z-order'ının üstüne çıkmak için Canvas override
+                var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>()
+                      ?? playerBoardDropZone.gameObject.AddComponent<Canvas>();
+                oc.overrideSorting = true;
+                oc.sortingOrder    = 100;
+                if (!playerBoardDropZone.gameObject.GetComponent<GraphicRaycaster>())
+                    playerBoardDropZone.gameObject.AddComponent<GraphicRaycaster>();
+            }
             Refresh(GameManager.Instance.CurrentSnapshot);
         }
 
@@ -66,6 +83,15 @@ namespace ForgeOfMagic.Board
             GameManager.Instance?.AttackTarget("hero");
         }
 
+        void OnPlayerBoardDropZoneClicked()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.HasHandSelection()) return;
+            if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
+            CardView.ClearCurrentSelected();
+            gm.PlaySelectedCard();
+        }
+
         void UpdateGlows()
         {
             var gm = GameManager.Instance;
@@ -78,7 +104,7 @@ namespace ForgeOfMagic.Board
 
             Debug.Log($"[UpdateGlows] hasHand={hasHand} selCard={selCard?.name} type={selCard?.CardType} handMinionReady={handMinionReady} minionAttacking={minionAttacking}");
 
-            // Player board drop zone: sadece minyon seçiliyken aktif ve görünür
+            // Player board drop zone
             if (playerBoardDropZone != null)
                 playerBoardDropZone.gameObject.SetActive(handMinionReady);
             if (playerBoardGlowOverlay != null)

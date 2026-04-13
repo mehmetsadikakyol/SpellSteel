@@ -91,18 +91,12 @@ namespace ForgeOfMagic.Board
             _originalSiblingIndex = transform.GetSiblingIndex();
             transform.SetAsLastSibling();
 
-            // DEBUG: z-order testi için %50 opacity
-            var cg = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
-            cg.alpha = 0.5f;
-
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
         }
 
         public void Deselect()
         {
-            var cg = GetComponent<CanvasGroup>();
-            if (cg != null) cg.alpha = 1f;
             GameManager.Instance?.ClearHandSelection();
             // Orijinal z-order'a dön
             transform.SetSiblingIndex(_originalSiblingIndex);
