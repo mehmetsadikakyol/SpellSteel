@@ -54,12 +54,12 @@ namespace ForgeOfMagic.Board
             GameManager.Instance.OnSelectionChanged += UpdateGlows;
             endTurnButton.onClick.AddListener(() => GameManager.Instance.EndTurn());
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
-            playerBoardDropZone?.onClick.AddListener(OnPlayerBoardDropZoneClicked);
             if (playerBoardDropZone != null)
             {
-                playerBoardDropZone.gameObject.SetActive(false);
                 var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
                 if (oc != null) { oc.overrideSorting = true; oc.sortingOrder = 100; }
+                playerBoardDropZone.onClick.AddListener(OnPlayerBoardDropZoneClicked);
+                playerBoardDropZone.gameObject.SetActive(false);
             }
             Refresh(GameManager.Instance.CurrentSnapshot);
         }
@@ -81,6 +81,7 @@ namespace ForgeOfMagic.Board
         void OnPlayerBoardDropZoneClicked()
         {
             var gm = GameManager.Instance;
+            Debug.Log($"[DropZoneClicked] hasHand={gm?.HasHandSelection()} card={gm?.GetSelectedHandCard()?.name} type={gm?.GetSelectedHandCard()?.CardType}");
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
             CardView.ClearCurrentSelected();
