@@ -58,13 +58,8 @@ namespace ForgeOfMagic.Board
             if (playerBoardDropZone != null)
             {
                 playerBoardDropZone.gameObject.SetActive(false);
-                // Seçili kartın z-order'ının üstüne çıkmak için Canvas override
-                var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>()
-                      ?? playerBoardDropZone.gameObject.AddComponent<Canvas>();
-                oc.overrideSorting = true;
-                oc.sortingOrder    = 100;
-                if (!playerBoardDropZone.gameObject.GetComponent<GraphicRaycaster>())
-                    playerBoardDropZone.gameObject.AddComponent<GraphicRaycaster>();
+                var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
+                if (oc != null) { oc.overrideSorting = true; oc.sortingOrder = 100; }
             }
             Refresh(GameManager.Instance.CurrentSnapshot);
         }
