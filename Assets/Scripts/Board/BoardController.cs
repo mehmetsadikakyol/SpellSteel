@@ -192,7 +192,8 @@ namespace ForgeOfMagic.Board
             // Yeni minyonun hedef pozisyonu
             Vector2[] boardPositions = playerBoardLayout.CalculatePositions(n);
             Vector2   targetLocal    = boardPositions[n - 1];
-            Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y, 0f));
+            float     descriptionAreaOffset = 50f;
+            Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - descriptionAreaOffset, 0f));
 
             // Flying card: canvas'a bağlı, kart görünümünde
             var flyGO   = Instantiate(cardPrefab, canvas.transform);
@@ -212,14 +213,25 @@ namespace ForgeOfMagic.Board
 
             float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth; // uniform
 
+            // Bezier kontrol noktası: iki nokta arasının üst ortası
+            Vector3 controlPoint = (startWorld + endWorld) / 2f + Vector3.up * 10f;
+
             // Uçuş + scale animasyonu
-            float moveDuration = 0.4f;
+            float moveDuration = 0.5f;
             float elapsed      = 0f;
             while (elapsed < moveDuration)
             {
                 elapsed += Time.deltaTime;
-                float ease = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / moveDuration), 3f);
-                flyGO.transform.position = Vector3.LerpUnclamped(startWorld, endWorld, ease);
+                float t    = Mathf.Clamp01(elapsed / moveDuration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+                // Quadratic bezier
+                float u = ease;
+                Vector3 pos = (1 - u) * (1 - u) * startWorld
+                            + 2 * (1 - u) * u * controlPoint
+                            + u * u * endWorld;
+                flyGO.transform.position = pos;
+
                 float s = Mathf.Lerp(1.8f, targetScale, ease);
                 flyRT.localScale = new Vector3(s, s, 1f);
                 yield return null;
