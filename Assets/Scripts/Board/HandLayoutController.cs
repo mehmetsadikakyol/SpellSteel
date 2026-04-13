@@ -13,6 +13,7 @@ namespace ForgeOfMagic.Board
         public float cardWidth     = 210f;
         public float cardHeight    = 315f;
         public float normalSpacing = 20f;   // az kartta boşluk
+        public float yOffset       = 0f;    // dikey offset (board için kullan)
 
         RectTransform _rt;
 
@@ -50,7 +51,7 @@ namespace ForgeOfMagic.Board
                 if (rt == null) continue;
 
                 rt.sizeDelta        = new Vector2(cardWidth, cardHeight);
-                rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f);
+                rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f + yOffset);
                 rt.localScale       = Vector3.one;
 
                 // Sağdaki kart üstte olsun (mana sol üstte okunabilir kalsın)

@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using ForgeOfMagic.Core;
+using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
@@ -38,6 +39,9 @@ namespace ForgeOfMagic.Board
 
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(minion.DivineShield);
             if (tauntBorder)      tauntBorder.gameObject.SetActive(minion.Taunt);
+
+            if (artImage != null && !string.IsNullOrEmpty(minion.Card.image_url))
+                ImageLoader.Instance?.LoadImage(minion.Card.image_url, artImage);
 
             if (!isOpponent)
                 minionButton?.onClick.AddListener(OnPlayerMinionClicked);
