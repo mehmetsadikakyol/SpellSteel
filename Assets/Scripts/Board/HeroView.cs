@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -16,7 +17,11 @@ namespace ForgeOfMagic.Board
         public Image           portraitImage;  // gerçek görsel (Portrait'in child'ı)
         public Button          heroButton;
 
-        string _lastImageUrl;
+        [Header("Glow")]
+        public Image glowOverlay;
+
+        string    _lastImageUrl;
+        Coroutine _glowCoroutine;
 
         public void Refresh(HeroData hero, int health, int armor)
         {
@@ -45,6 +50,27 @@ namespace ForgeOfMagic.Board
                 heroButton.targetGraphic.color = isTarget
                     ? new Color(1f, 0.2f, 0.2f)
                     : Color.white;
+        }
+
+        public void SetGlowActive(bool active)
+        {
+            if (glowOverlay == null) return;
+            glowOverlay.gameObject.SetActive(active);
+            if (_glowCoroutine != null) StopCoroutine(_glowCoroutine);
+            _glowCoroutine = active ? StartCoroutine(PulseGlow()) : null;
+        }
+
+        IEnumerator PulseGlow()
+        {
+            float t = 0f;
+            while (true)
+            {
+                t += Time.deltaTime * 3f;
+                float alpha = Mathf.Lerp(0.25f, 0.85f, (Mathf.Sin(t) + 1f) * 0.5f);
+                var c = glowOverlay.color;
+                glowOverlay.color = new Color(c.r, c.g, c.b, alpha);
+                yield return null;
+            }
         }
     }
 }

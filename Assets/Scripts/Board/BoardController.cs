@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using ForgeOfMagic.Cards;
 using ForgeOfMagic.Core;
 
 namespace ForgeOfMagic.Board
@@ -44,15 +45,56 @@ namespace ForgeOfMagic.Board
 
         void Start()
         {
-            GameManager.Instance.OnSnapshotChanged += Refresh;
+            GameManager.Instance.OnSnapshotChanged  += Refresh;
+            GameManager.Instance.OnSelectionChanged += UpdateGlows;
             endTurnButton.onClick.AddListener(() => GameManager.Instance.EndTurn());
+            opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
             Refresh(GameManager.Instance.CurrentSnapshot);
         }
 
         void OnDestroy()
         {
             if (GameManager.Instance != null)
-                GameManager.Instance.OnSnapshotChanged -= Refresh;
+            {
+                GameManager.Instance.OnSnapshotChanged  -= Refresh;
+                GameManager.Instance.OnSelectionChanged -= UpdateGlows;
+            }
+        }
+
+        void OnOpponentHeroClicked()
+        {
+            GameManager.Instance?.AttackTarget("hero");
+        }
+
+        void UpdateGlows()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null) return;
+
+            bool minionAttacking = gm.HasMinionSelection();
+            bool hasHand         = gm.HasHandSelection();
+            var  selCard         = gm.GetSelectedHandCard();
+            bool handMinionReady = hasHand && selCard?.CardType == CardType.Minion;
+
+            Debug.Log($"[UpdateGlows] hasHand={hasHand} selCard={selCard?.name} type={selCard?.CardType} handMinionReady={handMinionReady} minionAttacking={minionAttacking}");
+
+            // Player board drop zone: sadece minyon seçiliyken aktif ve görünür
+            if (playerBoardDropZone != null)
+                playerBoardDropZone.gameObject.SetActive(handMinionReady);
+            if (playerBoardGlowOverlay != null)
+                playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
+
+            // Opponent minyonlarına glow
+            var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();
+            foreach (Transform child in opponentBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view == null) continue;
+                view.SetGlowActive(targetIds.Contains(view.MinionId));
+            }
+
+            // Opponent hero glow
+            opponentHeroView?.SetGlowActive(minionAttacking && targetIds.Contains("hero"));
         }
 
         // ── Refresh ──────────────────────────────────────

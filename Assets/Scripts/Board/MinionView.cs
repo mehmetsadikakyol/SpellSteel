@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -17,8 +18,14 @@ namespace ForgeOfMagic.Board
         public Image           tauntBorder;
         public Button          minionButton;
 
+        [Header("Glow")]
+        public Image glowOverlay;   // prefab'da sarı/yeşil transparan Image
+
         BoardMinion _minion;
         bool        _isOpponent;
+        Coroutine   _glowCoroutine;
+
+        public string MinionId => _minion?.InstanceId;
 
         public void Setup(BoardMinion minion, bool isOpponent)
         {
@@ -59,6 +66,27 @@ namespace ForgeOfMagic.Board
         {
             if (minionFrame)
                 minionFrame.color = isTarget ? Color.red : Color.white;
+        }
+
+        public void SetGlowActive(bool active)
+        {
+            if (glowOverlay == null) return;
+            glowOverlay.gameObject.SetActive(active);
+            if (_glowCoroutine != null) StopCoroutine(_glowCoroutine);
+            _glowCoroutine = active ? StartCoroutine(PulseGlow()) : null;
+        }
+
+        IEnumerator PulseGlow()
+        {
+            float t = 0f;
+            while (true)
+            {
+                t += Time.deltaTime * 3f;
+                float alpha = Mathf.Lerp(0.25f, 0.85f, (Mathf.Sin(t) + 1f) * 0.5f);
+                var c = glowOverlay.color;
+                glowOverlay.color = new Color(c.r, c.g, c.b, alpha);
+                yield return null;
+            }
         }
     }
 }

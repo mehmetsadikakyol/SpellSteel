@@ -54,6 +54,13 @@ namespace ForgeOfMagic.Board
             cardButton?.onClick.AddListener(OnClicked);
         }
 
+        public static void ClearCurrentSelected()
+        {
+            if (_currentSelected == null) return;
+            _currentSelected.AnimateScale(Vector3.one);
+            _currentSelected = null;
+        }
+
         void OnClicked()
         {
             var gm = GameManager.Instance;
@@ -61,7 +68,10 @@ namespace ForgeOfMagic.Board
 
             if (_currentSelected == this)
             {
-                Deselect();
+                // 2. tıklamada oyna (Minion veya Spell)
+                AnimateScale(Vector3.one);
+                _currentSelected = null;
+                gm.PlaySelectedCard();
                 return;
             }
 
@@ -70,9 +80,20 @@ namespace ForgeOfMagic.Board
 
             gm.SelectHandCard(_handIndex);
 
+            // SelectHandCard sessizce fail edebilir (mana yetersiz vb.)
+            if (!gm.IsHandCardSelected(_handIndex))
+            {
+                Debug.Log($"[CardView] Card {_handIndex} cannot be played (mana/board full?)");
+                return;
+            }
+
             // Üste çık
             _originalSiblingIndex = transform.GetSiblingIndex();
             transform.SetAsLastSibling();
+
+            // DEBUG: z-order testi için %50 opacity
+            var cg = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            cg.alpha = 0.5f;
 
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
@@ -80,6 +101,8 @@ namespace ForgeOfMagic.Board
 
         public void Deselect()
         {
+            var cg = GetComponent<CanvasGroup>();
+            if (cg != null) cg.alpha = 1f;
             GameManager.Instance?.ClearHandSelection();
             // Orijinal z-order'a dön
             transform.SetSiblingIndex(_originalSiblingIndex);

@@ -12,6 +12,7 @@ namespace ForgeOfMagic.Core
 
         // ── Events (UI'lar bunlara subscribe olur) ───────
         public event Action<GameSnapshot> OnSnapshotChanged;
+        public event Action               OnSelectionChanged;
         public event Action<string>       OnError;
 
         // ── State ────────────────────────────────────────
@@ -81,6 +82,7 @@ namespace ForgeOfMagic.Core
             if (_engine == null || !_engine.CanPlayCard(index)) return;
             _selectedHandIndex = index.ToString();
             _selectedMinionId  = null;
+            OnSelectionChanged?.Invoke();
         }
 
         public void SelectBoardMinion(string instanceId)
@@ -96,6 +98,7 @@ namespace ForgeOfMagic.Core
             {
                 _selectedMinionId  = instanceId;
                 _selectedHandIndex = null;
+                OnSelectionChanged?.Invoke();
             }
             else
             {
@@ -135,7 +138,29 @@ namespace ForgeOfMagic.Core
         public bool IsMinionSelected(string id)     => _selectedMinionId == id;
         public bool HasHandSelection()              => _selectedHandIndex != null;
         public bool HasMinionSelection()            => _selectedMinionId != null;
-        public void ClearHandSelection()            => _selectedHandIndex = null;
+
+        public void ClearHandSelection()
+        {
+            _selectedHandIndex = null;
+            OnSelectionChanged?.Invoke();
+        }
+
+        public CardData GetSelectedHandCard()
+        {
+            if (_selectedHandIndex == null || CurrentSnapshot?.Player?.Hand == null) return null;
+            int idx = int.Parse(_selectedHandIndex);
+            return idx < CurrentSnapshot.Player.Hand.Count ? CurrentSnapshot.Player.Hand[idx] : null;
+        }
+
+        public List<string> GetValidAttackTargetIds()
+        {
+            if (_selectedMinionId == null || CurrentSnapshot == null) return new List<string>();
+            var ids = new List<string>();
+            foreach (var m in CurrentSnapshot.Opponent.Board)
+                ids.Add(m.InstanceId);
+            ids.Add("hero");
+            return ids;
+        }
 
         // ── Helpers ──────────────────────────────────────
 
@@ -143,6 +168,7 @@ namespace ForgeOfMagic.Core
         {
             _selectedHandIndex = null;
             _selectedMinionId  = null;
+            OnSelectionChanged?.Invoke();
         }
 
         void Publish(GameSnapshot snap)
