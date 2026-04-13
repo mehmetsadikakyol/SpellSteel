@@ -10,7 +10,6 @@ namespace ForgeOfMagic.Board
     public class MinionView : MonoBehaviour
     {
         [Header("UI")]
-        public TextMeshProUGUI nameText;
         public TextMeshProUGUI attackText;
         public TextMeshProUGUI healthText;
         public Image           artImage;
@@ -33,7 +32,6 @@ namespace ForgeOfMagic.Board
             _minion     = minion;
             _isOpponent = isOpponent;
 
-            if (nameText)   nameText.text   = minion.Card.name;
             if (attackText) attackText.text = minion.Attack.ToString();
             if (healthText) healthText.text = minion.Health.ToString();
 
