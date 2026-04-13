@@ -189,8 +189,20 @@ namespace ForgeOfMagic.Board
             var canvas  = GetComponentInParent<Canvas>();
             var boardRT = (RectTransform)playerBoardZone;
 
-            // Yeni minyonun hedef pozisyonu
+            // Mevcut minyonları yield'dan önce topla (draw animasyonuyla aynı pattern)
+            var existingMinions = new List<RectTransform>();
+            foreach (RectTransform child in playerBoardZone)
+                existingMinions.Add(child);
+            existingMinions.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+
+            var oldPositions = new Vector2[existingMinions.Count];
+            for (int i = 0; i < existingMinions.Count; i++)
+                oldPositions[i] = existingMinions[i].anchoredPosition;
+
+            // Tüm n kart için hedef pozisyonlar (mevcut n-1 kart yeni yerlere kayar)
             Vector2[] boardPositions = playerBoardLayout.CalculatePositions(n);
+
+            // Yeni minyonun hedef pozisyonu
             Vector2   targetLocal    = boardPositions[n - 1];
             float     descriptionAreaOffset = 50f;
             Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - descriptionAreaOffset, 0f));
@@ -234,6 +246,14 @@ namespace ForgeOfMagic.Board
 
                 float s = Mathf.Lerp(1.8f, targetScale, ease);
                 flyRT.localScale = new Vector3(s, s, 1f);
+
+                // Mevcut minyonları yeni pozisyonlara kaydır
+                for (int i = 0; i < existingMinions.Count && i < boardPositions.Length; i++)
+                {
+                    if (existingMinions[i] == null) continue;
+                    existingMinions[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], boardPositions[i], ease);
+                }
+
                 yield return null;
             }
 
