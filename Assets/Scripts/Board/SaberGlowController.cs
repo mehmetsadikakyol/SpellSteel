@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace ForgeOfMagic.Board
 {
-    public enum SaberPreset { Burning, Electric }
+    public enum SaberPreset { Burning, Electric, Fusion, Haze, Neon, Patronus }
 
     /// <summary>
     /// Attaches a SaberBurning shader-driven glow to a minion card.
@@ -137,15 +137,108 @@ namespace ForgeOfMagic.Board
                     _matInstance.SetFloat (ID_NoiseSpeed,     0.055f);
                     _matInstance.SetFloat (ID_NoiseAR,        0.983f);
                     _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 1.032f, 0f, 0f));
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.012f); // low: electric is sharper
+                    _matInstance.SetFloat (ID_GlowDistAmt,    0.012f);
                     _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.007f); // tighter core than burning
-                    _matInstance.SetFloat (ID_CoreContrast,   7.39f);  // very sharp edge
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 69.29f); // ultra-fine detail
+                    _matInstance.SetFloat (ID_CoreRadius,     0.007f);
+                    _matInstance.SetFloat (ID_CoreContrast,   7.39f);
+                    _matInstance.SetFloat (ID_CoreNoiseScale, 69.29f);
                     _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0018f);
                     _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
                     _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
                     _matInstance.SetFloat (ID_CoreDistAmt,    0.006f);
+                    break;
+
+                case SaberPreset.Fusion:
+                    // Warm amber-orange, medium distortion, downward wind, balanced glow+core
+                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==2
+                    _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0.612f, 0f, 1f));    // #FF9C00
+                    _matInstance.SetFloat (ID_GlowIntensity,  3.42f);
+                    _matInstance.SetFloat (ID_GlowRadius,     0.10f);
+                    _matInstance.SetFloat (ID_GlowContrast,   3.98f);
+                    _matInstance.SetFloat (ID_GlowBrightness, 0.72f);
+                    _matInstance.SetFloat (ID_NoiseScale,     12.19f);
+                    _matInstance.SetFloat (ID_NoiseSpeed,     0.169f);
+                    _matInstance.SetFloat (ID_NoiseAR,        1.047f);
+                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f)); // downward
+                    _matInstance.SetFloat (ID_GlowDistAmt,    0.04f);
+                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
+                    _matInstance.SetFloat (ID_CoreRadius,     0.018f);
+                    _matInstance.SetFloat (ID_CoreContrast,   1.68f);  // softer core than electric
+                    _matInstance.SetFloat (ID_CoreNoiseScale, 100f);
+                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
+                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
+                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
+                    _matInstance.SetFloat (ID_CoreDistAmt,    0.002f);
+                    break;
+
+                case SaberPreset.Haze:
+                    // Soft cyan-blue atmospheric mist, wide diffuse glow, very low contrast
+                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==3
+                    _matInstance.SetColor (ID_GlowColor,      new Color(0f, 0.8f, 1f, 1f));      // #00CCFF
+                    _matInstance.SetFloat (ID_GlowIntensity,  8.74f);
+                    _matInstance.SetFloat (ID_GlowRadius,     0.14f);  // very wide glow
+                    _matInstance.SetFloat (ID_GlowContrast,   1.26f);  // very soft/diffuse
+                    _matInstance.SetFloat (ID_GlowBrightness, 0.13f);
+                    _matInstance.SetFloat (ID_NoiseScale,     2.49f);  // very low freq = large clouds
+                    _matInstance.SetFloat (ID_NoiseSpeed,     0.452f);
+                    _matInstance.SetFloat (ID_NoiseAR,        1.002f);
+                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 0.088f, 0f, 0f));  // barely moving
+                    _matInstance.SetFloat (ID_GlowDistAmt,    0.08f);  // high but soft (fbm type in orig)
+                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
+                    _matInstance.SetFloat (ID_CoreRadius,     0.005f);
+                    _matInstance.SetFloat (ID_CoreContrast,   1.21f);
+                    _matInstance.SetFloat (ID_CoreNoiseScale, 56.68f);
+                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
+                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
+                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
+                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // no core distortion
+                    break;
+
+                case SaberPreset.Neon:
+                    // Hot pink/magenta, clean smooth border, NO noise distortion (noiseComplexity=0)
+                    // Very high brightness, crisp glow — classic neon sign look
+                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==4
+                    _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0f, 0.424f, 1f));    // #FF006C
+                    _matInstance.SetFloat (ID_GlowIntensity,  1.90f);
+                    _matInstance.SetFloat (ID_GlowRadius,     0.12f);
+                    _matInstance.SetFloat (ID_GlowContrast,   4.49f);
+                    _matInstance.SetFloat (ID_GlowBrightness, 1.84f);  // brightest of all presets
+                    _matInstance.SetFloat (ID_NoiseScale,     12.19f);
+                    _matInstance.SetFloat (ID_NoiseSpeed,     0.169f);
+                    _matInstance.SetFloat (ID_NoiseAR,        1.047f);
+                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f));
+                    _matInstance.SetFloat (ID_GlowDistAmt,    0.0f);   // noiseComplexity=0 → no distortion
+                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
+                    _matInstance.SetFloat (ID_CoreRadius,     0.010f);
+                    _matInstance.SetFloat (ID_CoreContrast,   6.55f);
+                    _matInstance.SetFloat (ID_CoreNoiseScale, 100f);
+                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
+                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
+                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
+                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // noiseComplexity=0 → no distortion
+                    break;
+
+                case SaberPreset.Patronus:
+                    // Soft teal/ghost-blue, wide diffuse halo, very low contrast = ethereal mist
+                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==5
+                    _matInstance.SetColor (ID_GlowColor,      new Color(0.455f, 0.710f, 0.702f, 1f)); // #74B5B3
+                    _matInstance.SetFloat (ID_GlowIntensity,  11.39f);
+                    _matInstance.SetFloat (ID_GlowRadius,     0.11f);
+                    _matInstance.SetFloat (ID_GlowContrast,   1.31f);  // very diffuse like a ghost
+                    _matInstance.SetFloat (ID_GlowBrightness, 0.38f);
+                    _matInstance.SetFloat (ID_NoiseScale,     12.38f);
+                    _matInstance.SetFloat (ID_NoiseSpeed,     0.179f);
+                    _matInstance.SetFloat (ID_NoiseAR,        1.002f);
+                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f));
+                    _matInstance.SetFloat (ID_GlowDistAmt,    0.01f);  // very low (5 raw in original)
+                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
+                    _matInstance.SetFloat (ID_CoreRadius,     0.016f);
+                    _matInstance.SetFloat (ID_CoreContrast,   1.21f);
+                    _matInstance.SetFloat (ID_CoreNoiseScale, 56.68f);
+                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
+                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
+                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
+                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // no core distortion
                     break;
             }
         }
