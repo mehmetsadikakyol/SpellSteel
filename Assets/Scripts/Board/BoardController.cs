@@ -47,8 +47,14 @@ namespace ForgeOfMagic.Board
 
         int     _prevPlayerDeckCount   = -1;
         int     _prevOpponentDeckCount = -1;
+        int     _prevOpponentBoardCount = -1;
+        int     _prevTurn              = -1;
         bool    _pendingPlayAnimation  = false;
         Vector3 _pendingPlayStartWorld = Vector3.zero;
+        int     _pendingPlayHandIndex  = -1;
+
+        readonly Queue<IEnumerator> _animQueue = new Queue<IEnumerator>();
+        Coroutine _animProcessor;
 
         // ── Lifecycle ────────────────────────────────────
 
@@ -87,6 +93,7 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
+            _pendingPlayHandIndex  = gm.GetSelectedHandIndexValue();
             _pendingPlayStartWorld = CardView.GetCurrentSelectedWorldCenter();
             _pendingPlayAnimation  = true;
             CardView.ClearCurrentSelected();
@@ -138,58 +145,112 @@ namespace ForgeOfMagic.Board
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
             bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
-            _prevPlayerDeckCount   = snap.Player.DeckCount;
-            _prevOpponentDeckCount = snap.Opponent.DeckCount;
+            // snap.Turn değişmişse EndTurn snapshotu — OpponentEvents bu durumda anlamlı
+            bool isNewTurn         = _prevTurn >= 0 && snap.Turn > _prevTurn;
+            int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
 
-            bool canAnimatePlayer   = playerCardDrawn   && playerDeckPileRect   != null && cardBackSprite != null && handLayout != null;
-            bool canAnimateOpponent = opponentCardDrawn && opponentDeckPileRect != null && cardBackSprite != null;
+            _prevPlayerDeckCount    = snap.Player.DeckCount;
+            _prevOpponentDeckCount  = snap.Opponent.DeckCount;
+            _prevOpponentBoardCount = snap.Opponent.Board.Count;
+            _prevTurn               = snap.Turn;
+
+            bool canAnimatePlayer = playerCardDrawn && playerDeckPileRect != null && cardBackSprite != null && handLayout != null;
+
+            // Sadece yeni tur snapshot'larında OpponentEvents'i işle
+            var minionEvents = (isNewTurn && snap.OpponentEvents != null)
+                ? snap.OpponentEvents.FindAll(e => e.EventType == "minion")
+                : new List<OpponentEvent>();
+            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0);
 
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
 
+            // Opponent animasyonları varsa player draw'u onların sonuna bırak
+            bool playerDrewAfterOpponent = canAnimatePlayer && hasOpponentTurnAnim;
+
+            // ── Player side ───────────────────────────────
             if (playingMinionAnim)
             {
-                RefreshHand(snap);
-                StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld));
+                // RefreshHand yok — animasyon el kartlarını kaydırır, sonunda refresh yapar
+                StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld, _pendingPlayHandIndex));
             }
-            else if (canAnimateOpponent && canAnimatePlayer)
-                StartCoroutine(DrawSequentialAnimations(snap));
-            else if (canAnimateOpponent)
-                StartCoroutine(DrawOpponentCardAnimation(snap));
-            else if (canAnimatePlayer)
-                StartCoroutine(DrawCardAnimation(snap));
+            else if (canAnimatePlayer && !hasOpponentTurnAnim)
+                StartCoroutine(DrawCardAnimation(snap));          // normal: hemen çek
+            else if (playerDrewAfterOpponent)
+                RefreshHandExcludingLast(snap);                   // yeni kartı gizle, animasyon ekleyecek
             else
-            {
                 RefreshHand(snap);
-                RefreshOpponentHand(snap);
-            }
 
             if (!playingMinionAnim) RefreshPlayerBoard(snap);
-            RefreshOpponentBoard(snap);
+
+            // ── Opponent side (kuyruklu) ──────────────────
+            bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
+
+            if (hasOpponentTurnAnim)
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, playerDrewAfterOpponent));
+            else if (!opponentAnimBusy)
+            {
+                RefreshOpponentHand(snap);
+                RefreshOpponentBoard(snap);
+            }
+
             RefreshBattleLog(snap);
         }
 
-        // ── Sequential Animation ──────────────────────────
+        // ── Animation Queue ───────────────────────────────
 
-        IEnumerator DrawSequentialAnimations(GameSnapshot snap)
+        void EnqueueAnim(IEnumerator routine)
         {
-            endTurnButton.interactable = false; // animasyon boyunca kilitle
-            yield return StartCoroutine(DrawOpponentCardAnimation(snap));
-            yield return StartCoroutine(DrawCardAnimation(snap));
-            endTurnButton.interactable = snap.Status == "active";
+            _animQueue.Enqueue(routine);
+            if (_animProcessor == null)
+                _animProcessor = StartCoroutine(DrainAnimQueue());
+        }
+
+        IEnumerator DrainAnimQueue()
+        {
+            while (_animQueue.Count > 0)
+            {
+                yield return StartCoroutine(_animQueue.Dequeue());
+                if (_animQueue.Count > 0)
+                    yield return new WaitForSeconds(1f);
+            }
+            _animProcessor = null;
         }
 
         // ── Play Minion Card Animation ────────────────────
 
-        IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld)
+        IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
         {
             int n = snap.Player.Board.Count;
-            if (n == 0 || playerBoardLayout == null) { RefreshPlayerBoard(snap); yield break; }
+            if (n == 0 || playerBoardLayout == null) { RefreshHand(snap); RefreshPlayerBoard(snap); yield break; }
 
             var canvas  = GetComponentInParent<Canvas>();
             var boardRT = (RectTransform)playerBoardZone;
 
-            // Mevcut minyonları yield'dan önce topla (draw animasyonuyla aynı pattern)
+            // ── El kartları: oynanan kartı gizle, kalanları kaydır ──
+            var remainingHand  = new List<RectTransform>();
+            var handOldPos     = new List<Vector2>();
+            for (int i = 0; i < playerHandZone.childCount; i++)
+            {
+                var child = playerHandZone.GetChild(i) as RectTransform;
+                if (child == null) continue;
+                if (i == playedHandIndex)
+                {
+                    child.gameObject.SetActive(false); // flyGO yerine geçer
+                    continue;
+                }
+                remainingHand.Add(child);
+                handOldPos.Add(child.anchoredPosition);
+            }
+            // X'e göre sırala (layout ile aynı mantık)
+            remainingHand.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+            // Sıralama sonrası oldPos'u yeniden al
+            handOldPos = remainingHand.ConvertAll(r => r.anchoredPosition);
+            Vector2[] handTargets = remainingHand.Count > 0
+                ? handLayout.CalculatePositions(remainingHand.Count)
+                : new Vector2[0];
+
+            // ── Board minyonları: topla, kaydır ──────────────────
             var existingMinions = new List<RectTransform>();
             foreach (RectTransform child in playerBoardZone)
                 existingMinions.Add(child);
@@ -199,10 +260,7 @@ namespace ForgeOfMagic.Board
             for (int i = 0; i < existingMinions.Count; i++)
                 oldPositions[i] = existingMinions[i].anchoredPosition;
 
-            // Tüm n kart için hedef pozisyonlar (mevcut n-1 kart yeni yerlere kayar)
             Vector2[] boardPositions = playerBoardLayout.CalculatePositions(n);
-
-            // Yeni minyonun hedef pozisyonu
             Vector2   targetLocal    = boardPositions[n - 1];
             float     descriptionAreaOffset = 50f;
             Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - descriptionAreaOffset, 0f));
@@ -220,15 +278,12 @@ namespace ForgeOfMagic.Board
             var flyRT      = flyGO.GetComponent<RectTransform>();
             flyRT.sizeDelta = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
             flyRT.pivot     = new Vector2(0.5f, 0.5f);
-            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f); // kart seçiliyken 1.8x
+            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
             flyGO.transform.position = startWorld;
 
-            float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth; // uniform
-
-            // Bezier kontrol noktası: iki nokta arasının üst ortası
+            float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth;
             Vector3 controlPoint = (startWorld + endWorld) / 2f + Vector3.up * 10f;
 
-            // Uçuş + scale animasyonu
             float moveDuration = 0.5f;
             float elapsed      = 0f;
             while (elapsed < moveDuration)
@@ -237,7 +292,6 @@ namespace ForgeOfMagic.Board
                 float t    = Mathf.Clamp01(elapsed / moveDuration);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
 
-                // Quadratic bezier
                 float u = ease;
                 Vector3 pos = (1 - u) * (1 - u) * startWorld
                             + 2 * (1 - u) * u * controlPoint
@@ -247,17 +301,25 @@ namespace ForgeOfMagic.Board
                 float s = Mathf.Lerp(1.8f, targetScale, ease);
                 flyRT.localScale = new Vector3(s, s, 1f);
 
-                // Mevcut minyonları yeni pozisyonlara kaydır
+                // Board minyonlarını kaydır
                 for (int i = 0; i < existingMinions.Count && i < boardPositions.Length; i++)
                 {
                     if (existingMinions[i] == null) continue;
                     existingMinions[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], boardPositions[i], ease);
                 }
 
+                // El kartlarını kaydır
+                for (int i = 0; i < remainingHand.Count && i < handTargets.Length; i++)
+                {
+                    if (remainingHand[i] == null) continue;
+                    remainingHand[i].anchoredPosition = Vector2.LerpUnclamped(handOldPos[i], handTargets[i], ease);
+                }
+
                 yield return null;
             }
 
-            // Minyon prefabını yerleştir, gizli başlat
+            // El ve board'u yenile
+            RefreshHand(snap);
             RefreshPlayerBoard(snap);
             GameObject newMinionGO = playerBoardZone.childCount > 0
                 ? playerBoardZone.GetChild(playerBoardZone.childCount - 1).gameObject
@@ -278,6 +340,194 @@ namespace ForgeOfMagic.Board
 
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+        }
+
+        // ── Play Opponent Turn Animations ─────────────────────
+        // draw → 1s → play1 → 1s → play2 … (hepsi sırayla, tek coroutine)
+
+        IEnumerator PlayOpponentTurnAnimations(GameSnapshot snap, int prevBoardCount,
+                                               bool didDraw, List<OpponentEvent> minionEvents,
+                                               bool playerDrew = false)
+        {
+            var canvas  = GetComponentInParent<Canvas>();
+            var boardRT = (RectTransform)opponentBoardZone;
+            var hl      = opponentHandLayout != null ? opponentHandLayout : handLayout;
+
+            // ── 1. Kart çekme animasyonu ──────────────────
+            if (didDraw && opponentDeckPileRect != null && cardBackSprite != null)
+            {
+                // Draw öncesi görsel el sayısını yakala
+                int visualHandBefore = opponentHandZone != null ? opponentHandZone.childCount : 0;
+
+                yield return StartCoroutine(DrawOpponentCardAnimation(snap, refreshHand: false));
+
+                // Flying card destroy edildi — kalıcı olarak +1 kartı göster (ara durum)
+                RefreshOpponentHandForCount(visualHandBefore + 1);
+
+                if (minionEvents.Count > 0)
+                    yield return new WaitForSeconds(1f);
+            }
+
+            // ── 2. Minyon oynama animasyonları ────────────
+            if (minionEvents.Count > 0 && opponentBoardLayout != null)
+            {
+                // Animasyon boyunca takip ettiğimiz board parçaları (orijinal + placeholder'lar)
+                var boardPieces = new List<RectTransform>();
+                foreach (RectTransform child in opponentBoardZone)
+                    boardPieces.Add(child);
+                boardPieces.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+
+                for (int i = 0; i < minionEvents.Count; i++)
+                {
+                    bool isLast   = i == minionEvents.Count - 1;
+                    int  newCount = prevBoardCount + i + 1;
+
+                    // Başlangıç: elden bir kart seç ve gizle; kalanları kaydır
+                    Vector3 startWorld;
+                    var oppHandRemaining = new List<RectTransform>();
+                    var oppHandOldPos    = new List<Vector2>();
+
+                    if (opponentHandZone != null && opponentHandZone.childCount > 0)
+                    {
+                        int midIdx   = opponentHandZone.childCount / 2;
+                        var handCard = opponentHandZone.GetChild(midIdx);
+                        startWorld   = handCard.position;
+                        handCard.gameObject.SetActive(false);
+
+                        // Kalan el kartları
+                        for (int j = 0; j < opponentHandZone.childCount; j++)
+                        {
+                            var child = opponentHandZone.GetChild(j) as RectTransform;
+                            if (child == null || !child.gameObject.activeSelf) continue;
+                            oppHandRemaining.Add(child);
+                            oppHandOldPos.Add(child.anchoredPosition);
+                        }
+                        oppHandRemaining.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+                        oppHandOldPos = oppHandRemaining.ConvertAll(r => r.anchoredPosition);
+                    }
+                    else
+                    {
+                        startWorld = opponentHandZone != null
+                            ? ((RectTransform)opponentHandZone).position
+                            : boardRT.position + Vector3.up * 300f;
+                    }
+
+                    // Kalan el kartları için hedef pozisyonlar
+                    Vector2[] oppHandTargets = oppHandRemaining.Count > 0
+                        ? CalculateOpponentHandPositions(oppHandRemaining.Count)
+                        : new Vector2[0];
+
+                    // Hedef pozisyon
+                    Vector2[] positions  = opponentBoardLayout.CalculatePositions(newCount);
+                    Vector2   targetLocal = positions[newCount - 1];
+                    Vector3   endWorld   = boardRT.TransformPoint(
+                        new Vector3(targetLocal.x, targetLocal.y - 50f, 0f));
+
+                    // Mevcut parçaların eski pozisyonları
+                    var oldPos = new Vector2[boardPieces.Count];
+                    for (int j = 0; j < boardPieces.Count; j++)
+                        oldPos[j] = boardPieces[j] != null ? boardPieces[j].anchoredPosition : Vector2.zero;
+
+                    // Uçan kart-back
+                    var flyGO  = new GameObject("OppFlyCard");
+                    flyGO.transform.SetParent(canvas.transform, false);
+                    flyGO.transform.SetAsLastSibling();
+                    var flyImg    = flyGO.AddComponent<Image>();
+                    flyImg.sprite = cardBackSprite;
+                    var flyRT     = flyGO.GetComponent<RectTransform>();
+                    flyRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
+                    flyRT.pivot      = new Vector2(0.5f, 0.5f);
+                    flyRT.localScale = Vector3.one;
+                    flyGO.transform.position = startWorld;
+
+                    float   targetScale = opponentBoardLayout.cardWidth / hl.cardWidth;
+                    Vector3 ctrl        = (startWorld + endWorld) / 2f + Vector3.down * 30f;
+                    float   moveDur     = 0.5f;
+                    float   elapsed     = 0f;
+
+                    while (elapsed < moveDur)
+                    {
+                        elapsed += Time.deltaTime;
+                        float t    = Mathf.Clamp01(elapsed / moveDur);
+                        float ease = 1f - Mathf.Pow(1f - t, 3f);
+                        float u    = ease;
+
+                        flyGO.transform.position = (1 - u) * (1 - u) * startWorld
+                                                 + 2 * (1 - u) * u * ctrl
+                                                 + u * u * endWorld;
+                        float s = Mathf.Lerp(1f, targetScale, ease);
+                        flyRT.localScale = new Vector3(s, s, 1f);
+
+                        // Board minyonlarını kaydır
+                        for (int j = 0; j < boardPieces.Count && j < positions.Length; j++)
+                        {
+                            if (boardPieces[j] == null) continue;
+                            boardPieces[j].anchoredPosition = Vector2.LerpUnclamped(oldPos[j], positions[j], ease);
+                        }
+
+                        // Kalan el kartlarını kaydır
+                        for (int j = 0; j < oppHandRemaining.Count && j < oppHandTargets.Length; j++)
+                        {
+                            if (oppHandRemaining[j] == null) continue;
+                            oppHandRemaining[j].anchoredPosition = Vector2.LerpUnclamped(oppHandOldPos[j], oppHandTargets[j], ease);
+                        }
+
+                        yield return null;
+                    }
+
+                    if (isLast)
+                    {
+                        // Son minyon: board'u refresh et + crossfade
+                        RefreshOpponentBoard(snap);
+                        RefreshOpponentHand(snap);
+
+                        GameObject newMinionGO = opponentBoardZone.childCount > 0
+                            ? opponentBoardZone.GetChild(opponentBoardZone.childCount - 1).gameObject
+                            : null;
+                        if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+
+                        float fadeDur = 0.25f;
+                        elapsed = 0f;
+                        while (elapsed < fadeDur)
+                        {
+                            elapsed += Time.deltaTime;
+                            float t = Mathf.Clamp01(elapsed / fadeDur);
+                            SetChildrenAlpha(flyGO, 1f - t);
+                            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, t);
+                            yield return null;
+                        }
+
+                        Destroy(flyGO);
+                        if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+                    }
+                    else
+                    {
+                        // Ara minyon: placeholder ekle, sonraki animasyon bunu kaydırır
+                        var ph   = new GameObject("OppBoardPH");
+                        ph.transform.SetParent(opponentBoardZone, false);
+                        var phRT = ph.AddComponent<RectTransform>();
+                        phRT.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
+                        phRT.anchoredPosition = targetLocal;
+                        boardPieces.Add(phRT);
+
+                        Destroy(flyGO);
+                        yield return new WaitForSeconds(1f);
+                    }
+                }
+            }
+            else
+            {
+                // Minyon yok — sadece el ve board'u güncelle
+                RefreshOpponentHand(snap);
+                RefreshOpponentBoard(snap);
+            }
+
+            // ── 3. Sıra player'a geçti: player kartını çek ──
+            if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
+            {
+                yield return new WaitForSeconds(1f);
+                yield return StartCoroutine(DrawCardAnimation(snap));
+            }
         }
 
         void SetChildrenAlpha(GameObject go, float alpha)
@@ -449,6 +699,24 @@ namespace ForgeOfMagic.Board
             handLayout?.ArrangeCards(cardObjects);
         }
 
+        // Yeni çekilen kartı hariç tutar — opponent animasyonu bitince DrawCardAnimation ekler
+        void RefreshHandExcludingLast(GameSnapshot snap)
+        {
+            ClearChildren(playerHandZone);
+            var cardObjects = new List<GameObject>();
+            int count = Mathf.Max(0, snap.Player.Hand.Count - 1);
+
+            for (int i = 0; i < count; i++)
+            {
+                var cardGO   = Instantiate(cardPrefab, playerHandZone);
+                var cardView = cardGO.GetComponent<CardView>();
+                cardView?.Setup(snap.Player.Hand[i], i);
+                cardObjects.Add(cardGO);
+            }
+
+            handLayout?.ArrangeCards(cardObjects);
+        }
+
         // ── Draw Opponent Card Animation ──────────────────
 
         Vector2[] CalculateOpponentHandPositions(int n)
@@ -473,7 +741,7 @@ namespace ForgeOfMagic.Board
             return positions;
         }
 
-        IEnumerator DrawOpponentCardAnimation(GameSnapshot snap)
+        IEnumerator DrawOpponentCardAnimation(GameSnapshot snap, bool refreshHand = true)
         {
             int n = snap.Opponent.HandCount;
             if (n <= 0) { RefreshOpponentHand(snap); yield break; }
@@ -550,18 +818,19 @@ namespace ForgeOfMagic.Board
             }
 
             if (backGO != null) Destroy(backGO);
-            RefreshOpponentHand(snap);
+            if (refreshHand) RefreshOpponentHand(snap);
         }
 
         // ── Opponent Hand ─────────────────────────────────
 
-        void RefreshOpponentHand(GameSnapshot snap)
+        void RefreshOpponentHand(GameSnapshot snap) =>
+            RefreshOpponentHandForCount(snap.Opponent.HandCount);
+
+        void RefreshOpponentHandForCount(int n)
         {
             if (opponentHandZone == null) return;
             ClearChildren(opponentHandZone);
-
-            int n = snap.Opponent.HandCount;
-            if (n == 0) return;
+            if (n <= 0) return;
 
             var   hl     = opponentHandLayout != null ? opponentHandLayout : handLayout;
             float cardW  = hl.cardWidth;
@@ -585,15 +854,11 @@ namespace ForgeOfMagic.Board
                 var img    = go.AddComponent<Image>();
                 img.sprite = cardBackSprite;
 
-                var rt          = go.GetComponent<RectTransform>();
-                rt.sizeDelta    = new Vector2(cardW, cardH);
-                rt.pivot        = new Vector2(0.5f, 1f); // top-center — üstten ekran dışına taşar
-                rt.anchoredPosition = new Vector2(
-                    startX + i * (cardW + spacing),
-                    cardH * 0.6f  // %60'ı zone üstünde (ekran dışı)
-                );
+                var rt = go.GetComponent<RectTransform>();
+                rt.sizeDelta        = new Vector2(cardW, cardH);
+                rt.pivot            = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(startX + i * (cardW + spacing), cardH * 0.6f);
 
-                // Soldan sağa overlap: soldaki üstte
                 go.transform.SetSiblingIndex(n - 1 - i);
             }
         }

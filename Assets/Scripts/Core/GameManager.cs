@@ -134,6 +134,7 @@ namespace ForgeOfMagic.Core
 
         // ── Queries ──────────────────────────────────────
 
+        public int  GetSelectedHandIndexValue()       => _selectedHandIndex != null ? int.Parse(_selectedHandIndex) : -1;
         public bool IsHandCardSelected(int index)   => _selectedHandIndex == index.ToString();
         public bool IsMinionSelected(string id)     => _selectedMinionId == id;
         public bool HasHandSelection()              => _selectedHandIndex != null;
