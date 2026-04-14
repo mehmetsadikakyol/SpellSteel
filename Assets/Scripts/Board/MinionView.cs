@@ -18,17 +18,19 @@ namespace ForgeOfMagic.Board
         public Image           tauntBorder;
         public Button          minionButton;
 
-        [Header("Glow")]
-        public Image glowOverlay;
-
         [Header("Sleep")]
-        public TMP_FontAsset sleepFont;   // prefab'da sarı/yeşil transparan Image
+        public TMP_FontAsset sleepFont;
 
-        BoardMinion _minion;
-        bool        _isOpponent;
-        Coroutine   _glowCoroutine;
+        BoardMinion        _minion;
+        bool               _isOpponent;
+        SaberGlowController _saberGlow;
 
         public string MinionId => _minion?.InstanceId;
+
+        void Awake()
+        {
+            _saberGlow = GetComponent<SaberGlowController>();
+        }
 
         public void Setup(BoardMinion minion, bool isOpponent)
         {
@@ -79,10 +81,7 @@ namespace ForgeOfMagic.Board
 
         public void SetGlowActive(bool active)
         {
-            if (glowOverlay == null) return;
-            glowOverlay.gameObject.SetActive(active);
-            if (_glowCoroutine != null) StopCoroutine(_glowCoroutine);
-            _glowCoroutine = active ? StartCoroutine(PulseGlow()) : null;
+            _saberGlow?.SetActive(active);
         }
 
         IEnumerator SleepLoop()
@@ -133,17 +132,5 @@ namespace ForgeOfMagic.Board
             Destroy(go);
         }
 
-        IEnumerator PulseGlow()
-        {
-            float t = 0f;
-            while (true)
-            {
-                t += Time.deltaTime * 3f;
-                float alpha = Mathf.Lerp(0.25f, 0.85f, (Mathf.Sin(t) + 1f) * 0.5f);
-                var c = glowOverlay.color;
-                glowOverlay.color = new Color(c.r, c.g, c.b, alpha);
-                yield return null;
-            }
-        }
     }
 }
