@@ -1,0 +1,241 @@
+// SaberSimple.shader — URP, single-pass glow border
+// No RenderTextures, no multi-pass. Attach as material to a UI Image.
+// Params: core/glow radius+intensity, noise type/amount/speed.
+
+Shader "ForgeOfMagic/SaberSimple"
+{
+    Properties
+    {
+        _GlowColor     ("Color",              Color)       = (1, 0.4, 0, 1)
+        _CoreIntensity ("Core Intensity",     Float)       = 15.0
+        _CoreRadius    ("Core Radius (UV)",   Float)       = 0.012
+        _CoreContrast  ("Core Contrast",      Float)       = 6.28
+        _GlowIntensity ("Glow Intensity",     Float)       = 9.5
+        _GlowRadius    ("Glow Radius (UV)",   Float)       = 0.08
+        _GlowContrast  ("Glow Contrast",      Float)       = 4.89
+        _GlowBrightness("Glow Brightness",    Float)       = 0.65
+        _NoiseAmount   ("Noise Amount",       Float)       = 0.06
+        _NoiseSpeed    ("Noise Speed",        Float)       = 0.40
+        _NoiseScale    ("Noise Scale",        Float)       = 9.0
+        _NoiseType     ("Noise Type (0=none 1=fbm 2=pattern)", Float) = 2
+        _WindDir       ("Wind Dir (XY)",      Vector)      = (0, 1, 0, 0)
+        _PadU          ("Pad U",              Float)       = 0.10
+        _PadV          ("Pad V",              Float)       = 0.07
+
+        [HideInInspector] _MainTex          ("",2D)    = "white"{}
+        [HideInInspector] _Color            ("",Color) = (1,1,1,1)
+        [HideInInspector] _StencilComp      ("",Float) = 8
+        [HideInInspector] _Stencil          ("",Float) = 0
+        [HideInInspector] _StencilOp        ("",Float) = 0
+        [HideInInspector] _StencilWriteMask ("",Float) = 255
+        [HideInInspector] _StencilReadMask  ("",Float) = 255
+        [HideInInspector] _ColorMask        ("",Float) = 15
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "Queue"             = "Transparent"
+            "IgnoreProjector"   = "True"
+            "RenderType"        = "Transparent"
+            "PreviewType"       = "Plane"
+            "CanUseSpriteAtlas" = "True"
+        }
+
+        Stencil
+        {
+            Ref       [_Stencil]
+            Comp      [_StencilComp]
+            Pass      [_StencilOp]
+            ReadMask  [_StencilReadMask]
+            WriteMask [_StencilWriteMask]
+        }
+
+        Cull     Off
+        ZWrite   Off
+        ZTest    [unity_GUIZTestMode]
+        Blend    SrcAlpha One     // additive — glows stack naturally
+        ColorMask [_ColorMask]
+
+        Pass
+        {
+            Name "SaberSimple"
+
+            HLSLPROGRAM
+            #pragma vertex   vert
+            #pragma fragment frag
+            #pragma target   3.0
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _GlowColor;
+                float  _CoreIntensity, _CoreRadius, _CoreContrast;
+                float  _GlowIntensity, _GlowRadius, _GlowContrast, _GlowBrightness;
+                float  _NoiseAmount, _NoiseSpeed, _NoiseScale, _NoiseType;
+                float4 _WindDir;
+                float  _PadU, _PadV;
+                float4 _MainTex_ST;
+                float4 _Color;
+            CBUFFER_END
+
+            TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+
+            // ── Perlin 3D cnoise (same as SaberBurning) ──────────────────
+            float3 _m3(float3 x){return x-floor(x*(1.0/289.0))*289.0;}
+            float4 _m4(float4 x){return x-floor(x*(1.0/289.0))*289.0;}
+            float4 _pm(float4 x){return _m4(((x*34.0)+1.0)*x);}
+            float4 _ti(float4 r){return 1.79284291400159-0.85373472095314*r;}
+            float3 _fd(float3 t){return t*t*t*(t*(t*6.0-15.0)+10.0);}
+
+            float cnoise(float3 P)
+            {
+                float3 Pi0=floor(P), Pi1=Pi0+1.0;
+                Pi0=_m3(Pi0); Pi1=_m3(Pi1);
+                float3 Pf0=frac(P), Pf1=Pf0-1.0;
+                float4 ix=float4(Pi0.x,Pi1.x,Pi0.x,Pi1.x);
+                float4 iy=float4(Pi0.y,Pi0.y,Pi1.y,Pi1.y);
+                float4 iz0=Pi0.zzzz, iz1=Pi1.zzzz;
+                float4 ixy=_pm(_pm(ix)+iy);
+                float4 ixy0=_pm(ixy+iz0), ixy1=_pm(ixy+iz1);
+                float4 gx0=ixy0/7.0, gy0=frac(floor(gx0)/7.0)-0.5;
+                gx0=frac(gx0);
+                float4 gz0=0.5-abs(gx0)-abs(gy0);
+                float4 sz0=step(gz0,(float4)0);
+                gx0-=sz0*(step((float4)0,gx0)-0.5); gy0-=sz0*(step((float4)0,gy0)-0.5);
+                float4 gx1=ixy1/7.0, gy1=frac(floor(gx1)/7.0)-0.5;
+                gx1=frac(gx1);
+                float4 gz1=0.5-abs(gx1)-abs(gy1);
+                float4 sz1=step(gz1,(float4)0);
+                gx1-=sz1*(step((float4)0,gx1)-0.5); gy1-=sz1*(step((float4)0,gy1)-0.5);
+                float3 g000=float3(gx0.x,gy0.x,gz0.x), g100=float3(gx0.y,gy0.y,gz0.y);
+                float3 g010=float3(gx0.z,gy0.z,gz0.z), g110=float3(gx0.w,gy0.w,gz0.w);
+                float3 g001=float3(gx1.x,gy1.x,gz1.x), g101=float3(gx1.y,gy1.y,gz1.y);
+                float3 g011=float3(gx1.z,gy1.z,gz1.z), g111=float3(gx1.w,gy1.w,gz1.w);
+                float4 n0=_ti(float4(dot(g000,g000),dot(g010,g010),dot(g100,g100),dot(g110,g110)));
+                g000*=n0.x; g010*=n0.y; g100*=n0.z; g110*=n0.w;
+                float4 n1=_ti(float4(dot(g001,g001),dot(g011,g011),dot(g101,g101),dot(g111,g111)));
+                g001*=n1.x; g011*=n1.y; g101*=n1.z; g111*=n1.w;
+                float3 f=_fd(Pf0);
+                float4 nz=lerp(
+                    float4(dot(g000,Pf0),dot(g100,float3(Pf1.x,Pf0.y,Pf0.z)),
+                           dot(g010,float3(Pf0.x,Pf1.y,Pf0.z)),dot(g110,float3(Pf1.xy,Pf0.z))),
+                    float4(dot(g001,float3(Pf0.xy,Pf1.z)),dot(g101,float3(Pf1.x,Pf0.y,Pf1.z)),
+                           dot(g011,float3(Pf0.x,Pf1.yz)),dot(g111,Pf1)),
+                    f.z);
+                float2 nyz=lerp(nz.xy,nz.zw,f.y);
+                return 2.2*lerp(nyz.x,nyz.y,f.x);
+            }
+
+            float fbm2(float3 p)
+            {
+                float v=0.0, a=0.5;
+                float3 sh=float3(100,100,100);
+                v+=a*cnoise(p); p=p*2.0+sh; a*=0.5;
+                v+=a*cnoise(p);
+                return v;
+            }
+
+            float pattern2(float3 p, float spd)
+            {
+                float3 q=float3(fbm2(p+float3(0,0,spd)),fbm2(p+float3(5.2,1.3,spd)),0);
+                float3 r=float3(fbm2(p+4.0*q+float3(1.7,9.2,spd)),fbm2(p+4.0*q+float3(8.3,2.8,spd)),0);
+                return fbm2(p+4.0*r);
+            }
+
+            // ── Box SDF (UV space, signed) ────────────────────────────────
+            float boxSDF(float2 uv, float padU, float padV)
+            {
+                float2 q=uv-0.5;
+                float2 h=float2(0.5-padU, 0.5-padV);
+                float2 d=abs(q)-h;
+                return length(max(d,0.0))+min(max(d.x,d.y),0.0);
+            }
+
+            // ── Glow formula ──────────────────────────────────────────────
+            float saberGlow(float dist, float intensity, float radius)
+            {
+                return intensity * -log(max(0.0001, smoothstep(0.0, max(0.0001,radius), dist)));
+            }
+
+            // ── Vertex ────────────────────────────────────────────────────
+            struct Attributes
+            {
+                float4 posOS : POSITION;
+                float2 uv   : TEXCOORD0;
+                float4 color: COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 posHCS : SV_POSITION;
+                float2 uv    : TEXCOORD0;
+                float4 color : COLOR;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings vert(Attributes IN)
+            {
+                Varyings O;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(O);
+                O.posHCS = TransformObjectToHClip(IN.posOS.xyz);
+                O.uv     = TRANSFORM_TEX(IN.uv, _MainTex);
+                O.color  = IN.color * _Color;
+                return O;
+            }
+
+            // ── Fragment ──────────────────────────────────────────────────
+            float4 frag(Varyings IN) : SV_Target
+            {
+                float2 uv = IN.uv;
+                float  t  = _Time.y;
+
+                float rawSDF = boxSDF(uv, _PadU, _PadV);
+
+                // ── Noise distortion of SDF ───────────────────────────────
+                float noise = 0.0;
+                if (_NoiseType >= 1.5)          // pattern (2)
+                {
+                    float2 wind = _WindDir.xy * t * _NoiseSpeed;
+                    float3 p = float3((uv.x + wind.x) * _NoiseScale,
+                                      (uv.y + wind.y) * _NoiseScale,
+                                       t * _NoiseSpeed * 0.5);
+                    noise = pattern2(p, t * _NoiseSpeed * 0.5);
+                }
+                else if (_NoiseType >= 0.5)     // fbm (1)
+                {
+                    float2 wind = _WindDir.xy * t * _NoiseSpeed;
+                    float3 p = float3((uv.x + wind.x) * _NoiseScale,
+                                      (uv.y + wind.y) * _NoiseScale,
+                                       t * _NoiseSpeed);
+                    noise = fbm2(p);
+                }
+                // noiseType == 0: noise stays 0
+
+                float dist = abs(rawSDF + noise * _NoiseAmount);
+
+                // ── Core: thin bright ring ────────────────────────────────
+                float cRaw  = saberGlow(dist, _CoreIntensity, _CoreRadius);
+                float cMask = saturate(pow(cRaw, 1.0 / max(0.001, _CoreContrast)));
+
+                // ── Glow: wide soft halo ──────────────────────────────────
+                float gRaw  = saberGlow(dist, _GlowIntensity, _GlowRadius);
+                float gMask = pow(saturate(gRaw), 1.0 / max(0.001, _GlowContrast)) * _GlowBrightness;
+
+                // ── Combine ───────────────────────────────────────────────
+                float3 col = saturate(_GlowColor.rgb * gMask +
+                                      lerp(_GlowColor.rgb * 1.5, float3(1,1,1), 0.75) * cMask);
+
+                float alpha = saturate(gMask + cMask * 2.0) * IN.color.a;
+                return float4(col, alpha);
+            }
+
+            ENDHLSL
+        }
+    }
+
+    FallBack "Hidden/InternalErrorShader"
+}

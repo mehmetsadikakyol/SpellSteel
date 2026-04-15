@@ -16,12 +16,14 @@ namespace ForgeOfMagic.Board
         public Image           portraitImage;  // gerçek görsel (Portrait'in child'ı)
         public Button          heroButton;
 
-        string              _lastImageUrl;
-        SaberGlowController _saberGlow;
+        string                _lastImageUrl;
+        SaberGlowController   _saberGlow;
+        SaberSimpleController _saberSimple;
 
         void Awake()
         {
-            _saberGlow = GetComponent<SaberGlowController>();
+            _saberGlow   = GetComponent<SaberGlowController>();
+            _saberSimple = GetComponent<SaberSimpleController>();
         }
 
         public void Refresh(HeroData hero, int health, int armor)
@@ -55,6 +57,11 @@ namespace ForgeOfMagic.Board
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Burning)
         {
+            if (_saberSimple != null)
+            {
+                _saberSimple.SetActive(active);
+                return;
+            }
             if (_saberGlow == null) return;
             if (active) _saberGlow.SetPreset(preset);
             _saberGlow.SetActive(active);

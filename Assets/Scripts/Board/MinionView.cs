@@ -21,15 +21,17 @@ namespace ForgeOfMagic.Board
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
 
-        BoardMinion        _minion;
-        bool               _isOpponent;
-        SaberGlowController _saberGlow;
+        BoardMinion          _minion;
+        bool                 _isOpponent;
+        SaberGlowController  _saberGlow;
+        SaberSimpleController _saberSimple;
 
         public string MinionId => _minion?.InstanceId;
 
         void Awake()
         {
-            _saberGlow = GetComponent<SaberGlowController>();
+            _saberGlow   = GetComponent<SaberGlowController>();
+            _saberSimple = GetComponent<SaberSimpleController>();
         }
 
         public void Setup(BoardMinion minion, bool isOpponent)
@@ -81,6 +83,11 @@ namespace ForgeOfMagic.Board
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Electric)
         {
+            if (_saberSimple != null)
+            {
+                _saberSimple.SetActive(active);
+                return;
+            }
             if (_saberGlow == null) return;
             if (active) _saberGlow.SetPreset(preset);
             _saberGlow.SetActive(active);

@@ -115,6 +115,11 @@ namespace ForgeOfMagic.Board
                 Debug.LogWarning("[SaberGlowController] No material assigned.");
                 return;
             }
+            if (saberEffectMaterial.passCount < 4)
+            {
+                Debug.LogError($"[SaberGlowController] '{saberEffectMaterial.name}' has only {saberEffectMaterial.passCount} pass(es). Needs ForgeOfMagic/SaberEffect (4-pass). Did you assign SaberSimple by mistake?");
+                return;
+            }
             _mat = Instantiate(saberEffectMaterial);
             BuildGlowImage();
             LoadPreset(preset);
