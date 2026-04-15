@@ -66,10 +66,10 @@ Material:
     - _CoreContrast: 6.28
     - _CoreDistAmt: 0.018
     - _CoreIntensity: 15.1
-    - _CoreNoiseAR: 1.26
+    - _CoreNoiseAR: 1
     - _CoreNoiseScale: 32.5
     - _CoreNoiseSpeed: 0.0049
-    - _CoreRadius: 0.007
+    - _CoreRadius: 0.004
     - _Cutoff: 0.5
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
@@ -80,15 +80,15 @@ Material:
     - _GlowContrast: 4.89
     - _GlowDistAmt: 0.06
     - _GlowIntensity: 9.55
-    - _GlowRadius: 0.042
+    - _GlowRadius: 0.02
     - _Metallic: 0
     - _Mode: 0
-    - _NoiseAR: 1.37
+    - _NoiseAR: 1
     - _NoiseScale: 9.27
     - _NoiseSpeed: 0.4
     - _OcclusionStrength: 1
-    - _PadU: 0.1
-    - _PadV: 0.07
+    - _PadU: 0.05
+    - _PadV: 0.05
     - _Parallax: 0.02
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1

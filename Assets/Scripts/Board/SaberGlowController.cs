@@ -6,260 +6,487 @@ namespace ForgeOfMagic.Board
     public enum SaberPreset { Burning, Electric, Fusion, Haze, Neon, Patronus }
 
     /// <summary>
-    /// Attaches a SaberBurning shader-driven glow to a minion card.
-    /// Add this component to the MinionView GameObject (alongside MinionView).
-    /// Assign the SaberBurning material and choose a preset in the inspector.
+    /// Multi-pass saber glow effect — faithful port of AVESaberRenderer pipeline.
+    /// Attach to a MinionView or HeroView GameObject alongside a RectTransform.
+    /// Assign saberEffectMaterial (ForgeOfMagic/SaberEffect shader).
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
     public class SaberGlowController : MonoBehaviour
     {
+        // ── Inspector ────────────────────────────────────────────────────
         [Header("References")]
-        [Tooltip("Material created from the ForgeOfMagic/SaberBurning shader")]
-        public Material saberMaterial;
+        public Material saberEffectMaterial;
 
         [Header("Config")]
-        public SaberPreset preset = SaberPreset.Burning;
+        public SaberPreset preset       = SaberPreset.Burning;
+        public float       glowPaddingPx = 28f;
 
-        [Tooltip("Extra pixels on each side for the glow to extend beyond the card border")]
-        public float glowPaddingPx = 28f;
+        // ── Preset data ───────────────────────────────────────────────────
+        struct PresetData
+        {
+            // Color
+            public Color  color;
+
+            // Core layer
+            public float coreIntensity;   // passed as-is to _GlowIntensity
+            public float coreRadius;      // UV space
+            public float coreBrightness;
+            public float coreContrast;
+            public float coreSaturation;
+            public bool  coreSameHighlight;
+            public float coreDistortion;  // distortionAmount * 0.01
+            public float coreNoiseScale;
+            public float coreNoiseAR;
+            public float coreNoiseSpeed;
+            public Vector2 coreWindDir;
+
+            // Glow layer
+            public float glowIntensity;
+            public float glowRadius;
+            public float glowBrightness;
+            public float glowContrast;
+            public float glowSaturation;
+            public bool  glowSameHighlight;
+            public float glowDistortion;
+            public float glowNoiseScale;
+            public float glowNoiseAR;
+            public float glowNoiseSpeed;
+            public Vector2 glowWindDir;
+            public bool  glowCompositeDistort;
+
+            // Composite core
+            public float compositeContrast;
+            public bool  drawCoreOver;
+        }
 
         // ── Shader property IDs ───────────────────────────────────────────
-        static readonly int ID_GlowColor      = Shader.PropertyToID("_GlowColor");
-        static readonly int ID_GlowIntensity  = Shader.PropertyToID("_GlowIntensity");
-        static readonly int ID_GlowRadius     = Shader.PropertyToID("_GlowRadius");
-        static readonly int ID_GlowContrast   = Shader.PropertyToID("_GlowContrast");
-        static readonly int ID_GlowBrightness = Shader.PropertyToID("_GlowBrightness");
-        static readonly int ID_NoiseScale     = Shader.PropertyToID("_NoiseScale");
-        static readonly int ID_NoiseSpeed     = Shader.PropertyToID("_NoiseSpeed");
-        static readonly int ID_NoiseAR        = Shader.PropertyToID("_NoiseAR");
-        static readonly int ID_GlowWindDir    = Shader.PropertyToID("_GlowWindDir");
-        static readonly int ID_GlowDistAmt    = Shader.PropertyToID("_GlowDistAmt");
-        static readonly int ID_CoreIntensity  = Shader.PropertyToID("_CoreIntensity");
-        static readonly int ID_CoreRadius     = Shader.PropertyToID("_CoreRadius");
-        static readonly int ID_CoreContrast   = Shader.PropertyToID("_CoreContrast");
-        static readonly int ID_CoreNoiseScale = Shader.PropertyToID("_CoreNoiseScale");
-        static readonly int ID_CoreNoiseSpeed = Shader.PropertyToID("_CoreNoiseSpeed");
-        static readonly int ID_CoreNoiseAR    = Shader.PropertyToID("_CoreNoiseAR");
-        static readonly int ID_CoreWindDir    = Shader.PropertyToID("_CoreWindDir");
-        static readonly int ID_CoreDistAmt    = Shader.PropertyToID("_CoreDistAmt");
-        static readonly int ID_PadU           = Shader.PropertyToID("_PadU");
-        static readonly int ID_PadV           = Shader.PropertyToID("_PadV");
-        static readonly int ID_Transparency   = Shader.PropertyToID("_Transparency");
+        static readonly int ID_MainTex         = Shader.PropertyToID("_MainTex");
+        static readonly int ID_PadU            = Shader.PropertyToID("_PadU");
+        static readonly int ID_PadV            = Shader.PropertyToID("_PadV");
+        static readonly int ID_ActiveChannels  = Shader.PropertyToID("_ActiveChannels");
+        static readonly int ID_RadiusCore      = Shader.PropertyToID("_RadiusCore");
+        static readonly int ID_RadiusGlow      = Shader.PropertyToID("_RadiusGlow");
+        static readonly int ID_RadiusComp      = Shader.PropertyToID("_RadiusComp");
+        static readonly int ID_GlowIntensity   = Shader.PropertyToID("_GlowIntensity");
+        static readonly int ID_Brightness      = Shader.PropertyToID("_Brightness");
+        static readonly int ID_Contrast        = Shader.PropertyToID("_Contrast");
+        static readonly int ID_Saturation      = Shader.PropertyToID("_Saturation");
+        static readonly int ID_GlowColor       = Shader.PropertyToID("_GlowColor");
+        static readonly int ID_SameHighlight   = Shader.PropertyToID("_SameHighlight");
+        static readonly int ID_Transparency    = Shader.PropertyToID("_Transparency");
+        static readonly int ID_Distortion      = Shader.PropertyToID("_Distortion");
+        static readonly int ID_NoiseScale      = Shader.PropertyToID("_NoiseScale");
+        static readonly int ID_NoiseAR         = Shader.PropertyToID("_NoiseAR");
+        static readonly int ID_NoiseSpeed      = Shader.PropertyToID("_NoiseSpeed");
+        static readonly int ID_WindDir         = Shader.PropertyToID("_WindDir");
+        static readonly int ID_Distort         = Shader.PropertyToID("_Distort");
+        static readonly int ID_SaberTime       = Shader.PropertyToID("_SaberTime");
+        static readonly int ID_TexSize         = Shader.PropertyToID("_TexSize");
 
         // ── Runtime ──────────────────────────────────────────────────────
         RectTransform _cardRT;
         RectTransform _glowRT;
-        Image         _glowImage;
-        Material      _matInstance;
+        RawImage      _rawImage;
+        Material      _mat;           // per-instance copy
+
+        RenderTexture _sdfRT;
+        RenderTexture _coreGlowRT;
+        RenderTexture _glowGlowRT;
+        RenderTexture _outputRT;
+
+        PresetData    _pd;
         bool          _isActive;
-        SaberPreset   _appliedPreset;
+        float         _saberTime;     // accumulated frame time (frameIdx * 0.01 equivalent)
+        Vector2       _lastSize;
 
         // ─────────────────────────────────────────────────────────────────
 
         void Awake()
         {
             _cardRT = GetComponent<RectTransform>();
-            BuildGlowImage();
-        }
-
-        void BuildGlowImage()
-        {
-            if (saberMaterial == null)
+            if (saberEffectMaterial == null)
             {
                 Debug.LogWarning("[SaberGlowController] No material assigned.");
                 return;
             }
+            _mat = Instantiate(saberEffectMaterial);
+            BuildGlowImage();
+            LoadPreset(preset);
+        }
 
-            var go             = new GameObject("SaberGlow");
+        void BuildGlowImage()
+        {
+            var go     = new GameObject("SaberGlow");
             go.transform.SetParent(transform, false);
-
-            _glowRT            = go.AddComponent<RectTransform>();
-            _glowRT.pivot      = new Vector2(0.5f, 0.5f);
-            _glowRT.anchorMin  = new Vector2(0.5f, 0.5f);
-            _glowRT.anchorMax  = new Vector2(0.5f, 0.5f);
-            _glowRT.anchoredPosition = Vector2.zero;
-
-            _glowImage               = go.AddComponent<Image>();
-            _matInstance             = Instantiate(saberMaterial);
-            _glowImage.material      = _matInstance;
-            _glowImage.color         = Color.white;
-            _glowImage.raycastTarget = false;
-
             go.transform.SetSiblingIndex(0);
 
-            _isActive = false;
-            _glowImage.gameObject.SetActive(false);
+            _glowRT              = go.AddComponent<RectTransform>();
+            _glowRT.pivot        = new Vector2(0.5f, 0.5f);
+            _glowRT.anchorMin    = new Vector2(0.5f, 0.5f);
+            _glowRT.anchorMax    = new Vector2(0.5f, 0.5f);
+            _glowRT.anchoredPosition = Vector2.zero;
 
-            ApplyPreset(preset);
+            _rawImage                = go.AddComponent<RawImage>();
+            _rawImage.raycastTarget  = false;
+            _rawImage.color          = Color.white;
+            go.SetActive(false);
         }
 
-        // ── Preset data ───────────────────────────────────────────────────
+        // ── RenderTexture management ──────────────────────────────────────
 
-        void ApplyPreset(SaberPreset p)
+        void EnsureRTs(int w, int h)
         {
-            if (_matInstance == null) return;
-            _appliedPreset = p;
+            if (_outputRT != null && _outputRT.width == w && _outputRT.height == h)
+                return;
 
-            switch (p)
-            {
-                case SaberPreset.Burning:
-                    // Orange-red fire, high domain-warping, upward wind
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==0
-                    _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0.4f, 0f, 1f));   // #FF6600
-                    _matInstance.SetFloat (ID_GlowIntensity,  9.55f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.042f);
-                    _matInstance.SetFloat (ID_GlowContrast,   4.89f);
-                    _matInstance.SetFloat (ID_GlowBrightness, 0.65f);
-                    _matInstance.SetFloat (ID_NoiseScale,     9.27f);
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.40f);
-                    _matInstance.SetFloat (ID_NoiseAR,        1.37f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 1.03f, 0f, 0f));
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.06f);
-                    _matInstance.SetFloat (ID_CoreIntensity,  15.10f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.007f);
-                    _matInstance.SetFloat (ID_CoreContrast,   6.28f);
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 32.5f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0049f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.26f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.918f, 0.94f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.018f);
-                    break;
+            ReleaseRTs();
+            _sdfRT      = CreateRT(w, h);
+            _coreGlowRT = CreateRT(w, h);
+            _glowGlowRT = CreateRT(w, h);
+            _outputRT   = CreateRT(w, h);
 
-                case SaberPreset.Electric:
-                    // Cyan-blue lightning, tight sharp core, minimal outer glow, high-freq noise
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==1
-                    _matInstance.SetColor (ID_GlowColor,      new Color(0.004f, 0.706f, 1f, 1f)); // #01B4FF
-                    _matInstance.SetFloat (ID_GlowIntensity,  23.11f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.055f);
-                    _matInstance.SetFloat (ID_GlowContrast,   2.25f);
-                    _matInstance.SetFloat (ID_GlowBrightness, 0.18f);  // orig=0, tweaked slightly visible
-                    _matInstance.SetFloat (ID_NoiseScale,     38.93f); // high-freq = jittery electric
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.055f);
-                    _matInstance.SetFloat (ID_NoiseAR,        0.983f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 1.032f, 0f, 0f));
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.012f);
-                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.007f);
-                    _matInstance.SetFloat (ID_CoreContrast,   7.39f);
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 69.29f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0018f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.006f);
-                    break;
-
-                case SaberPreset.Fusion:
-                    // Warm amber-orange, medium distortion, downward wind, balanced glow+core
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==2
-                    _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0.612f, 0f, 1f));    // #FF9C00
-                    _matInstance.SetFloat (ID_GlowIntensity,  3.42f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.10f);
-                    _matInstance.SetFloat (ID_GlowContrast,   3.98f);
-                    _matInstance.SetFloat (ID_GlowBrightness, 0.72f);
-                    _matInstance.SetFloat (ID_NoiseScale,     12.19f);
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.169f);
-                    _matInstance.SetFloat (ID_NoiseAR,        1.047f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f)); // downward
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.04f);
-                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.018f);
-                    _matInstance.SetFloat (ID_CoreContrast,   1.68f);  // softer core than electric
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 100f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.002f);
-                    break;
-
-                case SaberPreset.Haze:
-                    // Soft cyan-blue atmospheric mist, wide diffuse glow, very low contrast
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==3
-                    _matInstance.SetColor (ID_GlowColor,      new Color(0f, 0.8f, 1f, 1f));      // #00CCFF
-                    _matInstance.SetFloat (ID_GlowIntensity,  8.74f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.14f);  // very wide glow
-                    _matInstance.SetFloat (ID_GlowContrast,   1.26f);  // very soft/diffuse
-                    _matInstance.SetFloat (ID_GlowBrightness, 0.13f);
-                    _matInstance.SetFloat (ID_NoiseScale,     2.49f);  // very low freq = large clouds
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.452f);
-                    _matInstance.SetFloat (ID_NoiseAR,        1.002f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 0.088f, 0f, 0f));  // barely moving
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.08f);  // high but soft (fbm type in orig)
-                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.005f);
-                    _matInstance.SetFloat (ID_CoreContrast,   1.21f);
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 56.68f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // no core distortion
-                    break;
-
-                case SaberPreset.Neon:
-                    // Hot pink/magenta, clean smooth border, NO noise distortion (noiseComplexity=0)
-                    // Very high brightness, crisp glow — classic neon sign look
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==4
-                    _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0f, 0.424f, 1f));    // #FF006C
-                    _matInstance.SetFloat (ID_GlowIntensity,  1.90f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.12f);
-                    _matInstance.SetFloat (ID_GlowContrast,   4.49f);
-                    _matInstance.SetFloat (ID_GlowBrightness, 1.84f);  // brightest of all presets
-                    _matInstance.SetFloat (ID_NoiseScale,     12.19f);
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.169f);
-                    _matInstance.SetFloat (ID_NoiseAR,        1.047f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f));
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.0f);   // noiseComplexity=0 → no distortion
-                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.010f);
-                    _matInstance.SetFloat (ID_CoreContrast,   6.55f);
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 100f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // noiseComplexity=0 → no distortion
-                    break;
-
-                case SaberPreset.Patronus:
-                    // Soft teal/ghost-blue, wide diffuse halo, very low contrast = ethereal mist
-                    // Source: SaberEffect.cpp fillPresetSpesificParams presets==5
-                    _matInstance.SetColor (ID_GlowColor,      new Color(0.455f, 0.710f, 0.702f, 1f)); // #74B5B3
-                    _matInstance.SetFloat (ID_GlowIntensity,  11.39f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.11f);
-                    _matInstance.SetFloat (ID_GlowContrast,   1.31f);  // very diffuse like a ghost
-                    _matInstance.SetFloat (ID_GlowBrightness, 0.38f);
-                    _matInstance.SetFloat (ID_NoiseScale,     12.38f);
-                    _matInstance.SetFloat (ID_NoiseSpeed,     0.179f);
-                    _matInstance.SetFloat (ID_NoiseAR,        1.002f);
-                    _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, -0.771f, 0f, 0f));
-                    _matInstance.SetFloat (ID_GlowDistAmt,    0.01f);  // very low (5 raw in original)
-                    _matInstance.SetFloat (ID_CoreIntensity,  18.34f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.016f);
-                    _matInstance.SetFloat (ID_CoreContrast,   1.21f);
-                    _matInstance.SetFloat (ID_CoreNoiseScale, 56.68f);
-                    _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0005f);
-                    _matInstance.SetFloat (ID_CoreNoiseAR,    1.013f);
-                    _matInstance.SetVector(ID_CoreWindDir,    new Vector4(0.9187f, 0.9401f, 0f, 0f));
-                    _matInstance.SetFloat (ID_CoreDistAmt,    0.0f);   // no core distortion
-                    break;
-            }
+            _rawImage.texture = _outputRT;
         }
 
-        // ── Size management ───────────────────────────────────────────────
-
-        void UpdateGlowSize()
+        static RenderTexture CreateRT(int w, int h)
         {
-            if (_glowRT == null || _matInstance == null) return;
-            var  cardSize = _cardRT.rect.size;
-            var  glowSize = cardSize + Vector2.one * (glowPaddingPx * 2f);
-            _glowRT.sizeDelta = glowSize;
-            _matInstance.SetFloat(ID_PadU, glowPaddingPx / glowSize.x);
-            _matInstance.SetFloat(ID_PadV, glowPaddingPx / glowSize.y);
+            var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBFloat);
+            rt.filterMode = FilterMode.Bilinear;
+            rt.Create();
+            return rt;
         }
+
+        void ReleaseRTs()
+        {
+            SafeRelease(ref _sdfRT);
+            SafeRelease(ref _coreGlowRT);
+            SafeRelease(ref _glowGlowRT);
+            SafeRelease(ref _outputRT);
+        }
+
+        static void SafeRelease(ref RenderTexture rt)
+        {
+            if (rt == null) return;
+            rt.Release();
+            Destroy(rt);
+            rt = null;
+        }
+
+        static void ClearRT(RenderTexture rt)
+        {
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            GL.Clear(true, true, Color.clear);
+            RenderTexture.active = prev;
+        }
+
+        // ── Update ────────────────────────────────────────────────────────
 
         void LateUpdate()
         {
-            if (!_isActive || _glowRT == null) return;
-            var expected = _cardRT.rect.size + Vector2.one * (glowPaddingPx * 2f);
-            if (_glowRT.sizeDelta != expected) UpdateGlowSize();
+            if (!_isActive || _mat == null) return;
+
+            // Accumulate time exactly as frameIdx * 0.01 would at ~60 fps
+            _saberTime += Time.deltaTime * 0.6f;
+
+            var  cardSize  = _cardRT.rect.size;
+            var  glowSize  = cardSize + Vector2.one * (glowPaddingPx * 2f);
+            int  w         = Mathf.Max(1, Mathf.RoundToInt(glowSize.x));
+            int  h         = Mathf.Max(1, Mathf.RoundToInt(glowSize.y));
+
+            if (_glowRT.sizeDelta != glowSize)
+            {
+                _glowRT.sizeDelta = glowSize;
+                float padU = glowPaddingPx / glowSize.x;
+                float padV = glowPaddingPx / glowSize.y;
+                _mat.SetFloat(ID_PadU, padU);
+                _mat.SetFloat(ID_PadV, padV);
+            }
+
+            EnsureRTs(w, h);
+
+            _mat.SetFloat(ID_SaberTime, _saberTime);
+            _mat.SetVector(ID_TexSize, new Vector4(w, h, 0, 0));
+
+            // ── Pass 0: SDF ──────────────────────────────────────────
+            ClearRT(_sdfRT);
+            Graphics.Blit(null, _sdfRT, _mat, 0);
+
+            // ── Pass 1a: Core Glow → coreGlowRT ─────────────────────
+            SetGlowUniforms(_pd.coreIntensity, _pd.coreRadius, _pd.coreBrightness,
+                            _pd.coreContrast,  _pd.coreSaturation, _pd.coreSameHighlight,
+                            new Vector4(1, 0, 0, 0));
+            ClearRT(_coreGlowRT);
+            Graphics.Blit(_sdfRT, _coreGlowRT, _mat, 1);
+
+            // ── Pass 2a: Core Displacement → outputRT (first, clear first) ──
+            SetDisplaceUniforms(_pd.coreDistortion, _pd.coreNoiseScale, _pd.coreNoiseAR,
+                                _pd.coreNoiseSpeed,  _pd.coreWindDir, true);
+            ClearRT(_outputRT);
+            Graphics.Blit(_coreGlowRT, _outputRT, _mat, 2);
+
+            // ── Pass 1b: Glow Glow → glowGlowRT ─────────────────────
+            SetGlowUniforms(_pd.glowIntensity, _pd.glowRadius, _pd.glowBrightness,
+                            _pd.glowContrast,  _pd.glowSaturation, _pd.glowSameHighlight,
+                            new Vector4(0, 1, 0, 0));
+            ClearRT(_glowGlowRT);
+            Graphics.Blit(_sdfRT, _glowGlowRT, _mat, 1);
+
+            // ── Pass 2b: Glow Displacement → outputRT (additive) ────
+            SetDisplaceUniforms(_pd.glowDistortion, _pd.glowNoiseScale, _pd.glowNoiseAR,
+                                _pd.glowNoiseSpeed,  _pd.glowWindDir,
+                                _pd.glowCompositeDistort);
+            Graphics.Blit(_glowGlowRT, _outputRT, _mat, 2);
+
+            // ── Pass 3: Composite core glow → outputRT ───────────────
+            // originalglowIntensity=0.2, haloIntensity=100 → 0.2*0.1=0.02 passed to shader
+            if (!_pd.glowCompositeDistort || _pd.drawCoreOver)
+            {
+                SetGlowUniforms(0.02f, _pd.glowRadius, _pd.coreBrightness,
+                                _pd.compositeContrast, _pd.coreSaturation,
+                                _pd.glowSameHighlight, new Vector4(0, 0, 1, 0));
+                Graphics.Blit(_sdfRT, _outputRT, _mat, 3);
+            }
+        }
+
+        void SetGlowUniforms(float intensity, float radius, float bright, float cont,
+                             float sat, bool sameHighlight, Vector4 activeChannels)
+        {
+            _mat.SetVector(ID_ActiveChannels, activeChannels);
+            // All three radius slots are set to the same value;
+            // the shader picks the one that corresponds to the active channel.
+            _mat.SetFloat (ID_RadiusCore,     radius);
+            _mat.SetFloat (ID_RadiusGlow,     radius);
+            _mat.SetFloat (ID_RadiusComp,     radius);
+            _mat.SetFloat (ID_GlowIntensity,  intensity);
+            _mat.SetFloat (ID_Brightness,     bright);
+            _mat.SetFloat (ID_Contrast,       cont);
+            _mat.SetFloat (ID_Saturation,     sat);
+            _mat.SetColor (ID_GlowColor,      _pd.color);
+            _mat.SetFloat (ID_SameHighlight,  sameHighlight ? 1f : 0f);
+            _mat.SetFloat (ID_Transparency,   1f);
+        }
+
+        void SetDisplaceUniforms(float distortion, float noiseScale, float noiseAR,
+                                 float noiseSpeed, Vector2 windDir, bool distort)
+        {
+            _mat.SetFloat (ID_Distortion,  distortion);
+            _mat.SetFloat (ID_NoiseScale,  noiseScale);
+            _mat.SetFloat (ID_NoiseAR,     noiseAR);
+            _mat.SetFloat (ID_NoiseSpeed,  noiseSpeed);
+            _mat.SetVector(ID_WindDir,     new Vector4(windDir.x, windDir.y, 0, 0));
+            _mat.SetFloat (ID_Distort,     distort ? 1f : 0f);
+            _mat.SetFloat (ID_Transparency, 1f);
+        }
+
+        // ── Preset loading ────────────────────────────────────────────────
+
+        void LoadPreset(SaberPreset p)
+        {
+            preset = p;
+            switch (p)
+            {
+                case SaberPreset.Burning:
+                    // Source: SaberEffect.cpp presets==0
+                    _pd = new PresetData
+                    {
+                        color             = new Color(1f, 0.4f, 0f),          // #FF6600
+                        // Core layer
+                        coreIntensity     = 15.10f,
+                        coreRadius        = 0.007f,
+                        coreBrightness    = 1.01f,
+                        coreContrast      = 6.28f,
+                        coreSaturation    = 1.00f,
+                        coreSameHighlight = false,
+                        coreDistortion    = 0.018f,  // ~1.8 * 0.01
+                        coreNoiseScale    = 32.5f,
+                        coreNoiseAR       = 1.26f,
+                        coreNoiseSpeed    = 0.0049f,
+                        coreWindDir       = new Vector2(0.918f, 0.94f),
+                        // Glow layer
+                        glowIntensity     = 9.55f,
+                        glowRadius        = 0.042f,
+                        glowBrightness    = 0.65f,
+                        glowContrast      = 4.89f,
+                        glowSaturation    = 0.99f,
+                        glowSameHighlight = false,
+                        glowDistortion    = 0.06f,
+                        glowNoiseScale    = 9.27f,
+                        glowNoiseAR       = 1.37f,
+                        glowNoiseSpeed    = 0.40f,
+                        glowWindDir       = new Vector2(0f, 1.03f),
+                        glowCompositeDistort = false,
+                        // Composite
+                        compositeContrast = 1.67f,
+                        drawCoreOver      = false,
+                    };
+                    break;
+
+                case SaberPreset.Electric:
+                    // Source: SaberEffect.cpp presets==1
+                    _pd = new PresetData
+                    {
+                        color             = new Color(0.004f, 0.706f, 1f),
+                        coreIntensity     = 18.34f,
+                        coreRadius        = 0.007f,
+                        coreBrightness    = 4.03f,
+                        coreContrast      = 7.39f,
+                        coreSaturation    = 1.00f,
+                        coreSameHighlight = false,
+                        coreDistortion    = 0.006f,
+                        coreNoiseScale    = 69.29f,
+                        coreNoiseAR       = 1.013f,
+                        coreNoiseSpeed    = 0.0018f,
+                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity     = 23.11f,
+                        glowRadius        = 0.0055f,
+                        glowBrightness    = 0f,
+                        glowContrast      = 2.25f,
+                        glowSaturation    = 1.00f,
+                        glowSameHighlight = false,
+                        glowDistortion    = 0.012f,
+                        glowNoiseScale    = 38.93f,
+                        glowNoiseAR       = 0.983f,
+                        glowNoiseSpeed    = 0.055f,
+                        glowWindDir       = new Vector2(0f, 1.032f),
+                        glowCompositeDistort = true,
+                        compositeContrast = 2.25f,
+                        drawCoreOver      = false,
+                    };
+                    break;
+
+                case SaberPreset.Fusion:
+                    // Source: SaberEffect.cpp presets==2
+                    _pd = new PresetData
+                    {
+                        color             = new Color(1f, 0.612f, 0f),
+                        coreIntensity     = 18.34f,
+                        coreRadius        = 0.018f,
+                        coreBrightness    = 1.18f,
+                        coreContrast      = 1.68f,
+                        coreSaturation    = 1.07f,
+                        coreSameHighlight = true,
+                        coreDistortion    = 0.002f,
+                        coreNoiseScale    = 100f,
+                        coreNoiseAR       = 1.013f,
+                        coreNoiseSpeed    = 0.0005f,
+                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity     = 3.42f,
+                        glowRadius        = 0.10f,
+                        glowBrightness    = 0.72f,
+                        glowContrast      = 3.98f,
+                        glowSaturation    = 1.01f,
+                        glowSameHighlight = true,
+                        glowDistortion    = 0.04f,
+                        glowNoiseScale    = 12.19f,
+                        glowNoiseAR       = 1.047f,
+                        glowNoiseSpeed    = 0.169f,
+                        glowWindDir       = new Vector2(0f, -0.771f),
+                        glowCompositeDistort = true,
+                        compositeContrast = 1.68f,
+                        drawCoreOver      = true,
+                    };
+                    break;
+
+                case SaberPreset.Haze:
+                    // Source: SaberEffect.cpp presets==3
+                    _pd = new PresetData
+                    {
+                        color             = new Color(0f, 0.8f, 1f),
+                        coreIntensity     = 18.34f,
+                        coreRadius        = 0.005f,
+                        coreBrightness    = 0f,
+                        coreContrast      = 1.21f,
+                        coreSaturation    = 1.18f,
+                        coreSameHighlight = false,
+                        coreDistortion    = 0.0f,
+                        coreNoiseScale    = 56.68f,
+                        coreNoiseAR       = 1.013f,
+                        coreNoiseSpeed    = 0.0005f,
+                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity     = 8.74f,
+                        glowRadius        = 0.14f,
+                        glowBrightness    = 0.13f,
+                        glowContrast      = 1.26f,
+                        glowSaturation    = 2.00f,
+                        glowSameHighlight = false,
+                        glowDistortion    = 0.08f,
+                        glowNoiseScale    = 2.49f,
+                        glowNoiseAR       = 1.002f,
+                        glowNoiseSpeed    = 0.452f,
+                        glowWindDir       = new Vector2(0f, 0.088f),
+                        glowCompositeDistort = false,
+                        compositeContrast = 1.21f,
+                        drawCoreOver      = false,
+                    };
+                    break;
+
+                case SaberPreset.Neon:
+                    // Source: SaberEffect.cpp presets==4
+                    _pd = new PresetData
+                    {
+                        color             = new Color(1f, 0f, 0.424f),
+                        coreIntensity     = 18.34f,
+                        coreRadius        = 0.010f,
+                        coreBrightness    = 2.56f,
+                        coreContrast      = 6.55f,
+                        coreSaturation    = 1.07f,
+                        coreSameHighlight = true,
+                        coreDistortion    = 0.0f,
+                        coreNoiseScale    = 100f,
+                        coreNoiseAR       = 1.013f,
+                        coreNoiseSpeed    = 0.0005f,
+                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity     = 1.90f,
+                        glowRadius        = 0.12f,
+                        glowBrightness    = 1.84f,
+                        glowContrast      = 4.49f,
+                        glowSaturation    = 1.01f,
+                        glowSameHighlight = true,
+                        glowDistortion    = 0.0f,
+                        glowNoiseScale    = 12.19f,
+                        glowNoiseAR       = 1.047f,
+                        glowNoiseSpeed    = 0.169f,
+                        glowWindDir       = new Vector2(0f, -0.771f),
+                        glowCompositeDistort = true,
+                        compositeContrast = 6.55f,
+                        drawCoreOver      = false,
+                    };
+                    break;
+
+                case SaberPreset.Patronus:
+                    // Source: SaberEffect.cpp presets==5
+                    _pd = new PresetData
+                    {
+                        color             = new Color(0.455f, 0.710f, 0.702f),
+                        coreIntensity     = 18.34f,
+                        coreRadius        = 0.016f,
+                        coreBrightness    = 2.72f,
+                        coreContrast      = 1.21f,
+                        coreSaturation    = 1.18f,
+                        coreSameHighlight = true,
+                        coreDistortion    = 0.0f,
+                        coreNoiseScale    = 56.68f,
+                        coreNoiseAR       = 1.013f,
+                        coreNoiseSpeed    = 0.0005f,
+                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity     = 11.39f,
+                        glowRadius        = 0.11f,
+                        glowBrightness    = 0.38f,
+                        glowContrast      = 1.31f,
+                        glowSaturation    = 1.38f,
+                        glowSameHighlight = false,
+                        glowDistortion    = 0.01f,
+                        glowNoiseScale    = 12.38f,
+                        glowNoiseAR       = 1.002f,
+                        glowNoiseSpeed    = 0.179f,
+                        glowWindDir       = new Vector2(0f, -0.771f),
+                        glowCompositeDistort = true,
+                        compositeContrast = 1.21f,
+                        drawCoreOver      = false,
+                    };
+                    break;
+            }
         }
 
         // ── Public API ────────────────────────────────────────────────────
@@ -267,22 +494,29 @@ namespace ForgeOfMagic.Board
         public void SetActive(bool active)
         {
             _isActive = active;
-            if (_glowImage == null) return;
-            if (active) { UpdateGlowSize(); _glowImage.gameObject.SetActive(true); }
-            else        { _glowImage.gameObject.SetActive(false); }
+            if (_rawImage == null) return;
+            _rawImage.gameObject.SetActive(active);
+            if (!active) return;
+            // Ensure size is correct on activate
+            var glowSize = _cardRT.rect.size + Vector2.one * (glowPaddingPx * 2f);
+            _glowRT.sizeDelta = glowSize;
+            float padU = glowPaddingPx / glowSize.x;
+            float padV = glowPaddingPx / glowSize.y;
+            _mat.SetFloat(ID_PadU, padU);
+            _mat.SetFloat(ID_PadV, padV);
         }
 
         public void SetPreset(SaberPreset p)
         {
-            preset = p;
-            ApplyPreset(p);
+            LoadPreset(p);
         }
 
         public bool IsActive => _isActive;
 
         void OnDestroy()
         {
-            if (_matInstance != null) Destroy(_matInstance);
+            if (_mat != null) Destroy(_mat);
+            ReleaseRTs();
         }
     }
 }
