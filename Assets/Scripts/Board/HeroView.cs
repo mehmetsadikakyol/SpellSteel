@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -17,11 +16,13 @@ namespace ForgeOfMagic.Board
         public Image           portraitImage;  // gerçek görsel (Portrait'in child'ı)
         public Button          heroButton;
 
-        [Header("Glow")]
-        public Image glowOverlay;
+        string              _lastImageUrl;
+        SaberGlowController _saberGlow;
 
-        string    _lastImageUrl;
-        Coroutine _glowCoroutine;
+        void Awake()
+        {
+            _saberGlow = GetComponent<SaberGlowController>();
+        }
 
         public void Refresh(HeroData hero, int health, int armor)
         {
@@ -52,25 +53,11 @@ namespace ForgeOfMagic.Board
                     : Color.white;
         }
 
-        public void SetGlowActive(bool active)
+        public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Burning)
         {
-            if (glowOverlay == null) return;
-            glowOverlay.gameObject.SetActive(active);
-            if (_glowCoroutine != null) StopCoroutine(_glowCoroutine);
-            _glowCoroutine = active ? StartCoroutine(PulseGlow()) : null;
-        }
-
-        IEnumerator PulseGlow()
-        {
-            float t = 0f;
-            while (true)
-            {
-                t += Time.deltaTime * 3f;
-                float alpha = Mathf.Lerp(0.25f, 0.85f, (Mathf.Sin(t) + 1f) * 0.5f);
-                var c = glowOverlay.color;
-                glowOverlay.color = new Color(c.r, c.g, c.b, alpha);
-                yield return null;
-            }
+            if (_saberGlow == null) return;
+            if (active) _saberGlow.SetPreset(preset);
+            _saberGlow.SetActive(active);
         }
     }
 }

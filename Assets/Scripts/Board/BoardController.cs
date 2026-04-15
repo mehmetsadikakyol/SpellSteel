@@ -115,17 +115,25 @@ namespace ForgeOfMagic.Board
             if (playerBoardGlowOverlay != null)
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
 
-            // Opponent minyonlarına glow
+            // Seçili player minionu → Electric
+            foreach (Transform child in playerBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view == null) continue;
+                view.SetGlowActive(gm.IsMinionSelected(view.MinionId), SaberPreset.Electric);
+            }
+
+            // Saldırılabilir opponent minyonları → Burning
             var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();
             foreach (Transform child in opponentBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
-                view.SetGlowActive(targetIds.Contains(view.MinionId));
+                view.SetGlowActive(targetIds.Contains(view.MinionId), SaberPreset.Burning);
             }
 
-            // Opponent hero glow
-            opponentHeroView?.SetGlowActive(minionAttacking && targetIds.Contains("hero"));
+            // Opponent hero → Burning
+            opponentHeroView?.SetGlowActive(minionAttacking && targetIds.Contains("hero"), SaberPreset.Burning);
         }
 
         // ── Refresh ──────────────────────────────────────

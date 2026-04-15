@@ -79,9 +79,11 @@ namespace ForgeOfMagic.Board
                 minionFrame.color = isTarget ? Color.red : Color.white;
         }
 
-        public void SetGlowActive(bool active)
+        public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Electric)
         {
-            _saberGlow?.SetActive(active);
+            if (_saberGlow == null) return;
+            if (active) _saberGlow.SetPreset(preset);
+            _saberGlow.SetActive(active);
         }
 
         IEnumerator SleepLoop()
