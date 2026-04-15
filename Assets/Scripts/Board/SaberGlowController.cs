@@ -139,6 +139,7 @@ namespace ForgeOfMagic.Board
 
             _rawImage                = go.AddComponent<RawImage>();
             _rawImage.raycastTarget  = false;
+            _rawImage.maskable       = false;   // don't clip to parent RectMask2D
             _rawImage.color          = Color.white;
             go.SetActive(false);
         }
