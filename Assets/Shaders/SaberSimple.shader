@@ -253,13 +253,15 @@ Shader "ForgeOfMagic/SaberSimple"
                 // ── Color gradient: border → edge ─────────────────────────
                 // t=0 at border (dist=0), t=1 at glow radius edge
                 float  colorT   = smoothstep(0.0, max(0.0001, _GlowRadius), dist);
-                float3 glowCol  = lerp(_GlowColor.rgb, _SecondaryColor.rgb, colorT);
+                float4 glowCol  = lerp(_GlowColor, _SecondaryColor, colorT);
+                // alpha channel of the gradient modulates glow strength at each point
+                float  glowAlpha = glowCol.a;
 
                 // ── Combine ───────────────────────────────────────────────
-                float3 coreHighlight = lerp(glowCol * 1.5, float3(1,1,1), 0.75);
-                float3 col = saturate(glowCol * gMask + coreHighlight * cMask);
+                float3 coreHighlight = lerp(glowCol.rgb * 1.5, float3(1,1,1), 0.75);
+                float3 col = saturate(glowCol.rgb * gMask + coreHighlight * cMask);
 
-                float alpha = saturate(gMask + cMask * 2.0) * IN.color.a;
+                float alpha = saturate((gMask + cMask * 2.0) * glowAlpha) * IN.color.a;
                 return float4(col, alpha);
             }
 

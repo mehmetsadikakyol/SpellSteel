@@ -34,7 +34,7 @@ namespace ForgeOfMagic.Board
         [Range(0f, 1f)]   public float glowBrightness = 0.65f;
 
         [Header("Noise")]
-        [Range(0, 2)]     public int   noiseType = 2;   // 0=none  1=fbm  2=pattern
+        [Range(0, 4)]     public int   noiseType = 2;   // 0=none  1=fbm  2=pattern  3=turbulence  4=ripple
         [Range(0f, 0.3f)] public float noiseAmount = 0.06f;
         [Range(0f, 3f)]   public float noiseSpeed = 0.4f;
         [Range(1f, 20f)]  public float noiseScale = 9.0f;
