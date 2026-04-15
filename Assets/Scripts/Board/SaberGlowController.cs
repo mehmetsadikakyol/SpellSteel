@@ -103,7 +103,7 @@ namespace ForgeOfMagic.Board
         PresetData    _pd;
         bool          _isActive;
         float         _saberTime;     // accumulated frame time (frameIdx * 0.01 equivalent)
-        Vector2       _lastSize;
+        Vector2       _lastCardSize;  // tracks actual card RT size for change detection
 
         // ─────────────────────────────────────────────────────────────────
 
@@ -200,11 +200,15 @@ namespace ForgeOfMagic.Board
             int  w         = Mathf.Max(1, Mathf.RoundToInt(glowSize.x));
             int  h         = Mathf.Max(1, Mathf.RoundToInt(glowSize.y));
 
-            if (_glowRT.sizeDelta != glowSize)
+            // Use actual card size for change detection (not glowRT.sizeDelta)
+            // so that padU/padV self-correct when layout resolves after activation.
+            if (_lastCardSize != cardSize)
             {
+                _lastCardSize     = cardSize;
                 _glowRT.sizeDelta = glowSize;
-                float padU = glowPaddingPx / glowSize.x;
-                float padV = glowPaddingPx / glowSize.y;
+                // Clamp to 0.45 to prevent degenerate SDF when size is zero
+                float padU = Mathf.Min(glowPaddingPx / Mathf.Max(glowSize.x, 1f), 0.45f);
+                float padV = Mathf.Min(glowPaddingPx / Mathf.Max(glowSize.y, 1f), 0.45f);
                 _mat.SetFloat(ID_PadU, padU);
                 _mat.SetFloat(ID_PadV, padV);
             }
@@ -531,13 +535,8 @@ namespace ForgeOfMagic.Board
             if (_rawImage == null) return;
             _rawImage.gameObject.SetActive(active);
             if (!active) return;
-            // Ensure size is correct on activate
-            var glowSize = _cardRT.rect.size + Vector2.one * (glowPaddingPx * 2f);
-            _glowRT.sizeDelta = glowSize;
-            float padU = glowPaddingPx / glowSize.x;
-            float padV = glowPaddingPx / glowSize.y;
-            _mat.SetFloat(ID_PadU, padU);
-            _mat.SetFloat(ID_PadV, padV);
+            // Ensure size is correct on activate — force LateUpdate to recalculate
+            _lastCardSize = Vector2.one * -1f; // invalidate cache so LateUpdate re-evaluates immediately
         }
 
         public void SetPreset(SaberPreset p)
