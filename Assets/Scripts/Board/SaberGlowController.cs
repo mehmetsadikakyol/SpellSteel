@@ -306,6 +306,20 @@ namespace ForgeOfMagic.Board
                     // coreDistType=1(fbm default), glowDistType=0(no noise — distort=false anyway)
                     _pd = new PresetData
                     {
+                        //??coreType = 1
+                        //??coreSize = 2.5
+                        //??haloIntensity = 15.1
+                        //??glowDistortionAmount = 100
+                        //??coreDistortionAmount = 10
+                        //??glowhalointensity = 47.5
+                        //??glowGlowIntensity = 0.477
+                        //??coreGlowIntensity = 0.9
+                        //??glowHaloSize = 10
+                        //??coreHaloSize = 2.5
+                        //??haloSize = 2.125
+                        //??radiusCore = 2.125
+                        //??radiusGlow = 6.56
+
                         color                = new Color(1f, 0.4f, 0f),
                         coreIntensity        = 15.10f,
                         coreRadius           = 0.007f,
@@ -320,14 +334,14 @@ namespace ForgeOfMagic.Board
                         coreNoiseAR          = 1.26f,
                         coreNoiseSpeed       = 0.0049f,
                         coreWindDir          = new Vector2(0.918f, 0.94f),
-                        glowIntensity        = 9.55f,
+                        glowIntensity        = 0.955f,
                         glowRadius           = 0.042f,
                         glowBrightness       = 0.65f,
                         glowContrast         = 4.89f,
                         glowSaturation       = 0.99f,
                         glowSameHighlight    = false,
                         glowDistortion       = 0.06f,
-                        glowDistType         = 0,      // no noise (distort=false anyway)
+                        glowDistType         = 2,      // no noise (distort=false anyway)
                         glowNoiseComplexity  = 2,
                         glowNoiseScale       = 9.27f,
                         glowNoiseAR          = 1.37f,
