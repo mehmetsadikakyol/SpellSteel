@@ -253,7 +253,8 @@ Shader "ForgeOfMagic/SaberEffect"
 
             float radius=dot(float3(_RadiusCore,_RadiusGlow,_RadiusComp),
                              _ActiveChannels.xyz);
-            dist=smoothstep(0.0,radius,dist);
+            // Original: smoothstep(0, radius/1000, dist) — radius stored as radiusX*7
+            dist=smoothstep(0.0,radius/1000.0,dist);
             dist=_GlowIntensity*-log(max(0.0001,dist));
 
             float3 baseCol=applyBCS(_GlowColor.rgb,_Brightness,_Contrast,_Saturation);
@@ -280,7 +281,8 @@ Shader "ForgeOfMagic/SaberEffect"
 
             float4 fragSDF(Varyings IN) : SV_Target
             {
-                float d=abs(boxSDF(IN.uv,_PadU,_PadV));
+                // Normalize to 720px reference space (matches original: dist = length(sdf*texSize/720))
+                float d=abs(boxSDF(IN.uv,_PadU,_PadV))*_TexSize.x/720.0;
                 return float4(d,d,d,1.0);
             }
             ENDHLSL
@@ -326,8 +328,8 @@ Shader "ForgeOfMagic/SaberEffect"
                 float  time=_SaberTime;
                 float  speed=_NoiseSpeed*_NoiseScale;
 
-                // Match original: ratio = max(1, texSize/720)
-                float2 ratio=max(float2(1,1),_TexSize.xy/720.0);
+                // Proportional displacement: original ran at >=720px, we may be smaller
+                float2 ratio=_TexSize.xy/720.0;
                 float2 glowDist=_Distortion/ratio;
 
                 float2 newUV=(((uv*2.0-1.0)*ratio)+1.0)/2.0;

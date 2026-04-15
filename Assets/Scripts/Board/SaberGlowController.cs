@@ -222,6 +222,11 @@ namespace ForgeOfMagic.Board
             ClearRT(_sdfRT);
             Graphics.Blit(null, _sdfRT, _mat, 0);
 
+            // Radii: coreRadius stored as coreHaloSize*coreSize*7 (pre-scaled, shader /1000).
+            // glowRadius stored as raw haloSize; dynamic formula scales with texture.
+            float glowRadiusShader = Mathf.Max(_pd.glowRadius, 5f) * 0.01f * Mathf.Min(w, h) * 0.09f * 7f;
+            const float compRadiusShader = 3.5f; // radiusComposite(0.5) * 7
+
             // ── Pass 1a: Core Glow → coreGlowRT ─────────────────────
             SetGlowUniforms(_pd.coreIntensity, _pd.coreRadius, _pd.coreBrightness,
                             _pd.coreContrast,  _pd.coreSaturation, _pd.coreSameHighlight,
@@ -238,7 +243,7 @@ namespace ForgeOfMagic.Board
             Graphics.Blit(_coreGlowRT, _outputRT, _mat, 2);
 
             // ── Pass 1b: Glow Glow → glowGlowRT ─────────────────────
-            SetGlowUniforms(_pd.glowIntensity, _pd.glowRadius, _pd.glowBrightness,
+            SetGlowUniforms(_pd.glowIntensity, glowRadiusShader, _pd.glowBrightness,
                             _pd.glowContrast,  _pd.glowSaturation, _pd.glowSameHighlight,
                             new Vector4(0, 1, 0, 0));
             ClearRT(_glowGlowRT);
@@ -252,10 +257,10 @@ namespace ForgeOfMagic.Board
             Graphics.Blit(_glowGlowRT, _outputRT, _mat, 2);
 
             // ── Pass 3: Composite core glow → outputRT ───────────────
-            // originalglowIntensity=0.2, haloIntensity=100 → 0.2*0.1=0.02 passed to shader
+            // glowIntensity=0.2, haloIntensity=100 → 0.2*0.1=0.02; radiusComposite=0.5*7=3.5
             if (!_pd.glowCompositeDistort || _pd.drawCoreOver)
             {
-                SetGlowUniforms(0.02f, _pd.glowRadius, _pd.coreBrightness,
+                SetGlowUniforms(0.02f, compRadiusShader, _pd.coreBrightness,
                                 _pd.compositeContrast, _pd.coreSaturation,
                                 _pd.glowSameHighlight, new Vector4(0, 0, 1, 0));
                 Graphics.Blit(_sdfRT, _outputRT, _mat, 3);
@@ -299,49 +304,42 @@ namespace ForgeOfMagic.Board
         void LoadPreset(SaberPreset p)
         {
             preset = p;
+            // Formula summary (from AVESaberRenderer.cpp + SaberEffect.cpp):
+            //   coreIntensity  = coreHaloIntensity * 0.1          (line 1189: glowIntensity*0.1 to shader)
+            //   glowIntensity  = glowGlowIntensity * 0.1
+            //   coreRadius     = coreHaloSize * coreSize(2.4) * 7  (stored pre-scaled; shader does /1000)
+            //   glowRadius     = raw haloSize value                 (LateUpdate computes max(v,5)*0.01*min(w,h)*0.09*7)
+            //   coreDistortion = coreDistortionAmount*0.01          (core always distort=true, default amount=8)
+            //   glowDistortion = distort? amount*0.01 : 1.01-amount*0.01  (default amount=50)
             switch (p)
             {
                 case SaberPreset.Burning:
-                    // Source: SaberEffect.cpp presets==0
-                    // coreDistType=1(fbm default), glowDistType=0(no noise — distort=false anyway)
+                    // SaberEffect.cpp presets==0: glowCompositeDistort=false, haloSize=0.85
+                    // glowDistType=2(pattern) used with distort=false → brightness modulation by noise
                     _pd = new PresetData
                     {
-                        //??coreType = 1
-                        //??coreSize = 2.5
-                        //??haloIntensity = 15.1
-                        //??glowDistortionAmount = 100
-                        //??coreDistortionAmount = 10
-                        //??glowhalointensity = 47.5
-                        //??glowGlowIntensity = 0.477
-                        //??coreGlowIntensity = 0.9
-                        //??glowHaloSize = 10
-                        //??coreHaloSize = 2.5
-                        //??haloSize = 2.125
-                        //??radiusCore = 2.125
-                        //??radiusGlow = 6.56
-
                         color                = new Color(1f, 0.4f, 0f),
-                        coreIntensity        = 15.10f,
-                        coreRadius           = 0.007f,
+                        coreIntensity        = 1.51f,   // coreHaloIntensity(15.1)*0.1
+                        coreRadius           = 14.28f,  // coreHaloSize(0.85)*coreSize(2.4)*7
                         coreBrightness       = 1.01f,
                         coreContrast         = 6.28f,
                         coreSaturation       = 1.00f,
                         coreSameHighlight    = false,
-                        coreDistortion       = 0.018f,
-                        coreDistType         = 1,      // fbm
+                        coreDistortion       = 0.018f,   // default coreDistortionAmount(8)*0.01
+                        coreDistType         = 1,
                         coreNoiseComplexity  = 2,
                         coreNoiseScale       = 32.5f,
                         coreNoiseAR          = 1.26f,
                         coreNoiseSpeed       = 0.0049f,
                         coreWindDir          = new Vector2(0.918f, 0.94f),
-                        glowIntensity        = 0.955f,
-                        glowRadius           = 0.042f,
+                        glowIntensity        = 0.955f,  // glowGlowIntensity(9.55)*0.1
+                        glowRadius           = 0.85f,   // raw haloSize → LateUpdate applies formula
                         glowBrightness       = 0.65f,
                         glowContrast         = 4.89f,
                         glowSaturation       = 0.99f,
                         glowSameHighlight    = false,
-                        glowDistortion       = 0.06f,
-                        glowDistType         = 2,      // no noise (distort=false anyway)
+                        glowDistortion       = 0.051f,   // distort=false: 1.01-default(50)*0.01
+                        glowDistType         = 2,       // pattern — modulates brightness, creates fire tongues
                         glowNoiseComplexity  = 2,
                         glowNoiseScale       = 9.27f,
                         glowNoiseAR          = 1.37f,
@@ -354,32 +352,32 @@ namespace ForgeOfMagic.Board
                     break;
 
                 case SaberPreset.Electric:
-                    // Source: SaberEffect.cpp presets==1
-                    // glowCompositeDistort=true but glowBrightness=0 → outer glow is invisible
+                    // SaberEffect.cpp presets==1: glowCompositeDistort=true, haloSize=3.624
+                    // glowBrightness=0 → outer glow layer invisible; effect is pure core ring
                     _pd = new PresetData
                     {
                         color                = new Color(0.004f, 0.706f, 1f),
-                        coreIntensity        = 18.34f,
-                        coreRadius           = 0.003f,
+                        coreIntensity        = 1.834f,  // coreHaloIntensity(18.34)*0.1
+                        coreRadius           = 11.27f,  // coreHaloSize(0.671)*2.4*7
                         coreBrightness       = 4.03f,
                         coreContrast         = 7.39f,
                         coreSaturation       = 1.00f,
                         coreSameHighlight    = false,
-                        coreDistortion       = 0.006f,
-                        coreDistType         = 1,      // fbm
+                        coreDistortion       = 0.018f,
+                        coreDistType         = 1,
                         coreNoiseComplexity  = 2,
                         coreNoiseScale       = 69.29f,
                         coreNoiseAR          = 1.013f,
                         coreNoiseSpeed       = 0.0018f,
                         coreWindDir          = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity        = 23.11f,
-                        glowRadius           = 0.02f,
+                        glowIntensity        = 2.311f,  // glowGlowIntensity(23.11)*0.1
+                        glowRadius           = 3.624f,  // raw haloSize
                         glowBrightness       = 0f,
                         glowContrast         = 2.25f,
                         glowSaturation       = 1.00f,
                         glowSameHighlight    = false,
-                        glowDistortion       = 0.012f,
-                        glowDistType         = 0,      // no noise (glow brightness=0 anyway)
+                        glowDistortion       = 0.05f,    // distort=true: default(50)*0.01
+                        glowDistType         = 0,
                         glowNoiseComplexity  = 2,
                         glowNoiseScale       = 38.93f,
                         glowNoiseAR          = 0.983f,
@@ -392,30 +390,30 @@ namespace ForgeOfMagic.Board
                     break;
 
                 case SaberPreset.Fusion:
-                    // Source: SaberEffect.cpp presets==2 — noiseComplexity=3
+                    // SaberEffect.cpp presets==2: glowCompositeDistort=true, haloSize=81.762
                     _pd = new PresetData
                     {
                         color                = new Color(1f, 0.612f, 0f),
-                        coreIntensity        = 18.34f,
-                        coreRadius           = 0.018f,
+                        coreIntensity        = 1.834f,  // coreHaloIntensity(18.34)*0.1
+                        coreRadius           = 70.63f,  // coreHaloSize(4.204)*2.4*7
                         coreBrightness       = 1.18f,
                         coreContrast         = 1.68f,
                         coreSaturation       = 1.07f,
                         coreSameHighlight    = true,
-                        coreDistortion       = 0.002f,
+                        coreDistortion       = 0.08f,
                         coreDistType         = 1,
                         coreNoiseComplexity  = 2,
                         coreNoiseScale       = 100f,
                         coreNoiseAR          = 1.013f,
                         coreNoiseSpeed       = 0.0005f,
                         coreWindDir          = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity        = 3.42f,
-                        glowRadius           = 0.10f,
+                        glowIntensity        = 0.342f,  // glowGlowIntensity(3.42)*0.1
+                        glowRadius           = 81.762f, // raw haloSize
                         glowBrightness       = 0.72f,
                         glowContrast         = 3.98f,
                         glowSaturation       = 1.01f,
                         glowSameHighlight    = true,
-                        glowDistortion       = 0.04f,
+                        glowDistortion       = 0.5f,    // distort=true: 50*0.01
                         glowDistType         = 0,
                         glowNoiseComplexity  = 3,
                         glowNoiseScale       = 12.19f,
@@ -429,30 +427,30 @@ namespace ForgeOfMagic.Board
                     break;
 
                 case SaberPreset.Haze:
-                    // Source: SaberEffect.cpp presets==3 — noiseComplexity=3/4
+                    // SaberEffect.cpp presets==3: glowCompositeDistort=false, haloSize=18.569
                     _pd = new PresetData
                     {
                         color                = new Color(0f, 0.8f, 1f),
-                        coreIntensity        = 18.34f,
-                        coreRadius           = 0.005f,
+                        coreIntensity        = 1.834f,  // coreHaloIntensity(18.34)*0.1
+                        coreRadius           = 3.36f,   // coreHaloSize(0.2)*2.4*7
                         coreBrightness       = 0f,
                         coreContrast         = 1.21f,
                         coreSaturation       = 1.18f,
                         coreSameHighlight    = false,
-                        coreDistortion       = 0.0f,
+                        coreDistortion       = 0.08f,
                         coreDistType         = 1,
                         coreNoiseComplexity  = 4,
                         coreNoiseScale       = 56.68f,
                         coreNoiseAR          = 1.013f,
                         coreNoiseSpeed       = 0.0005f,
                         coreWindDir          = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity        = 8.74f,
-                        glowRadius           = 0.14f,
+                        glowIntensity        = 0.874f,  // glowGlowIntensity(8.74)*0.1
+                        glowRadius           = 18.569f, // raw haloSize
                         glowBrightness       = 0.13f,
                         glowContrast         = 1.26f,
                         glowSaturation       = 2.00f,
                         glowSameHighlight    = false,
-                        glowDistortion       = 0.08f,
+                        glowDistortion       = 0.51f,   // distort=false: 1.01-50*0.01
                         glowDistType         = 0,
                         glowNoiseComplexity  = 3,
                         glowNoiseScale       = 2.49f,
@@ -466,30 +464,31 @@ namespace ForgeOfMagic.Board
                     break;
 
                 case SaberPreset.Neon:
-                    // Source: SaberEffect.cpp presets==4 — noiseComplexity=0 (no noise loops)
+                    // SaberEffect.cpp presets==4: glowCompositeDistort=true, haloSize=81.762
+                    // coreDistType=0: clean ring, no organic distortion
                     _pd = new PresetData
                     {
                         color                = new Color(1f, 0f, 0.424f),
-                        coreIntensity        = 18.34f,
-                        coreRadius           = 0.010f,
+                        coreIntensity        = 1.834f,  // coreHaloIntensity(18.34)*0.1
+                        coreRadius           = 24.60f,  // coreHaloSize(1.464)*2.4*7
                         coreBrightness       = 2.56f,
                         coreContrast         = 6.55f,
                         coreSaturation       = 1.07f,
                         coreSameHighlight    = true,
-                        coreDistortion       = 0.0f,
-                        coreDistType         = 0,      // noiseComplexity=0 → effectively no noise
+                        coreDistortion       = 0.0f,    // coreDistType=0 → no noise anyway
+                        coreDistType         = 0,
                         coreNoiseComplexity  = 0,
                         coreNoiseScale       = 100f,
                         coreNoiseAR          = 1.013f,
                         coreNoiseSpeed       = 0.0005f,
                         coreWindDir          = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity        = 1.90f,
-                        glowRadius           = 0.12f,
+                        glowIntensity        = 0.190f,  // glowGlowIntensity(1.896)*0.1
+                        glowRadius           = 81.762f, // raw haloSize
                         glowBrightness       = 1.84f,
                         glowContrast         = 4.49f,
                         glowSaturation       = 1.01f,
                         glowSameHighlight    = true,
-                        glowDistortion       = 0.0f,
+                        glowDistortion       = 0.5f,    // distort=true: 50*0.01
                         glowDistType         = 0,
                         glowNoiseComplexity  = 0,
                         glowNoiseScale       = 12.19f,
@@ -503,30 +502,30 @@ namespace ForgeOfMagic.Board
                     break;
 
                 case SaberPreset.Patronus:
-                    // Source: SaberEffect.cpp presets==5 — coreNoiseComplexity=0
+                    // SaberEffect.cpp presets==5: glowCompositeDistort=true, haloSize=18.569
                     _pd = new PresetData
                     {
                         color                = new Color(0.455f, 0.710f, 0.702f),
-                        coreIntensity        = 18.34f,
-                        coreRadius           = 0.016f,
+                        coreIntensity        = 1.834f,  // coreHaloIntensity(18.34)*0.1
+                        coreRadius           = 17.64f,  // coreHaloSize(1.050)*2.4*7
                         coreBrightness       = 2.72f,
                         coreContrast         = 1.21f,
                         coreSaturation       = 1.18f,
                         coreSameHighlight    = true,
-                        coreDistortion       = 0.0f,
+                        coreDistortion       = 0.08f,
                         coreDistType         = 1,
                         coreNoiseComplexity  = 0,
                         coreNoiseScale       = 56.68f,
                         coreNoiseAR          = 1.013f,
                         coreNoiseSpeed       = 0.0005f,
                         coreWindDir          = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity        = 11.39f,
-                        glowRadius           = 0.11f,
+                        glowIntensity        = 1.139f,  // glowGlowIntensity(11.39)*0.1
+                        glowRadius           = 18.569f, // raw haloSize
                         glowBrightness       = 0.38f,
                         glowContrast         = 1.31f,
                         glowSaturation       = 1.38f,
                         glowSameHighlight    = false,
-                        glowDistortion       = 0.01f,
+                        glowDistortion       = 0.5f,    // distort=true: 50*0.01
                         glowDistType         = 0,
                         glowNoiseComplexity  = 2,
                         glowNoiseScale       = 12.38f,
