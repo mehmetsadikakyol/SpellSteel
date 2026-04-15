@@ -28,13 +28,15 @@ namespace ForgeOfMagic.Board
             public Color  color;
 
             // Core layer
-            public float coreIntensity;   // passed as-is to _GlowIntensity
-            public float coreRadius;      // UV space
+            public float coreIntensity;       // passed as-is to _GlowIntensity
+            public float coreRadius;          // UV space
             public float coreBrightness;
             public float coreContrast;
             public float coreSaturation;
             public bool  coreSameHighlight;
-            public float coreDistortion;  // distortionAmount * 0.01
+            public float coreDistortion;      // distortionAmount * 0.01
+            public int   coreDistType;        // 1=fbm, 2=pattern, 4=fluid, 0=none
+            public int   coreNoiseComplexity;
             public float coreNoiseScale;
             public float coreNoiseAR;
             public float coreNoiseSpeed;
@@ -48,6 +50,8 @@ namespace ForgeOfMagic.Board
             public float glowSaturation;
             public bool  glowSameHighlight;
             public float glowDistortion;
+            public int   glowDistType;        // 1=fbm, 2=pattern, 4=fluid, 0=none
+            public int   glowNoiseComplexity;
             public float glowNoiseScale;
             public float glowNoiseAR;
             public float glowNoiseSpeed;
@@ -75,9 +79,11 @@ namespace ForgeOfMagic.Board
         static readonly int ID_SameHighlight   = Shader.PropertyToID("_SameHighlight");
         static readonly int ID_Transparency    = Shader.PropertyToID("_Transparency");
         static readonly int ID_Distortion      = Shader.PropertyToID("_Distortion");
+        static readonly int ID_DistType        = Shader.PropertyToID("_DistType");
         static readonly int ID_NoiseScale      = Shader.PropertyToID("_NoiseScale");
         static readonly int ID_NoiseAR         = Shader.PropertyToID("_NoiseAR");
         static readonly int ID_NoiseSpeed      = Shader.PropertyToID("_NoiseSpeed");
+        static readonly int ID_NoiseComplexity = Shader.PropertyToID("_NoiseComplexity");
         static readonly int ID_WindDir         = Shader.PropertyToID("_WindDir");
         static readonly int ID_Distort         = Shader.PropertyToID("_Distort");
         static readonly int ID_SaberTime       = Shader.PropertyToID("_SaberTime");
@@ -220,8 +226,10 @@ namespace ForgeOfMagic.Board
             Graphics.Blit(_sdfRT, _coreGlowRT, _mat, 1);
 
             // ── Pass 2a: Core Displacement → outputRT (first, clear first) ──
-            SetDisplaceUniforms(_pd.coreDistortion, _pd.coreNoiseScale, _pd.coreNoiseAR,
-                                _pd.coreNoiseSpeed,  _pd.coreWindDir, true);
+            SetDisplaceUniforms(_pd.coreDistortion, _pd.coreDistType,
+                                _pd.coreNoiseScale, _pd.coreNoiseAR,
+                                _pd.coreNoiseSpeed, _pd.coreNoiseComplexity,
+                                _pd.coreWindDir, true);
             ClearRT(_outputRT);
             Graphics.Blit(_coreGlowRT, _outputRT, _mat, 2);
 
@@ -233,9 +241,10 @@ namespace ForgeOfMagic.Board
             Graphics.Blit(_sdfRT, _glowGlowRT, _mat, 1);
 
             // ── Pass 2b: Glow Displacement → outputRT (additive) ────
-            SetDisplaceUniforms(_pd.glowDistortion, _pd.glowNoiseScale, _pd.glowNoiseAR,
-                                _pd.glowNoiseSpeed,  _pd.glowWindDir,
-                                _pd.glowCompositeDistort);
+            SetDisplaceUniforms(_pd.glowDistortion, _pd.glowDistType,
+                                _pd.glowNoiseScale, _pd.glowNoiseAR,
+                                _pd.glowNoiseSpeed, _pd.glowNoiseComplexity,
+                                _pd.glowWindDir, _pd.glowCompositeDistort);
             Graphics.Blit(_glowGlowRT, _outputRT, _mat, 2);
 
             // ── Pass 3: Composite core glow → outputRT ───────────────
@@ -267,16 +276,18 @@ namespace ForgeOfMagic.Board
             _mat.SetFloat (ID_Transparency,   1f);
         }
 
-        void SetDisplaceUniforms(float distortion, float noiseScale, float noiseAR,
-                                 float noiseSpeed, Vector2 windDir, bool distort)
+        void SetDisplaceUniforms(float distortion, int distType, float noiseScale, float noiseAR,
+                                 float noiseSpeed, int noiseComplexity, Vector2 windDir, bool distort)
         {
-            _mat.SetFloat (ID_Distortion,  distortion);
-            _mat.SetFloat (ID_NoiseScale,  noiseScale);
-            _mat.SetFloat (ID_NoiseAR,     noiseAR);
-            _mat.SetFloat (ID_NoiseSpeed,  noiseSpeed);
-            _mat.SetVector(ID_WindDir,     new Vector4(windDir.x, windDir.y, 0, 0));
-            _mat.SetFloat (ID_Distort,     distort ? 1f : 0f);
-            _mat.SetFloat (ID_Transparency, 1f);
+            _mat.SetFloat (ID_Distortion,      distortion);
+            _mat.SetFloat (ID_DistType,        distType);
+            _mat.SetFloat (ID_NoiseScale,      noiseScale);
+            _mat.SetFloat (ID_NoiseAR,         noiseAR);
+            _mat.SetFloat (ID_NoiseSpeed,      noiseSpeed);
+            _mat.SetFloat (ID_NoiseComplexity, noiseComplexity);
+            _mat.SetVector(ID_WindDir,         new Vector4(windDir.x, windDir.y, 0, 0));
+            _mat.SetFloat (ID_Distort,         distort ? 1f : 0f);
+            _mat.SetFloat (ID_Transparency,    1f);
         }
 
         // ── Preset loading ────────────────────────────────────────────────
@@ -288,202 +299,225 @@ namespace ForgeOfMagic.Board
             {
                 case SaberPreset.Burning:
                     // Source: SaberEffect.cpp presets==0
+                    // coreDistType=1(fbm default), glowDistType=0(no noise — distort=false anyway)
                     _pd = new PresetData
                     {
-                        color             = new Color(1f, 0.4f, 0f),          // #FF6600
-                        // Core layer
-                        coreIntensity     = 15.10f,
-                        coreRadius        = 0.007f,
-                        coreBrightness    = 1.01f,
-                        coreContrast      = 6.28f,
-                        coreSaturation    = 1.00f,
-                        coreSameHighlight = false,
-                        coreDistortion    = 0.018f,  // ~1.8 * 0.01
-                        coreNoiseScale    = 32.5f,
-                        coreNoiseAR       = 1.26f,
-                        coreNoiseSpeed    = 0.0049f,
-                        coreWindDir       = new Vector2(0.918f, 0.94f),
-                        // Glow layer
-                        glowIntensity     = 9.55f,
-                        glowRadius        = 0.042f,
-                        glowBrightness    = 0.65f,
-                        glowContrast      = 4.89f,
-                        glowSaturation    = 0.99f,
-                        glowSameHighlight = false,
-                        glowDistortion    = 0.06f,
-                        glowNoiseScale    = 9.27f,
-                        glowNoiseAR       = 1.37f,
-                        glowNoiseSpeed    = 0.40f,
-                        glowWindDir       = new Vector2(0f, 1.03f),
+                        color                = new Color(1f, 0.4f, 0f),
+                        coreIntensity        = 15.10f,
+                        coreRadius           = 0.007f,
+                        coreBrightness       = 1.01f,
+                        coreContrast         = 6.28f,
+                        coreSaturation       = 1.00f,
+                        coreSameHighlight    = false,
+                        coreDistortion       = 0.018f,
+                        coreDistType         = 1,      // fbm
+                        coreNoiseComplexity  = 2,
+                        coreNoiseScale       = 32.5f,
+                        coreNoiseAR          = 1.26f,
+                        coreNoiseSpeed       = 0.0049f,
+                        coreWindDir          = new Vector2(0.918f, 0.94f),
+                        glowIntensity        = 9.55f,
+                        glowRadius           = 0.042f,
+                        glowBrightness       = 0.65f,
+                        glowContrast         = 4.89f,
+                        glowSaturation       = 0.99f,
+                        glowSameHighlight    = false,
+                        glowDistortion       = 0.06f,
+                        glowDistType         = 0,      // no noise (distort=false anyway)
+                        glowNoiseComplexity  = 2,
+                        glowNoiseScale       = 9.27f,
+                        glowNoiseAR          = 1.37f,
+                        glowNoiseSpeed       = 0.40f,
+                        glowWindDir          = new Vector2(0f, 1.03f),
                         glowCompositeDistort = false,
-                        // Composite
-                        compositeContrast = 1.67f,
-                        drawCoreOver      = false,
+                        compositeContrast    = 1.67f,
+                        drawCoreOver         = false,
                     };
                     break;
 
                 case SaberPreset.Electric:
                     // Source: SaberEffect.cpp presets==1
+                    // glowCompositeDistort=true but glowBrightness=0 → outer glow is invisible
                     _pd = new PresetData
                     {
-                        color             = new Color(0.004f, 0.706f, 1f),
-                        coreIntensity     = 18.34f,
-                        coreRadius        = 0.007f,
-                        coreBrightness    = 4.03f,
-                        coreContrast      = 7.39f,
-                        coreSaturation    = 1.00f,
-                        coreSameHighlight = false,
-                        coreDistortion    = 0.006f,
-                        coreNoiseScale    = 69.29f,
-                        coreNoiseAR       = 1.013f,
-                        coreNoiseSpeed    = 0.0018f,
-                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity     = 23.11f,
-                        glowRadius        = 0.0055f,
-                        glowBrightness    = 0f,
-                        glowContrast      = 2.25f,
-                        glowSaturation    = 1.00f,
-                        glowSameHighlight = false,
-                        glowDistortion    = 0.012f,
-                        glowNoiseScale    = 38.93f,
-                        glowNoiseAR       = 0.983f,
-                        glowNoiseSpeed    = 0.055f,
-                        glowWindDir       = new Vector2(0f, 1.032f),
+                        color                = new Color(0.004f, 0.706f, 1f),
+                        coreIntensity        = 18.34f,
+                        coreRadius           = 0.003f,
+                        coreBrightness       = 4.03f,
+                        coreContrast         = 7.39f,
+                        coreSaturation       = 1.00f,
+                        coreSameHighlight    = false,
+                        coreDistortion       = 0.006f,
+                        coreDistType         = 1,      // fbm
+                        coreNoiseComplexity  = 2,
+                        coreNoiseScale       = 69.29f,
+                        coreNoiseAR          = 1.013f,
+                        coreNoiseSpeed       = 0.0018f,
+                        coreWindDir          = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity        = 23.11f,
+                        glowRadius           = 0.02f,
+                        glowBrightness       = 0f,
+                        glowContrast         = 2.25f,
+                        glowSaturation       = 1.00f,
+                        glowSameHighlight    = false,
+                        glowDistortion       = 0.012f,
+                        glowDistType         = 0,      // no noise (glow brightness=0 anyway)
+                        glowNoiseComplexity  = 2,
+                        glowNoiseScale       = 38.93f,
+                        glowNoiseAR          = 0.983f,
+                        glowNoiseSpeed       = 0.055f,
+                        glowWindDir          = new Vector2(0f, 1.032f),
                         glowCompositeDistort = true,
-                        compositeContrast = 2.25f,
-                        drawCoreOver      = false,
+                        compositeContrast    = 2.25f,
+                        drawCoreOver         = false,
                     };
                     break;
 
                 case SaberPreset.Fusion:
-                    // Source: SaberEffect.cpp presets==2
+                    // Source: SaberEffect.cpp presets==2 — noiseComplexity=3
                     _pd = new PresetData
                     {
-                        color             = new Color(1f, 0.612f, 0f),
-                        coreIntensity     = 18.34f,
-                        coreRadius        = 0.018f,
-                        coreBrightness    = 1.18f,
-                        coreContrast      = 1.68f,
-                        coreSaturation    = 1.07f,
-                        coreSameHighlight = true,
-                        coreDistortion    = 0.002f,
-                        coreNoiseScale    = 100f,
-                        coreNoiseAR       = 1.013f,
-                        coreNoiseSpeed    = 0.0005f,
-                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity     = 3.42f,
-                        glowRadius        = 0.10f,
-                        glowBrightness    = 0.72f,
-                        glowContrast      = 3.98f,
-                        glowSaturation    = 1.01f,
-                        glowSameHighlight = true,
-                        glowDistortion    = 0.04f,
-                        glowNoiseScale    = 12.19f,
-                        glowNoiseAR       = 1.047f,
-                        glowNoiseSpeed    = 0.169f,
-                        glowWindDir       = new Vector2(0f, -0.771f),
+                        color                = new Color(1f, 0.612f, 0f),
+                        coreIntensity        = 18.34f,
+                        coreRadius           = 0.018f,
+                        coreBrightness       = 1.18f,
+                        coreContrast         = 1.68f,
+                        coreSaturation       = 1.07f,
+                        coreSameHighlight    = true,
+                        coreDistortion       = 0.002f,
+                        coreDistType         = 1,
+                        coreNoiseComplexity  = 2,
+                        coreNoiseScale       = 100f,
+                        coreNoiseAR          = 1.013f,
+                        coreNoiseSpeed       = 0.0005f,
+                        coreWindDir          = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity        = 3.42f,
+                        glowRadius           = 0.10f,
+                        glowBrightness       = 0.72f,
+                        glowContrast         = 3.98f,
+                        glowSaturation       = 1.01f,
+                        glowSameHighlight    = true,
+                        glowDistortion       = 0.04f,
+                        glowDistType         = 0,
+                        glowNoiseComplexity  = 3,
+                        glowNoiseScale       = 12.19f,
+                        glowNoiseAR          = 1.047f,
+                        glowNoiseSpeed       = 0.169f,
+                        glowWindDir          = new Vector2(0f, -0.771f),
                         glowCompositeDistort = true,
-                        compositeContrast = 1.68f,
-                        drawCoreOver      = true,
+                        compositeContrast    = 1.68f,
+                        drawCoreOver         = true,
                     };
                     break;
 
                 case SaberPreset.Haze:
-                    // Source: SaberEffect.cpp presets==3
+                    // Source: SaberEffect.cpp presets==3 — noiseComplexity=3/4
                     _pd = new PresetData
                     {
-                        color             = new Color(0f, 0.8f, 1f),
-                        coreIntensity     = 18.34f,
-                        coreRadius        = 0.005f,
-                        coreBrightness    = 0f,
-                        coreContrast      = 1.21f,
-                        coreSaturation    = 1.18f,
-                        coreSameHighlight = false,
-                        coreDistortion    = 0.0f,
-                        coreNoiseScale    = 56.68f,
-                        coreNoiseAR       = 1.013f,
-                        coreNoiseSpeed    = 0.0005f,
-                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity     = 8.74f,
-                        glowRadius        = 0.14f,
-                        glowBrightness    = 0.13f,
-                        glowContrast      = 1.26f,
-                        glowSaturation    = 2.00f,
-                        glowSameHighlight = false,
-                        glowDistortion    = 0.08f,
-                        glowNoiseScale    = 2.49f,
-                        glowNoiseAR       = 1.002f,
-                        glowNoiseSpeed    = 0.452f,
-                        glowWindDir       = new Vector2(0f, 0.088f),
+                        color                = new Color(0f, 0.8f, 1f),
+                        coreIntensity        = 18.34f,
+                        coreRadius           = 0.005f,
+                        coreBrightness       = 0f,
+                        coreContrast         = 1.21f,
+                        coreSaturation       = 1.18f,
+                        coreSameHighlight    = false,
+                        coreDistortion       = 0.0f,
+                        coreDistType         = 1,
+                        coreNoiseComplexity  = 4,
+                        coreNoiseScale       = 56.68f,
+                        coreNoiseAR          = 1.013f,
+                        coreNoiseSpeed       = 0.0005f,
+                        coreWindDir          = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity        = 8.74f,
+                        glowRadius           = 0.14f,
+                        glowBrightness       = 0.13f,
+                        glowContrast         = 1.26f,
+                        glowSaturation       = 2.00f,
+                        glowSameHighlight    = false,
+                        glowDistortion       = 0.08f,
+                        glowDistType         = 0,
+                        glowNoiseComplexity  = 3,
+                        glowNoiseScale       = 2.49f,
+                        glowNoiseAR          = 1.002f,
+                        glowNoiseSpeed       = 0.452f,
+                        glowWindDir          = new Vector2(0f, 0.088f),
                         glowCompositeDistort = false,
-                        compositeContrast = 1.21f,
-                        drawCoreOver      = false,
+                        compositeContrast    = 1.21f,
+                        drawCoreOver         = false,
                     };
                     break;
 
                 case SaberPreset.Neon:
-                    // Source: SaberEffect.cpp presets==4
+                    // Source: SaberEffect.cpp presets==4 — noiseComplexity=0 (no noise loops)
                     _pd = new PresetData
                     {
-                        color             = new Color(1f, 0f, 0.424f),
-                        coreIntensity     = 18.34f,
-                        coreRadius        = 0.010f,
-                        coreBrightness    = 2.56f,
-                        coreContrast      = 6.55f,
-                        coreSaturation    = 1.07f,
-                        coreSameHighlight = true,
-                        coreDistortion    = 0.0f,
-                        coreNoiseScale    = 100f,
-                        coreNoiseAR       = 1.013f,
-                        coreNoiseSpeed    = 0.0005f,
-                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity     = 1.90f,
-                        glowRadius        = 0.12f,
-                        glowBrightness    = 1.84f,
-                        glowContrast      = 4.49f,
-                        glowSaturation    = 1.01f,
-                        glowSameHighlight = true,
-                        glowDistortion    = 0.0f,
-                        glowNoiseScale    = 12.19f,
-                        glowNoiseAR       = 1.047f,
-                        glowNoiseSpeed    = 0.169f,
-                        glowWindDir       = new Vector2(0f, -0.771f),
+                        color                = new Color(1f, 0f, 0.424f),
+                        coreIntensity        = 18.34f,
+                        coreRadius           = 0.010f,
+                        coreBrightness       = 2.56f,
+                        coreContrast         = 6.55f,
+                        coreSaturation       = 1.07f,
+                        coreSameHighlight    = true,
+                        coreDistortion       = 0.0f,
+                        coreDistType         = 0,      // noiseComplexity=0 → effectively no noise
+                        coreNoiseComplexity  = 0,
+                        coreNoiseScale       = 100f,
+                        coreNoiseAR          = 1.013f,
+                        coreNoiseSpeed       = 0.0005f,
+                        coreWindDir          = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity        = 1.90f,
+                        glowRadius           = 0.12f,
+                        glowBrightness       = 1.84f,
+                        glowContrast         = 4.49f,
+                        glowSaturation       = 1.01f,
+                        glowSameHighlight    = true,
+                        glowDistortion       = 0.0f,
+                        glowDistType         = 0,
+                        glowNoiseComplexity  = 0,
+                        glowNoiseScale       = 12.19f,
+                        glowNoiseAR          = 1.047f,
+                        glowNoiseSpeed       = 0.169f,
+                        glowWindDir          = new Vector2(0f, -0.771f),
                         glowCompositeDistort = true,
-                        compositeContrast = 6.55f,
-                        drawCoreOver      = false,
+                        compositeContrast    = 6.55f,
+                        drawCoreOver         = false,
                     };
                     break;
 
                 case SaberPreset.Patronus:
-                    // Source: SaberEffect.cpp presets==5
+                    // Source: SaberEffect.cpp presets==5 — coreNoiseComplexity=0
                     _pd = new PresetData
                     {
-                        color             = new Color(0.455f, 0.710f, 0.702f),
-                        coreIntensity     = 18.34f,
-                        coreRadius        = 0.016f,
-                        coreBrightness    = 2.72f,
-                        coreContrast      = 1.21f,
-                        coreSaturation    = 1.18f,
-                        coreSameHighlight = true,
-                        coreDistortion    = 0.0f,
-                        coreNoiseScale    = 56.68f,
-                        coreNoiseAR       = 1.013f,
-                        coreNoiseSpeed    = 0.0005f,
-                        coreWindDir       = new Vector2(0.9187f, 0.9401f),
-                        glowIntensity     = 11.39f,
-                        glowRadius        = 0.11f,
-                        glowBrightness    = 0.38f,
-                        glowContrast      = 1.31f,
-                        glowSaturation    = 1.38f,
-                        glowSameHighlight = false,
-                        glowDistortion    = 0.01f,
-                        glowNoiseScale    = 12.38f,
-                        glowNoiseAR       = 1.002f,
-                        glowNoiseSpeed    = 0.179f,
-                        glowWindDir       = new Vector2(0f, -0.771f),
+                        color                = new Color(0.455f, 0.710f, 0.702f),
+                        coreIntensity        = 18.34f,
+                        coreRadius           = 0.016f,
+                        coreBrightness       = 2.72f,
+                        coreContrast         = 1.21f,
+                        coreSaturation       = 1.18f,
+                        coreSameHighlight    = true,
+                        coreDistortion       = 0.0f,
+                        coreDistType         = 1,
+                        coreNoiseComplexity  = 0,
+                        coreNoiseScale       = 56.68f,
+                        coreNoiseAR          = 1.013f,
+                        coreNoiseSpeed       = 0.0005f,
+                        coreWindDir          = new Vector2(0.9187f, 0.9401f),
+                        glowIntensity        = 11.39f,
+                        glowRadius           = 0.11f,
+                        glowBrightness       = 0.38f,
+                        glowContrast         = 1.31f,
+                        glowSaturation       = 1.38f,
+                        glowSameHighlight    = false,
+                        glowDistortion       = 0.01f,
+                        glowDistType         = 0,
+                        glowNoiseComplexity  = 2,
+                        glowNoiseScale       = 12.38f,
+                        glowNoiseAR          = 1.002f,
+                        glowNoiseSpeed       = 0.179f,
+                        glowWindDir          = new Vector2(0f, -0.771f),
                         glowCompositeDistort = true,
-                        compositeContrast = 1.21f,
-                        drawCoreOver      = false,
+                        compositeContrast    = 1.21f,
+                        drawCoreOver         = false,
                     };
                     break;
             }

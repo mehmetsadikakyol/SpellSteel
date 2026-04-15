@@ -32,6 +32,7 @@ Shader "ForgeOfMagic/SaberEffect"
         _NoiseSpeed      ("Noise Speed",         Float)      = 0.40
         _NoiseComplexity ("Noise Complexity",    Float)      = 2
         _WindDir         ("Wind Dir",            Vector)     = (0,1.03,0,0)
+        _DistType        ("Dist Type (1=fbm 2=pattern 4=fluid)", Float) = 1
         _Distort         ("Distort",             Float)      = 1
         _SaberTime       ("Saber Time",          Float)      = 0
         _TexSize         ("Tex Size",            Vector)     = (256,400,0,0)
@@ -60,6 +61,7 @@ Shader "ForgeOfMagic/SaberEffect"
             float  _SameHighlight;
             float  _Transparency;
             float  _Distortion;
+            float  _DistType;
             float  _NoiseScale, _NoiseAR, _NoiseSpeed, _NoiseComplexity;
             float4 _WindDir;
             float  _Distort;
@@ -132,14 +134,18 @@ Shader "ForgeOfMagic/SaberEffect"
             return 2.2*lerp(nyz.x,nyz.y,f.x);
         }
 
-        // ── FBM (4 octaves of cnoise) ─────────────────────────────────────
+        // ── FBM — 8 octaves, no shift (exact match to original GLSL OCTAVES=8, break commented out)
         float fbm(float3 p)
         {
-            float v=0.0,a=0.5;
-            float3 sh=float3(100,100,100);
-            v+=a*cnoise(p);p=p*2.0+sh;a*=0.5;
-            v+=a*cnoise(p);p=p*2.0+sh;a*=0.5;
-            v+=a*cnoise(p);p=p*2.0+sh;a*=0.5;
+            float v=0.0, a=0.5;
+            // No shift between octaves — matches original `st *= 2.` only
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
+            v+=a*cnoise(p); p*=2.0; a*=0.5;
             v+=a*cnoise(p);
             return v;
         }
@@ -171,15 +177,45 @@ Shader "ForgeOfMagic/SaberEffect"
             return fbm(float3(p.xy+r,p.z));
         }
 
-        // ── Displacement (matches calculateDistortion in GLSL) ────────────
-        // type: 1=fbm, 2=pattern, else=0
+        // ── 3D value noise for fluid (uses hash, not cnoise) ─────────────
+        float _h1(float p){p=frac(p*0.011);p*=p+7.5;p*=p+p;return frac(p);}
+        float _n3(float3 x)
+        {
+            float3 step3=float3(110,241,171);
+            float3 i=floor(x),f=frac(x);
+            float n=dot(i,step3);
+            float3 u=f*f*(3.0-2.0*f);
+            return lerp(
+                lerp(lerp(_h1(n+dot(step3,float3(0,0,0))),_h1(n+dot(step3,float3(1,0,0))),u.x),
+                     lerp(_h1(n+dot(step3,float3(0,1,0))),_h1(n+dot(step3,float3(1,1,0))),u.x),u.y),
+                lerp(lerp(_h1(n+dot(step3,float3(0,0,1))),_h1(n+dot(step3,float3(1,0,1))),u.x),
+                     lerp(_h1(n+dot(step3,float3(0,1,1))),_h1(n+dot(step3,float3(1,1,1))),u.x),u.y),u.z);
+        }
+        // fluid: complexity controls iteration count (matches original, break IS active)
+        float fluid(float3 x, int complexity)
+        {
+            float v=0.0,a=0.5;
+            for(int i=0;i<8;++i)
+            {
+                v+=a*_n3(float3(x.x+_n3(x),x.y+_n3(x),x.z));
+                x=x*2.0;
+                a*=0.5;
+                if(complexity==i) break;
+            }
+            return v-0.5;
+        }
+
+        // ── calculateDistortion — exact port of GLSL original ─────────────
+        // type: 1=fbm, 2=pattern, 4=fluid, else=0 (no distortion)
         float2 calcDisp(float2 uv, float type, float scale, float time,
-                        float ar, float2 wind, float speed)
+                        float ar, float2 wind, float speed, int complexity)
         {
             float2 res=float2(uv.x,uv.y*ar)+wind*time*0.4;
             float x=0;
-            if(type>=1.5&&type<3.0) x=pattern(float3(res*scale,time*speed)); // type==2
-            else if(type>=0.5)      x=fbm(float3(res*scale,time*speed));      // type==1
+            if     (type>=3.5) x=fluid(float3(res*scale,time*speed),complexity);  // type==4
+            else if(type>=1.5) x=pattern(float3(res*scale,time*speed));            // type==2
+            else if(type>=0.5) x=fbm(float3(res*scale,time*speed));               // type==1
+            // else x=0 (type==0 or other)
             return float2(x,x);
         }
 
@@ -295,8 +331,9 @@ Shader "ForgeOfMagic/SaberEffect"
                 float2 glowDist=_Distortion/ratio;
 
                 float2 newUV=(((uv*2.0-1.0)*ratio)+1.0)/2.0;
-                float2 disp=calcDisp(newUV,1.0,_NoiseScale,time,_NoiseAR,
-                                     _WindDir.xy,speed)*glowDist;
+                int comp=(int)_NoiseComplexity;
+                float2 disp=calcDisp(newUV,_DistType,_NoiseScale,time,_NoiseAR,
+                                     _WindDir.xy,speed,comp)*glowDist;
 
                 float4 color;
                 if(_Distort>0.5)
