@@ -107,7 +107,7 @@ namespace ForgeOfMagic.Board
                     // Source: SaberEffect.cpp fillPresetSpesificParams presets==0
                     _matInstance.SetColor (ID_GlowColor,      new Color(1f, 0.4f, 0f, 1f));   // #FF6600
                     _matInstance.SetFloat (ID_GlowIntensity,  9.55f);
-                    _matInstance.SetFloat (ID_GlowRadius,     0.085f);
+                    _matInstance.SetFloat (ID_GlowRadius,     0.042f);
                     _matInstance.SetFloat (ID_GlowContrast,   4.89f);
                     _matInstance.SetFloat (ID_GlowBrightness, 0.65f);
                     _matInstance.SetFloat (ID_NoiseScale,     9.27f);
@@ -116,7 +116,7 @@ namespace ForgeOfMagic.Board
                     _matInstance.SetVector(ID_GlowWindDir,    new Vector4(0f, 1.03f, 0f, 0f));
                     _matInstance.SetFloat (ID_GlowDistAmt,    0.06f);
                     _matInstance.SetFloat (ID_CoreIntensity,  15.10f);
-                    _matInstance.SetFloat (ID_CoreRadius,     0.014f);
+                    _matInstance.SetFloat (ID_CoreRadius,     0.007f);
                     _matInstance.SetFloat (ID_CoreContrast,   6.28f);
                     _matInstance.SetFloat (ID_CoreNoiseScale, 32.5f);
                     _matInstance.SetFloat (ID_CoreNoiseSpeed, 0.0049f);
