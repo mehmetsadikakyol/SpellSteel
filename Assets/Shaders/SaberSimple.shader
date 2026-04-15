@@ -1,26 +1,29 @@
 // SaberSimple.shader — URP, single-pass glow border
 // No RenderTextures, no multi-pass. Attach as material to a UI Image.
-// Params: core/glow radius+intensity, noise type/amount/speed.
+// Noise types: 0=none  1=fbm  2=pattern(domain-warp)  3=turbulence(ridges)  4=ripple(radial waves)
+// Color gradient: _GlowColor (border) → _SecondaryColor (outer edge)
 
 Shader "ForgeOfMagic/SaberSimple"
 {
     Properties
     {
-        _GlowColor     ("Color",              Color)       = (1, 0.4, 0, 1)
-        _CoreIntensity ("Core Intensity",     Float)       = 15.0
-        _CoreRadius    ("Core Radius (UV)",   Float)       = 0.012
-        _CoreContrast  ("Core Contrast",      Float)       = 6.28
-        _GlowIntensity ("Glow Intensity",     Float)       = 9.5
-        _GlowRadius    ("Glow Radius (UV)",   Float)       = 0.08
-        _GlowContrast  ("Glow Contrast",      Float)       = 4.89
-        _GlowBrightness("Glow Brightness",    Float)       = 0.65
-        _NoiseAmount   ("Noise Amount",       Float)       = 0.06
-        _NoiseSpeed    ("Noise Speed",        Float)       = 0.40
-        _NoiseScale    ("Noise Scale",        Float)       = 9.0
-        _NoiseType     ("Noise Type (0=none 1=fbm 2=pattern)", Float) = 2
-        _WindDir       ("Wind Dir (XY)",      Vector)      = (0, 1, 0, 0)
-        _PadU          ("Pad U",              Float)       = 0.10
-        _PadV          ("Pad V",              Float)       = 0.07
+        _GlowColor      ("Color (border)",        Color)  = (1, 0.4, 0, 1)
+        _SecondaryColor ("Secondary Color (edge)", Color)  = (1, 0.4, 0, 1)
+        _CoreIntensity  ("Core Intensity",        Float)  = 15.0
+        _CoreRadius     ("Core Radius (UV)",      Float)  = 0.012
+        _CoreContrast   ("Core Contrast",         Float)  = 6.28
+        _GlowIntensity  ("Glow Intensity",        Float)  = 9.5
+        _GlowRadius     ("Glow Radius (UV)",      Float)  = 0.08
+        _GlowContrast   ("Glow Contrast",         Float)  = 4.89
+        _GlowBrightness ("Glow Brightness",       Float)  = 0.65
+        _NoiseAmount    ("Noise Amount",          Float)  = 0.06
+        _NoiseSpeed     ("Noise Speed",           Float)  = 0.40
+        _NoiseScale     ("Noise Scale",           Float)  = 9.0
+        // 0=none  1=fbm  2=pattern  3=turbulence  4=ripple
+        _NoiseType      ("Noise Type",            Float)  = 2
+        _WindDir        ("Wind Dir (XY)",         Vector) = (0, 1, 0, 0)
+        _PadU           ("Pad U",                 Float)  = 0.10
+        _PadV           ("Pad V",                 Float)  = 0.07
 
         [HideInInspector] _MainTex          ("",2D)    = "white"{}
         [HideInInspector] _Color            ("",Color) = (1,1,1,1)
@@ -55,7 +58,7 @@ Shader "ForgeOfMagic/SaberSimple"
         Cull     Off
         ZWrite   Off
         ZTest    [unity_GUIZTestMode]
-        Blend    SrcAlpha One     // additive — glows stack naturally
+        Blend    SrcAlpha One
         ColorMask [_ColorMask]
 
         Pass
@@ -71,6 +74,7 @@ Shader "ForgeOfMagic/SaberSimple"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _GlowColor;
+                float4 _SecondaryColor;
                 float  _CoreIntensity, _CoreRadius, _CoreContrast;
                 float  _GlowIntensity, _GlowRadius, _GlowContrast, _GlowBrightness;
                 float  _NoiseAmount, _NoiseSpeed, _NoiseScale, _NoiseType;
@@ -82,7 +86,7 @@ Shader "ForgeOfMagic/SaberSimple"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
 
-            // ── Perlin 3D cnoise (same as SaberBurning) ──────────────────
+            // ── Perlin 3D cnoise ──────────────────────────────────────────
             float3 _m3(float3 x){return x-floor(x*(1.0/289.0))*289.0;}
             float4 _m4(float4 x){return x-floor(x*(1.0/289.0))*289.0;}
             float4 _pm(float4 x){return _m4(((x*34.0)+1.0)*x);}
@@ -128,6 +132,9 @@ Shader "ForgeOfMagic/SaberSimple"
                 return 2.2*lerp(nyz.x,nyz.y,f.x);
             }
 
+            // ── Noise variants ────────────────────────────────────────────
+
+            // type 1: smooth fbm
             float fbm2(float3 p)
             {
                 float v=0.0, a=0.5;
@@ -137,6 +144,7 @@ Shader "ForgeOfMagic/SaberSimple"
                 return v;
             }
 
+            // type 2: domain-warped pattern (fire/smoke tongues)
             float pattern2(float3 p, float spd)
             {
                 float3 q=float3(fbm2(p+float3(0,0,spd)),fbm2(p+float3(5.2,1.3,spd)),0);
@@ -144,7 +152,27 @@ Shader "ForgeOfMagic/SaberSimple"
                 return fbm2(p+4.0*r);
             }
 
-            // ── Box SDF (UV space, signed) ────────────────────────────────
+            // type 3: turbulence — abs(fbm) creates sharp bright ridges (lava cracks, lightning veins)
+            float turbulence(float3 p)
+            {
+                float v=0.0, a=0.5;
+                float3 sh=float3(100,100,100);
+                v+=a*abs(cnoise(p)); p=p*2.0+sh; a*=0.5;
+                v+=a*abs(cnoise(p));
+                return v * 2.0 - 0.5; // remap so mean ≈ 0, same range as fbm2
+            }
+
+            // type 4: radial ripple — concentric animated waves + light fbm warp
+            float ripple(float2 uv, float3 p, float t, float speed, float scale)
+            {
+                float2  center = uv - 0.5;
+                float   r      = length(center) * scale * 6.0;
+                float   wave   = sin(r - t * speed * 4.0) * 0.35;  // travelling wave
+                float   warp   = fbm2(p * 0.4) * 0.3;              // organic warp
+                return wave + warp;
+            }
+
+            // ── Box SDF ───────────────────────────────────────────────────
             float boxSDF(float2 uv, float padU, float padV)
             {
                 float2 q=uv-0.5;
@@ -195,25 +223,22 @@ Shader "ForgeOfMagic/SaberSimple"
 
                 float rawSDF = boxSDF(uv, _PadU, _PadV);
 
-                // ── Noise distortion of SDF ───────────────────────────────
+                // ── Noise ─────────────────────────────────────────────────
+                float2 wind = _WindDir.xy * t * _NoiseSpeed;
+                float3 p    = float3((uv.x + wind.x) * _NoiseScale,
+                                     (uv.y + wind.y) * _NoiseScale,
+                                      t * _NoiseSpeed);
                 float noise = 0.0;
-                if (_NoiseType >= 1.5)          // pattern (2)
-                {
-                    float2 wind = _WindDir.xy * t * _NoiseSpeed;
-                    float3 p = float3((uv.x + wind.x) * _NoiseScale,
-                                      (uv.y + wind.y) * _NoiseScale,
-                                       t * _NoiseSpeed * 0.5);
+
+                if      (_NoiseType >= 3.5)  // 4: ripple
+                    noise = ripple(uv, p, t, _NoiseSpeed, _NoiseScale);
+                else if (_NoiseType >= 2.5)  // 3: turbulence
+                    noise = turbulence(p);
+                else if (_NoiseType >= 1.5)  // 2: pattern
                     noise = pattern2(p, t * _NoiseSpeed * 0.5);
-                }
-                else if (_NoiseType >= 0.5)     // fbm (1)
-                {
-                    float2 wind = _WindDir.xy * t * _NoiseSpeed;
-                    float3 p = float3((uv.x + wind.x) * _NoiseScale,
-                                      (uv.y + wind.y) * _NoiseScale,
-                                       t * _NoiseSpeed);
+                else if (_NoiseType >= 0.5)  // 1: fbm
                     noise = fbm2(p);
-                }
-                // noiseType == 0: noise stays 0
+                // 0: no noise
 
                 float dist = abs(rawSDF + noise * _NoiseAmount);
 
@@ -225,9 +250,14 @@ Shader "ForgeOfMagic/SaberSimple"
                 float gRaw  = saberGlow(dist, _GlowIntensity, _GlowRadius);
                 float gMask = pow(saturate(gRaw), 1.0 / max(0.001, _GlowContrast)) * _GlowBrightness;
 
+                // ── Color gradient: border → edge ─────────────────────────
+                // t=0 at border (dist=0), t=1 at glow radius edge
+                float  colorT   = smoothstep(0.0, max(0.0001, _GlowRadius), dist);
+                float3 glowCol  = lerp(_GlowColor.rgb, _SecondaryColor.rgb, colorT);
+
                 // ── Combine ───────────────────────────────────────────────
-                float3 col = saturate(_GlowColor.rgb * gMask +
-                                      lerp(_GlowColor.rgb * 1.5, float3(1,1,1), 0.75) * cMask);
+                float3 coreHighlight = lerp(glowCol * 1.5, float3(1,1,1), 0.75);
+                float3 col = saturate(glowCol * gMask + coreHighlight * cMask);
 
                 float alpha = saturate(gMask + cMask * 2.0) * IN.color.a;
                 return float4(col, alpha);

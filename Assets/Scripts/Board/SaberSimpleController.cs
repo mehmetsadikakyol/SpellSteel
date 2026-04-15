@@ -19,7 +19,8 @@ namespace ForgeOfMagic.Board
         public float glowPaddingPx = 28f;
 
         [Header("Color")]
-        public Color glowColor = new Color(1f, 0.4f, 0f);
+        public Color glowColor      = new Color(1f, 0.4f, 0f);
+        public Color secondaryColor = new Color(1f, 0.4f, 0f); // same = no gradient
 
         [Header("Core (thin bright ring)")]
         [Range(0f, 30f)]  public float coreIntensity = 15f;
@@ -41,6 +42,7 @@ namespace ForgeOfMagic.Board
 
         // ── Shader property IDs ───────────────────────────────────────────
         static readonly int ID_GlowColor      = Shader.PropertyToID("_GlowColor");
+        static readonly int ID_SecondaryColor = Shader.PropertyToID("_SecondaryColor");
         static readonly int ID_CoreIntensity  = Shader.PropertyToID("_CoreIntensity");
         static readonly int ID_CoreRadius     = Shader.PropertyToID("_CoreRadius");
         static readonly int ID_CoreContrast   = Shader.PropertyToID("_CoreContrast");
@@ -112,6 +114,7 @@ namespace ForgeOfMagic.Board
             }
 
             _mat.SetColor(ID_GlowColor,      glowColor);
+            _mat.SetColor(ID_SecondaryColor, secondaryColor);
             _mat.SetFloat(ID_CoreIntensity,  coreIntensity);
             _mat.SetFloat(ID_CoreRadius,     coreRadius);
             _mat.SetFloat(ID_CoreContrast,   coreContrast);
@@ -140,6 +143,7 @@ namespace ForgeOfMagic.Board
         public void ApplyBurningPreset()
         {
             glowColor      = new Color(1f, 0.4f, 0f);
+            secondaryColor = new Color(1f, 0.05f, 0f);   // orange → deep red at edge
             coreIntensity  = 15f;   coreRadius  = 0.012f; coreContrast  = 6.28f;
             glowIntensity  = 9.5f;  glowRadius  = 0.08f;  glowContrast  = 4.89f;
             glowBrightness = 0.65f;
@@ -149,22 +153,46 @@ namespace ForgeOfMagic.Board
 
         public void ApplyElectricPreset()
         {
-            glowColor      = new Color(0.4f, 0.7f, 1f);
+            glowColor      = new Color(0.5f, 0.85f, 1f);
+            secondaryColor = new Color(0.1f, 0.2f, 1f);  // cyan → deep blue at edge
             coreIntensity  = 18f;   coreRadius  = 0.010f; coreContrast  = 5.0f;
             glowIntensity  = 23f;   glowRadius  = 0.12f;  glowContrast  = 3.5f;
             glowBrightness = 0.80f;
-            noiseType = 1; noiseAmount = 0.05f; noiseSpeed = 0.60f;
+            noiseType = 3; noiseAmount = 0.05f; noiseSpeed = 0.60f; // turbulence = lightning ridges
             noiseScale = 12f; windDir = new Vector2(0f, -0.77f);
         }
 
         public void ApplyNeonPreset()
         {
             glowColor      = new Color(0.2f, 1f, 0.6f);
+            secondaryColor = new Color(0.2f, 1f, 0.6f);  // same = no gradient
             coreIntensity  = 18f;   coreRadius  = 0.018f; coreContrast  = 4.0f;
             glowIntensity  = 2.0f;  glowRadius  = 0.25f;  glowContrast  = 2.5f;
             glowBrightness = 1.0f;
             noiseType = 0; noiseAmount = 0f; noiseSpeed = 0f;
             noiseScale = 9f; windDir = Vector2.zero;
+        }
+
+        public void ApplyLavaPreset()
+        {
+            glowColor      = new Color(1f, 0.6f, 0f);
+            secondaryColor = new Color(0.6f, 0f, 0f);    // orange → dark red
+            coreIntensity  = 20f;   coreRadius  = 0.008f; coreContrast  = 8.0f;
+            glowIntensity  = 8.0f;  glowRadius  = 0.10f;  glowContrast  = 3.0f;
+            glowBrightness = 0.70f;
+            noiseType = 3; noiseAmount = 0.08f; noiseSpeed = 0.15f; // turbulence = crack veins
+            noiseScale = 11f; windDir = new Vector2(0f, 0.3f);
+        }
+
+        public void ApplyRipplePreset()
+        {
+            glowColor      = new Color(0.3f, 0.8f, 1f);
+            secondaryColor = new Color(0f, 0.2f, 0.8f);  // light blue → deep blue
+            coreIntensity  = 12f;   coreRadius  = 0.014f; coreContrast  = 5.0f;
+            glowIntensity  = 7.0f;  glowRadius  = 0.12f;  glowContrast  = 3.5f;
+            glowBrightness = 0.75f;
+            noiseType = 4; noiseAmount = 0.07f; noiseSpeed = 0.35f; // ripple = water/magic waves
+            noiseScale = 8f; windDir = Vector2.zero;
         }
 
         void OnDestroy()
