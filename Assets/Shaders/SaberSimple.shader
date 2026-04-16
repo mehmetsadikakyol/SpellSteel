@@ -24,6 +24,9 @@ Shader "ForgeOfMagic/SaberSimple"
         _WindDir        ("Wind Dir (XY)",         Vector) = (0, 1, 0, 0)
         _PadU           ("Pad U",                 Float)  = 0.10
         _PadV           ("Pad V",                 Float)  = 0.07
+        // Assign the card frame sprite texture → glow follows its alpha outline
+        // Leave unset (white) to fall back to rectangle SDF
+        _CardTex        ("Card Alpha Texture",    2D)    = "black"{}
 
         [HideInInspector] _MainTex          ("",2D)    = "white"{}
         [HideInInspector] _Color            ("",Color) = (1,1,1,1)
@@ -81,10 +84,12 @@ Shader "ForgeOfMagic/SaberSimple"
                 float4 _WindDir;
                 float  _PadU, _PadV;
                 float4 _MainTex_ST;
+                float4 _CardTex_ST;
                 float4 _Color;
             CBUFFER_END
 
-            TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            TEXTURE2D(_MainTex);  SAMPLER(sampler_MainTex);
+            TEXTURE2D(_CardTex);  SAMPLER(sampler_CardTex);
 
             // ── Perlin 3D cnoise ──────────────────────────────────────────
             float3 _m3(float3 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -172,13 +177,55 @@ Shader "ForgeOfMagic/SaberSimple"
                 return wave + warp;
             }
 
-            // ── Box SDF ───────────────────────────────────────────────────
+            // ── Box SDF (fallback) ────────────────────────────────────────
             float boxSDF(float2 uv, float padU, float padV)
             {
                 float2 q=uv-0.5;
                 float2 h=float2(0.5-padU, 0.5-padV);
                 float2 d=abs(q)-h;
                 return length(max(d,0.0))+min(max(d.x,d.y),0.0);
+            }
+
+            // ── Alpha SDF ─────────────────────────────────────────────────
+            // Samples _CardTex alpha to find the nearest edge.
+            // Steps in glow-UV space using fwidth() for screen-adaptive step size.
+            // Returns signed distance in glow-UV units (negative = inside card).
+            float alphaSDF(float2 glowUV)
+            {
+                // Remap glow UV [0,1] → card UV [0,1]
+                float2 scale   = max(float2(1.0-2.0*_PadU, 1.0-2.0*_PadV), 0.0001);
+                float2 cardUV  = (glowUV - float2(_PadU, _PadV)) / scale;
+
+                float  ca      = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, saturate(cardUV)).a;
+                bool   inside  = ca > 0.5;
+
+                // Adaptive step: ~2 screen pixels per step in glow UV space
+                float2 pixStep = fwidth(glowUV) * 2.0;
+                float  stepLen = length(pixStep);
+
+                float minDist = 1.0; // cap at 1.0 (full UV width)
+
+                // 8 directions, up to 20 steps each, early-exit on edge crossing
+                const float ANGLE_STEP = 0.78539816; // PI/4
+                for (int i = 0; i < 8; i++)
+                {
+                    float  ang = float(i) * ANGLE_STEP;
+                    float2 dir = float2(cos(ang), sin(ang));
+                    for (int k = 1; k <= 20; k++)
+                    {
+                        float2 sGlow = glowUV + dir * pixStep * float(k);
+                        float2 sCard = (sGlow - float2(_PadU, _PadV)) / scale;
+                        float  sa    = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, saturate(sCard)).a;
+                        if ((sa > 0.5) != inside)
+                        {
+                            float d = stepLen * (float(k) - 0.5);
+                            if (d < minDist) minDist = d;
+                            break;
+                        }
+                    }
+                }
+
+                return inside ? -minDist : minDist;
             }
 
             // ── Glow formula ──────────────────────────────────────────────
@@ -221,7 +268,12 @@ Shader "ForgeOfMagic/SaberSimple"
                 float2 uv = IN.uv;
                 float  t  = _Time.y;
 
-                float rawSDF = boxSDF(uv, _PadU, _PadV);
+                // Use alpha SDF when card texture is assigned (not the default black tex).
+                // Detect: sample center — if pure black (default), fall back to boxSDF.
+                float4 cardCenter = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, float2(0.5,0.5));
+                float rawSDF = (cardCenter.a > 0.01)
+                    ? alphaSDF(uv)
+                    : boxSDF(uv, _PadU, _PadV);
 
                 // ── Noise ─────────────────────────────────────────────────
                 float2 wind = _WindDir.xy * t * _NoiseSpeed;

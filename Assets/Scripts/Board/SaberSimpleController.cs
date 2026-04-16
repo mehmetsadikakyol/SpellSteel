@@ -14,6 +14,11 @@ namespace ForgeOfMagic.Board
         // ── Inspector ────────────────────────────────────────────────────
         [Header("References")]
         public Material saberSimpleMaterial;
+        /// <summary>
+        /// Assign your card frame sprite here. The glow will follow its alpha outline.
+        /// Leave empty to fall back to rectangle glow.
+        /// </summary>
+        public Sprite cardFrame;
 
         [Header("Layout")]
         public float glowPaddingPx = 28f;
@@ -57,6 +62,7 @@ namespace ForgeOfMagic.Board
         static readonly int ID_WindDir        = Shader.PropertyToID("_WindDir");
         static readonly int ID_PadU           = Shader.PropertyToID("_PadU");
         static readonly int ID_PadV           = Shader.PropertyToID("_PadV");
+        static readonly int ID_CardTex        = Shader.PropertyToID("_CardTex");
 
         // ── Runtime ──────────────────────────────────────────────────────
         RectTransform _cardRT;
@@ -77,6 +83,9 @@ namespace ForgeOfMagic.Board
                 return;
             }
             _mat = Instantiate(saberSimpleMaterial);
+
+            if (cardFrame != null)
+                _mat.SetTexture(ID_CardTex, cardFrame.texture);
 
             var go = new GameObject("SaberGlowSimple");
             go.transform.SetParent(transform, false);
@@ -140,6 +149,14 @@ namespace ForgeOfMagic.Board
         }
 
         /// <summary>Quick preset loader — call after SetActive(true) if desired.</summary>
+        /// <summary>Set card frame texture at runtime (e.g. after loading a new card).</summary>
+        public void SetCardFrame(Sprite sprite)
+        {
+            cardFrame = sprite;
+            if (_mat != null && sprite != null)
+                _mat.SetTexture(ID_CardTex, sprite.texture);
+        }
+
         public void ApplyBurningPreset()
         {
             glowColor      = new Color(1f, 0.4f, 0f);
