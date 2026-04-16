@@ -28,6 +28,8 @@ namespace ForgeOfMagic.Board
         int                   _originalSiblingIndex;
         Vector2               _originalPosition;
         bool                  _isSelected;
+        Canvas                _overrideCanvas;
+        GraphicRaycaster      _overrideRaycaster;
 
         public string MinionId  => _minion?.InstanceId;
         public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
@@ -85,12 +87,24 @@ namespace ForgeOfMagic.Board
             {
                 _originalSiblingIndex = transform.GetSiblingIndex();
                 _originalPosition     = rt.anchoredPosition;
-                transform.SetAsLastSibling();
+
+                // Canvas override ile her şeyin üstüne çık
+                if (_overrideCanvas == null)
+                {
+                    _overrideCanvas = gameObject.AddComponent<Canvas>();
+                    _overrideRaycaster = gameObject.AddComponent<GraphicRaycaster>();
+                }
+                _overrideCanvas.overrideSorting = true;
+                _overrideCanvas.sortingOrder    = 200;
+
                 AnimateScaleAndMove(new Vector3(1.6f, 1.6f, 1f), _originalPosition + Vector2.down * 100f);
             }
             else
             {
-                transform.SetSiblingIndex(_originalSiblingIndex);
+                // Override'ı kapat
+                if (_overrideCanvas != null)
+                    _overrideCanvas.overrideSorting = false;
+
                 AnimateScaleAndMove(Vector3.one, _originalPosition);
             }
         }

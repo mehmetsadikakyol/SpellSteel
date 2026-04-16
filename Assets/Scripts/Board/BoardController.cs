@@ -65,6 +65,8 @@ namespace ForgeOfMagic.Board
         int       _pendingPlayHandIndex   = -1;
         Coroutine _overlayPulse           = null;
 
+        TextMeshProUGUI _endTurnText;
+
         readonly Queue<IEnumerator> _animQueue = new Queue<IEnumerator>();
         Coroutine _animProcessor;
 
@@ -76,7 +78,13 @@ namespace ForgeOfMagic.Board
         {
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += UpdateGlows;
-            endTurnButton.onClick.AddListener(() => GameManager.Instance.EndTurn());
+            _endTurnText = endTurnButton.GetComponentInChildren<TextMeshProUGUI>();
+            endTurnButton.onClick.AddListener(() =>
+            {
+                endTurnButton.interactable = false;
+                if (_endTurnText) _endTurnText.text = "Opponent's Turn";
+                GameManager.Instance.EndTurn();
+            });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
             if (playerBoardDropZone != null)
             {
@@ -114,6 +122,12 @@ namespace ForgeOfMagic.Board
             _pendingPlayAnimation  = true;
             CardView.ClearCurrentSelected();
             gm.PlaySelectedCard();
+        }
+
+        void EnableEndTurnButton()
+        {
+            endTurnButton.interactable = true;
+            if (_endTurnText) _endTurnText.text = "End Turn";
         }
 
         IEnumerator PulseOverlay()
@@ -215,8 +229,12 @@ namespace ForgeOfMagic.Board
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
             bool isPlayerTurn = snap.Status == "active";
-            endTurnButton.interactable = isPlayerTurn;
             SetTurnLocked(!isPlayerTurn);
+            if (!isPlayerTurn)
+            {
+                endTurnButton.interactable = false;
+                if (_endTurnText) _endTurnText.text = "Opponent's Turn";
+            }
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
             bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
@@ -274,7 +292,11 @@ namespace ForgeOfMagic.Board
             // Glow'u sadece animasyon yoksa hemen güncelle.
             // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
             bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim;
-            if (!willAnimate) UpdateGlows();
+            if (!willAnimate)
+            {
+                if (isPlayerTurn) EnableEndTurnButton();
+                UpdateGlows();
+            }
         }
 
         // ── Animation Queue ───────────────────────────────
@@ -297,6 +319,7 @@ namespace ForgeOfMagic.Board
             }
             _animProcessor = null;
             SetAnimLocked(false);
+            if (GameManager.Instance?.CurrentSnapshot?.Status == "active") EnableEndTurnButton();
             UpdateGlows(); // refresh glow state after animations settle
         }
 
@@ -764,6 +787,7 @@ namespace ForgeOfMagic.Board
             // Animasyon bitti — eli temiz rebuild et (sibling order dahil)
             if (backGO != null) Destroy(backGO);
             RefreshHand(snap);
+            EnableEndTurnButton();
             UpdateGlows(); // sıra bize geçti, kart dağıtıldı → ready-to-attack glow başlasın
         }
 
