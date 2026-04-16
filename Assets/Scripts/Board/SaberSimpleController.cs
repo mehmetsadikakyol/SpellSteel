@@ -21,7 +21,10 @@ namespace ForgeOfMagic.Board
         public Sprite cardFrame;
 
         [Header("Layout")]
-        public float glowPaddingPx = 28f;
+        // Positive → glow extends outside card border.  Negative → glow moves inside.
+        // X = horizontal, Y = vertical. Independent control.
+        public float paddingX = 28f;
+        public float paddingY = 28f;
 
         [Header("Color")]
         public Color glowColor      = new Color(1f, 0.4f, 0f);
@@ -110,14 +113,25 @@ namespace ForgeOfMagic.Board
             if (!_isActive || _mat == null || _glowImage == null) return;
 
             var cardSize = _cardRT.rect.size;
-            var glowSize = cardSize + Vector2.one * (glowPaddingPx * 2f);
+
+            // Overlay margin: always extends enough to show outward glow.
+            // Base 28px so the overlay has room even when padding is 0 or negative.
+            const float kBase = 28f;
+            float marginX = Mathf.Max(paddingX, 0f) + kBase;
+            float marginY = Mathf.Max(paddingY, 0f) + kBase;
+            var glowSize = new Vector2(cardSize.x + marginX * 2f, cardSize.y + marginY * 2f);
 
             if (_lastCardSize != cardSize)
             {
                 _lastCardSize     = cardSize;
                 _glowRT.sizeDelta = glowSize;
-                float padU = Mathf.Min(glowPaddingPx / Mathf.Max(glowSize.x, 1f), 0.45f);
-                float padV = Mathf.Min(glowPaddingPx / Mathf.Max(glowSize.y, 1f), 0.45f);
+
+                // padU/padV: fraction of glow UV that sits "outside" the card border.
+                // paddingX=0  → border exactly at card edge (margin/glowW from edge).
+                // paddingX>0  → border shifts outward (padU shrinks).
+                // paddingX<0  → border shifts inward  (padU grows).
+                float padU = Mathf.Clamp((marginX - paddingX) / Mathf.Max(glowSize.x, 1f), 0.01f, 0.49f);
+                float padV = Mathf.Clamp((marginY - paddingY) / Mathf.Max(glowSize.y, 1f), 0.01f, 0.49f);
                 _mat.SetFloat(ID_PadU, padU);
                 _mat.SetFloat(ID_PadV, padV);
             }
