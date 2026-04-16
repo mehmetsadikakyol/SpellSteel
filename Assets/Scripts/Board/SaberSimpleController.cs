@@ -171,6 +171,17 @@ namespace ForgeOfMagic.Board
                 _mat.SetTexture(ID_CardTex, sprite.texture);
         }
 
+        public void ApplyReadyToAttackPreset()
+        {
+            glowColor      = new Color(0.118f, 1f, 0.122f);
+            secondaryColor = new Color(0f, 1f, 0.851f);
+            coreIntensity  = 7.3f;  coreRadius  = 0.014f; coreContrast  = 9.1f;
+            glowIntensity  = 2.4f;  glowRadius  = 0.05f;  glowContrast  = 2.3f;
+            glowBrightness = 1f;
+            noiseType = 4; noiseAmount = 0.168f; noiseSpeed = 0.81f;
+            noiseScale = 12.6f; windDir = new Vector2(0.5f, -0.7f);
+        }
+
         public void ApplyHeroAttackablePreset()
         {
             glowColor      = new Color(0.098f, 0.404f, 1f);

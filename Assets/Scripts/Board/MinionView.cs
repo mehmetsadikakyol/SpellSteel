@@ -26,7 +26,8 @@ namespace ForgeOfMagic.Board
         SaberGlowController  _saberGlow;
         SaberSimpleController _saberSimple;
 
-        public string MinionId => _minion?.InstanceId;
+        public string MinionId  => _minion?.InstanceId;
+        public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
 
         void Awake()
         {
@@ -60,11 +61,13 @@ namespace ForgeOfMagic.Board
 
         void OnPlayerMinionClicked()
         {
+            if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             GameManager.Instance?.SelectBoardMinion(_minion.InstanceId);
         }
 
         void OnOpponentMinionClicked()
         {
+            if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             if (GameManager.Instance?.HasMinionSelection() == true)
                 GameManager.Instance.AttackTarget(_minion.InstanceId);
         }
@@ -94,10 +97,10 @@ namespace ForgeOfMagic.Board
                 {
                     switch (preset)
                     {
-                        case SaberPreset.Electric: _saberSimple.ApplyMinionSelectedPreset();  break;
+                        case SaberPreset.Electric: _saberSimple.ApplyMinionSelectedPreset();   break;
                         case SaberPreset.Burning:  _saberSimple.ApplyMinionAttackablePreset(); break;
-                        // 3 (hero attackable) buraya eklenecek
-                        default:                   _saberSimple.ApplyMinionSelectedPreset();  break;
+                        case SaberPreset.Neon:     _saberSimple.ApplyReadyToAttackPreset();    break;
+                        default:                   _saberSimple.ApplyMinionSelectedPreset();   break;
                     }
                 }
                 _saberSimple.SetActive(active);

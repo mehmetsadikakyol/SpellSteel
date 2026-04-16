@@ -45,6 +45,17 @@ namespace ForgeOfMagic.Board
         public GameObject cardPrefab;
         public GameObject minionPrefab;
 
+        public static BoardController Instance { get; private set; }
+
+        // ── Input lock ───────────────────────────────────────────────────
+        // Locked when: animation is running OR it is not the player's turn.
+        public bool IsInputLocked => _animLocked || _turnLocked;
+        bool _animLocked = false;
+        bool _turnLocked = true; // safe default until first snapshot
+
+        void SetAnimLocked(bool v) { _animLocked = v; }
+        void SetTurnLocked(bool v) { _turnLocked = v; }
+
         int     _prevPlayerDeckCount   = -1;
         int     _prevOpponentDeckCount = -1;
         int     _prevOpponentBoardCount = -1;
@@ -57,6 +68,8 @@ namespace ForgeOfMagic.Board
         Coroutine _animProcessor;
 
         // ── Lifecycle ────────────────────────────────────
+
+        void Awake() { Instance = this; }
 
         void Start()
         {
@@ -85,11 +98,13 @@ namespace ForgeOfMagic.Board
 
         void OnOpponentHeroClicked()
         {
+            if (IsInputLocked) return;
             GameManager.Instance?.AttackTarget("hero");
         }
 
         void OnPlayerBoardDropZoneClicked()
         {
+            if (IsInputLocked) return;
             var gm = GameManager.Instance;
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
@@ -115,12 +130,18 @@ namespace ForgeOfMagic.Board
             if (playerBoardGlowOverlay != null)
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
 
-            // Seçili player minionu → Electric
+            // Player minionları: seçili → Electric, saldırabilir → Neon, diğer → kapalı
             foreach (Transform child in playerBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
-                view.SetGlowActive(gm.IsMinionSelected(view.MinionId), SaberPreset.Electric);
+                bool isSelected = gm.IsMinionSelected(view.MinionId);
+                if (isSelected)
+                    view.SetGlowActive(true, SaberPreset.Electric);
+                else if (!minionAttacking && view.CanAttack)
+                    view.SetGlowActive(true, SaberPreset.Neon);
+                else
+                    view.SetGlowActive(false, SaberPreset.Neon);
             }
 
             // Saldırılabilir opponent minyonları → Burning
@@ -149,7 +170,9 @@ namespace ForgeOfMagic.Board
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
-            endTurnButton.interactable = snap.Status == "active";
+            bool isPlayerTurn = snap.Status == "active";
+            endTurnButton.interactable = isPlayerTurn;
+            SetTurnLocked(!isPlayerTurn);
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
             bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
@@ -203,6 +226,7 @@ namespace ForgeOfMagic.Board
             }
 
             RefreshBattleLog(snap);
+            UpdateGlows();
         }
 
         // ── Animation Queue ───────────────────────────────
@@ -216,6 +240,7 @@ namespace ForgeOfMagic.Board
 
         IEnumerator DrainAnimQueue()
         {
+            SetAnimLocked(true);
             while (_animQueue.Count > 0)
             {
                 yield return StartCoroutine(_animQueue.Dequeue());
@@ -223,14 +248,17 @@ namespace ForgeOfMagic.Board
                     yield return new WaitForSeconds(1f);
             }
             _animProcessor = null;
+            SetAnimLocked(false);
+            UpdateGlows(); // refresh glow state after animations settle
         }
 
         // ── Play Minion Card Animation ────────────────────
 
         IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
         {
+            SetAnimLocked(true);
             int n = snap.Player.Board.Count;
-            if (n == 0 || playerBoardLayout == null) { RefreshHand(snap); RefreshPlayerBoard(snap); yield break; }
+            if (n == 0 || playerBoardLayout == null) { RefreshHand(snap); RefreshPlayerBoard(snap); SetAnimLocked(false); yield break; }
 
             var canvas  = GetComponentInParent<Canvas>();
             var boardRT = (RectTransform)playerBoardZone;
@@ -348,6 +376,8 @@ namespace ForgeOfMagic.Board
 
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+            SetAnimLocked(false);
+            UpdateGlows();
         }
 
         // ── Play Opponent Turn Animations ─────────────────────

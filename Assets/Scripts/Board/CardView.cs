@@ -72,6 +72,7 @@ namespace ForgeOfMagic.Board
 
         void OnClicked()
         {
+            if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             var gm = GameManager.Instance;
             if (gm == null) return;
 
