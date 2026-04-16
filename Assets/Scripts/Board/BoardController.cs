@@ -929,11 +929,10 @@ namespace ForgeOfMagic.Board
             yield return null; // layout settle
 
             Vector3 startWorld = opponentDeckPileRect.position;
-            // Kartın görünür %40'ının merkezi: pivot (top) = cardH*0.6 yukarı,
-            // görünür merkez = cardH*0.6 - cardH*0.8 = -cardH*0.2 (zone topunun altı)
+            // pivot (0.5,1) → kart merkezi = anchoredPosition.y - cardHeight*0.5
             Vector3 endWorld = oppHandRT.TransformPoint(new Vector3(
                 targets[animN - 1].x,
-                targets[animN - 1].y - hl.cardHeight * 0.8f,
+                targets[animN - 1].y - hl.cardHeight * 0.5f,
                 0f));
 
             // Uçan kart-back
