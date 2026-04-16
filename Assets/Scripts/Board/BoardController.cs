@@ -33,6 +33,7 @@ namespace ForgeOfMagic.Board
         [Header("Play Zone")]
         public Button playerBoardDropZone;
         public Image  playerBoardGlowOverlay;
+        public Image  playerSideDimOverlay;
 
         [Header("Deck")]
         public RectTransform   playerDeckPileRect;
@@ -64,6 +65,7 @@ namespace ForgeOfMagic.Board
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
         int       _pendingPlayHandIndex   = -1;
         Coroutine _overlayPulse           = null;
+        Coroutine _dimFade                = null;
 
         TextMeshProUGUI _endTurnText;
 
@@ -74,8 +76,30 @@ namespace ForgeOfMagic.Board
 
         void Awake() { Instance = this; }
 
+        void InitDimOverlay()
+        {
+            if (playerSideDimOverlay == null) return;
+
+            // En altta alpha=1, en üstte alpha=0 gradient texture oluştur
+            const int h = 64;
+            var tex = new Texture2D(1, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                float t = (float)y / (h - 1); // 0=alt, 1=üst
+                tex.SetPixel(0, y, new Color(0f, 0f, 0f, 1f - t));
+            }
+            tex.Apply();
+
+            playerSideDimOverlay.sprite = Sprite.Create(tex, new Rect(0, 0, 1, h), new Vector2(0.5f, 0.5f));
+            playerSideDimOverlay.color  = new Color(0f, 0f, 0f, 0f);
+            playerSideDimOverlay.gameObject.SetActive(false);
+        }
+
         void Start()
         {
+            InitDimOverlay();
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += UpdateGlows;
             _endTurnText = endTurnButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -124,6 +148,26 @@ namespace ForgeOfMagic.Board
             gm.PlaySelectedCard();
         }
 
+        IEnumerator FadeDim(float targetAlpha)
+        {
+            if (playerSideDimOverlay == null) yield break;
+            playerSideDimOverlay.gameObject.SetActive(true);
+            float startAlpha = playerSideDimOverlay.color.a;
+            float elapsed    = 0f;
+            float duration   = 0.25f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                var c = playerSideDimOverlay.color;
+                playerSideDimOverlay.color = new Color(c.r, c.g, c.b, Mathf.Lerp(startAlpha, targetAlpha, t));
+                yield return null;
+            }
+            var fc = playerSideDimOverlay.color;
+            playerSideDimOverlay.color = new Color(fc.r, fc.g, fc.b, targetAlpha);
+            if (targetAlpha <= 0f) playerSideDimOverlay.gameObject.SetActive(false);
+        }
+
         void EnableEndTurnButton()
         {
             endTurnButton.interactable = true;
@@ -158,6 +202,13 @@ namespace ForgeOfMagic.Board
             bool hasHand         = gm.HasHandSelection();
             var  selCard         = gm.GetSelectedHandCard();
             bool handMinionReady = hasHand && selCard?.CardType == CardType.Minion;
+
+            // Player tarafını karart: minyon saldırı seçimi varsa
+            if (playerSideDimOverlay != null)
+            {
+                if (_dimFade != null) StopCoroutine(_dimFade);
+                _dimFade = StartCoroutine(FadeDim(minionAttacking ? 0.8f : 0f));
+            }
 
             if (playerBoardDropZone != null)
                 playerBoardDropZone.gameObject.SetActive(handMinionReady);
