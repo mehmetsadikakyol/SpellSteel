@@ -175,11 +175,11 @@ namespace ForgeOfMagic.Board
         {
             glowColor      = new Color(0.098f, 0.404f, 1f);
             secondaryColor = new Color(0.376f, 0.129f, 0.706f);
-            coreIntensity  = 1.4f;  coreRadius  = 0.029f; coreContrast  = 1.1f;
-            glowIntensity  = 30f;   glowRadius  = 0.112f; glowContrast  = 4.4f;
-            glowBrightness = 0.784f;
-            noiseType = 1; noiseAmount = 0.086f; noiseSpeed = 0.19f;
-            noiseScale = 10.1f; windDir = new Vector2(0.2f, 0.7f);
+            coreIntensity  = 30f;   coreRadius  = 0.009f; coreContrast  = 2f;
+            glowIntensity  = 12.4f; glowRadius  = 0.07f;  glowContrast  = 4.89f;
+            glowBrightness = 1f;
+            noiseType = 3; noiseAmount = 0.149f; noiseSpeed = 0.48f;
+            noiseScale = 15.7f; windDir = new Vector2(0.1f, -0.2f);
         }
 
         public void ApplyMinionAttackablePreset()
