@@ -162,6 +162,13 @@ namespace ForgeOfMagic.Board
             if (active) _lastCardSize = Vector2.one * -1f; // force padU/padV recalc
         }
 
+        public void SetGlowAlpha(float a)
+        {
+            if (_glowImage == null) return;
+            var c = _glowImage.color;
+            _glowImage.color = new Color(c.r, c.g, c.b, a);
+        }
+
         /// <summary>Quick preset loader — call after SetActive(true) if desired.</summary>
         /// <summary>Set card frame texture at runtime (e.g. after loading a new card).</summary>
         public void SetCardFrame(Sprite sprite)
@@ -257,6 +264,17 @@ namespace ForgeOfMagic.Board
             glowBrightness = 0.70f;
             noiseType = 3; noiseAmount = 0.08f; noiseSpeed = 0.15f; // turbulence = crack veins
             noiseScale = 11f; windDir = new Vector2(0f, 0.3f);
+        }
+
+        public void ApplyBoardOverlayPreset()
+        {
+            glowColor      = new Color(0f, 0.835f, 1f);
+            secondaryColor = new Color(0.039f, 0.051f, 0.725f);
+            coreIntensity  = 2.4f;  coreRadius  = 0.002f; coreContrast  = 1.5f;
+            glowIntensity  = 20f;   glowRadius  = 0.01f;  glowContrast  = 12f;
+            glowBrightness = 1f;
+            noiseType = 1; noiseAmount = 0.003f; noiseSpeed = 0.3f;
+            noiseScale = 15.5f; windDir = new Vector2(0.2f, -0.7f);
         }
 
         public void ApplyRipplePreset()

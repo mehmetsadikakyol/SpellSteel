@@ -21,14 +21,16 @@ namespace ForgeOfMagic.Board
 
         static CardView _currentSelected;
 
-        CardData      _card;
-        int           _handIndex;
-        int           _originalSiblingIndex;
-        RectTransform _rt;
+        CardData             _card;
+        int                  _handIndex;
+        int                  _originalSiblingIndex;
+        RectTransform        _rt;
+        SaberSimpleController _saberSimple;
 
         void Awake()
         {
-            _rt = GetComponent<RectTransform>();
+            _rt          = GetComponent<RectTransform>();
+            _saberSimple = GetComponent<SaberSimpleController>();
             if (_rt) _rt.pivot = new Vector2(0.5f, 0f);
         }
 
@@ -58,6 +60,7 @@ namespace ForgeOfMagic.Board
         {
             if (_currentSelected == null) return;
             _currentSelected.AnimateScale(Vector3.one);
+            _currentSelected._saberSimple?.SetActive(false);
             _currentSelected = null;
         }
 
@@ -100,6 +103,14 @@ namespace ForgeOfMagic.Board
 
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
+
+            if (_card.CardType == CardType.Minion && _saberSimple != null)
+            {
+                _saberSimple.ApplyMinionSelectedPreset();
+                _saberSimple.glowRadius    = 0.035f;
+                _saberSimple.coreIntensity = 18.0f;
+                _saberSimple.SetActive(true);
+            }
         }
 
         void SetAlpha(float a)
@@ -117,6 +128,7 @@ namespace ForgeOfMagic.Board
             // Orijinal z-order'a dön
             transform.SetSiblingIndex(_originalSiblingIndex);
             AnimateScale(Vector3.one);
+            _saberSimple?.SetActive(false);
             if (_currentSelected == this) _currentSelected = null;
         }
 

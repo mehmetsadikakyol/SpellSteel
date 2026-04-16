@@ -56,13 +56,14 @@ namespace ForgeOfMagic.Board
         void SetAnimLocked(bool v) { _animLocked = v; }
         void SetTurnLocked(bool v) { _turnLocked = v; }
 
-        int     _prevPlayerDeckCount   = -1;
-        int     _prevOpponentDeckCount = -1;
-        int     _prevOpponentBoardCount = -1;
-        int     _prevTurn              = -1;
-        bool    _pendingPlayAnimation  = false;
-        Vector3 _pendingPlayStartWorld = Vector3.zero;
-        int     _pendingPlayHandIndex  = -1;
+        int       _prevPlayerDeckCount    = -1;
+        int       _prevOpponentDeckCount  = -1;
+        int       _prevOpponentBoardCount = -1;
+        int       _prevTurn               = -1;
+        bool      _pendingPlayAnimation   = false;
+        Vector3   _pendingPlayStartWorld  = Vector3.zero;
+        int       _pendingPlayHandIndex   = -1;
+        Coroutine _overlayPulse           = null;
 
         readonly Queue<IEnumerator> _animQueue = new Queue<IEnumerator>();
         Coroutine _animProcessor;
@@ -115,6 +116,25 @@ namespace ForgeOfMagic.Board
             gm.PlaySelectedCard();
         }
 
+        IEnumerator PulseOverlay()
+        {
+            var overlaySaber = playerBoardGlowOverlay != null
+                ? playerBoardGlowOverlay.GetComponent<SaberSimpleController>()
+                : null;
+
+            while (true)
+            {
+                float a = Mathf.Lerp(0.1f, 0.25f, (Mathf.Sin(Time.time * 3.5f) + 1f) * 0.5f);
+                if (playerBoardGlowOverlay != null)
+                {
+                    var c = playerBoardGlowOverlay.color;
+                    playerBoardGlowOverlay.color = new Color(c.r, c.g, c.b, a);
+                }
+                overlaySaber?.SetGlowAlpha(a * 3f);
+                yield return null;
+            }
+        }
+
         void UpdateGlows()
         {
             var gm = GameManager.Instance;
@@ -127,8 +147,29 @@ namespace ForgeOfMagic.Board
 
             if (playerBoardDropZone != null)
                 playerBoardDropZone.gameObject.SetActive(handMinionReady);
+
             if (playerBoardGlowOverlay != null)
+            {
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
+                var overlaySaber = playerBoardGlowOverlay.GetComponent<SaberSimpleController>();
+                if (handMinionReady)
+                {
+                    if (overlaySaber != null)
+                    {
+                        overlaySaber.ApplyBoardOverlayPreset();
+                        overlaySaber.SetActive(true);
+                    }
+                    if (_overlayPulse == null)
+                        _overlayPulse = StartCoroutine(PulseOverlay());
+                }
+                else
+                {
+                    overlaySaber?.SetActive(false);
+                    if (_overlayPulse != null) { StopCoroutine(_overlayPulse); _overlayPulse = null; }
+                    var c = playerBoardGlowOverlay.color;
+                    playerBoardGlowOverlay.color = new Color(c.r, c.g, c.b, 1f);
+                }
+            }
 
             bool isPlayerTurn = GameManager.Instance?.CurrentSnapshot?.Status == "active";
 
