@@ -171,6 +171,39 @@ namespace ForgeOfMagic.Board
                 _mat.SetTexture(ID_CardTex, sprite.texture);
         }
 
+        public void ApplyHeroAttackablePreset()
+        {
+            glowColor      = new Color(0.098f, 0.404f, 1f);
+            secondaryColor = new Color(0.376f, 0.129f, 0.706f);
+            coreIntensity  = 1.4f;  coreRadius  = 0.029f; coreContrast  = 1.1f;
+            glowIntensity  = 30f;   glowRadius  = 0.112f; glowContrast  = 4.4f;
+            glowBrightness = 0.784f;
+            noiseType = 1; noiseAmount = 0.086f; noiseSpeed = 0.19f;
+            noiseScale = 10.1f; windDir = new Vector2(0.2f, 0.7f);
+        }
+
+        public void ApplyMinionAttackablePreset()
+        {
+            glowColor      = new Color(1f, 0.15f, 0.05f);
+            secondaryColor = new Color(0.5f, 0f, 0f);
+            coreIntensity  = 1.4f;  coreRadius  = 0.029f; coreContrast  = 1.1f;
+            glowIntensity  = 30f;   glowRadius  = 0.112f; glowContrast  = 4.4f;
+            glowBrightness = 0.784f;
+            noiseType = 1; noiseAmount = 0.086f; noiseSpeed = 0.19f;
+            noiseScale = 10.1f; windDir = new Vector2(0.2f, 0.7f);
+        }
+
+        public void ApplyMinionSelectedPreset()
+        {
+            glowColor      = new Color(1f, 0.85f, 0f);
+            secondaryColor = new Color(1f, 0.45f, 0f);
+            coreIntensity  = 0.8f;  coreRadius  = 0.017f; coreContrast  = 1.5f;
+            glowIntensity  = 20f;   glowRadius  = 0.073f; glowContrast  = 5.9f;
+            glowBrightness = 0.811f;
+            noiseType = 3; noiseAmount = 0.081f; noiseSpeed = 0.14f;
+            noiseScale = 10.8f; windDir = new Vector2(0.2f, -0.7f);
+        }
+
         public void ApplyBurningPreset()
         {
             glowColor      = new Color(1f, 0.4f, 0f);

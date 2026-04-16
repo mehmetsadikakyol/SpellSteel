@@ -59,6 +59,7 @@ namespace ForgeOfMagic.Board
         {
             if (_saberSimple != null)
             {
+                if (active) _saberSimple.ApplyHeroAttackablePreset();
                 _saberSimple.SetActive(active);
                 return;
             }

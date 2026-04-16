@@ -73,6 +73,11 @@ namespace ForgeOfMagic.Board
         {
             if (minionFrame)
                 minionFrame.color = selected ? Color.yellow : Color.white;
+            if (_saberSimple != null)
+            {
+                if (selected) _saberSimple.ApplyMinionSelectedPreset();
+                _saberSimple.SetActive(selected);
+            }
         }
 
         public void SetAttackTarget(bool isTarget)
@@ -85,6 +90,16 @@ namespace ForgeOfMagic.Board
         {
             if (_saberSimple != null)
             {
+                if (active)
+                {
+                    switch (preset)
+                    {
+                        case SaberPreset.Electric: _saberSimple.ApplyMinionSelectedPreset();  break;
+                        case SaberPreset.Burning:  _saberSimple.ApplyMinionAttackablePreset(); break;
+                        // 3 (hero attackable) buraya eklenecek
+                        default:                   _saberSimple.ApplyMinionSelectedPreset();  break;
+                    }
+                }
                 _saberSimple.SetActive(active);
                 return;
             }
