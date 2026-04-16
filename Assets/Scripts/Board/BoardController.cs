@@ -130,7 +130,9 @@ namespace ForgeOfMagic.Board
             if (playerBoardGlowOverlay != null)
                 playerBoardGlowOverlay.gameObject.SetActive(handMinionReady);
 
-            // Player minionları: seçili → Electric, saldırabilir → Neon, diğer → kapalı
+            bool isPlayerTurn = GameManager.Instance?.CurrentSnapshot?.Status == "active";
+
+            // Player minionları: seçili → Electric, saldırabilir (sadece sıra bizdeyse) → Neon, diğer → kapalı
             foreach (Transform child in playerBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
@@ -138,7 +140,7 @@ namespace ForgeOfMagic.Board
                 bool isSelected = gm.IsMinionSelected(view.MinionId);
                 if (isSelected)
                     view.SetGlowActive(true, SaberPreset.Electric);
-                else if (!minionAttacking && view.CanAttack)
+                else if (isPlayerTurn && !minionAttacking && view.CanAttack)
                     view.SetGlowActive(true, SaberPreset.Neon);
                 else
                     view.SetGlowActive(false, SaberPreset.Neon);
@@ -226,7 +228,11 @@ namespace ForgeOfMagic.Board
             }
 
             RefreshBattleLog(snap);
-            UpdateGlows();
+
+            // Glow'u sadece animasyon yoksa hemen güncelle.
+            // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
+            bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim;
+            if (!willAnimate) UpdateGlows();
         }
 
         // ── Animation Queue ───────────────────────────────
@@ -713,9 +719,10 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
 
-            // Animasyon bitti — ели temiz rebuild et (sibling order dahil)
+            // Animasyon bitti — eli temiz rebuild et (sibling order dahil)
             if (backGO != null) Destroy(backGO);
             RefreshHand(snap);
+            UpdateGlows(); // sıra bize geçti, kart dağıtıldı → ready-to-attack glow başlasın
         }
 
         // ── Hand ─────────────────────────────────────────
