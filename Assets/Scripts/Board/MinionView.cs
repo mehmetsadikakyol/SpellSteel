@@ -21,10 +21,13 @@ namespace ForgeOfMagic.Board
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
 
-        BoardMinion          _minion;
-        bool                 _isOpponent;
-        SaberGlowController  _saberGlow;
+        BoardMinion           _minion;
+        bool                  _isOpponent;
+        SaberGlowController   _saberGlow;
         SaberSimpleController _saberSimple;
+        int                   _originalSiblingIndex;
+        Vector2               _originalPosition;
+        bool                  _isSelected;
 
         public string MinionId  => _minion?.InstanceId;
         public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
@@ -74,13 +77,50 @@ namespace ForgeOfMagic.Board
 
         public void SetSelected(bool selected)
         {
-            if (minionFrame)
-                minionFrame.color = selected ? Color.yellow : Color.white;
-            if (_saberSimple != null)
+            if (selected == _isSelected) return;
+            _isSelected = selected;
+
+            var rt = GetComponent<RectTransform>();
+            if (selected)
             {
-                if (selected) _saberSimple.ApplyMinionSelectedPreset();
-                _saberSimple.SetActive(selected);
+                _originalSiblingIndex = transform.GetSiblingIndex();
+                _originalPosition     = rt.anchoredPosition;
+                transform.SetAsLastSibling();
+                AnimateScaleAndMove(new Vector3(1.6f, 1.6f, 1f), _originalPosition + Vector2.down * 100f);
             }
+            else
+            {
+                transform.SetSiblingIndex(_originalSiblingIndex);
+                AnimateScaleAndMove(Vector3.one, _originalPosition);
+            }
+        }
+
+        void AnimateScaleAndMove(Vector3 targetScale, Vector2 targetPos)
+        {
+            StopCoroutine("ScaleRoutine");
+            StartCoroutine(ScaleRoutine(targetScale, targetPos));
+        }
+
+        IEnumerator ScaleRoutine(Vector3 targetScale, Vector2 targetPos)
+        {
+            var     rt       = GetComponent<RectTransform>();
+            Vector3 fromScale = rt.localScale;
+            Vector2 fromPos   = rt.anchoredPosition;
+            float   elapsed   = 0f;
+            float   duration  = 0.35f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / duration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                rt.localScale       = Vector3.LerpUnclamped(fromScale, targetScale, ease);
+                rt.anchoredPosition = Vector2.LerpUnclamped(fromPos, targetPos, ease);
+                yield return null;
+            }
+
+            rt.localScale       = targetScale;
+            rt.anchoredPosition = targetPos;
         }
 
         public void SetAttackTarget(bool isTarget)

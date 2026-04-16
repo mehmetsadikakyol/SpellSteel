@@ -179,6 +179,7 @@ namespace ForgeOfMagic.Board
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
                 bool isSelected = gm.IsMinionSelected(view.MinionId);
+                view.SetSelected(isSelected);
                 if (isSelected)
                     view.SetGlowActive(true, SaberPreset.Electric);
                 else if (isPlayerTurn && !minionAttacking && view.CanAttack)
