@@ -12,6 +12,9 @@ namespace ForgeOfMagic.Board
         {
             if (damageText) damageText.text = $"-{damage}";
 
+            // Sibling order'ın en üstüne çık — parent içinde en son = en üstte render
+            transform.SetAsLastSibling();
+
             var rt = GetComponent<RectTransform>();
 
             // Scale up: ~4 frame
@@ -53,7 +56,8 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
 
-            Destroy(gameObject);
+            rt.localScale = Vector3.zero;
+            gameObject.SetActive(false);
         }
     }
 }

@@ -325,14 +325,13 @@ namespace ForgeOfMagic.Board
             // Hedefe ulaşınca saldırıyı tetikle + MinionView race condition'ı önle
             var attackerMV = attacker?.GetComponent<MinionView>();
             attackerMV?.ForceDeselect();
-            int atkDamage = attackerMV?.Attack ?? 0;
-            onAttack?.Invoke();
-            // Hedef badge
+            int atkDamage       = attackerMV?.Attack ?? 0;
+            int counterDamage   = targetMinionView?.Attack ?? 0;
+            // Badge'ler onAttack'ten ÖNCE — Refresh opponent board'u destroy etmeden önce göster
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
-            // Karşı saldırı: hedef minyonsa saldıran da hasar alır
-            if (targetMinionView != null)
-                attackerMV?.ShowDamage(targetMinionView.Attack);
+            if (counterDamage > 0) attackerMV?.ShowDamage(counterDamage);
+            onAttack?.Invoke();
 
             // Phase 3: Yerine dön
             float p3 = 0.45f; elapsed = 0f;

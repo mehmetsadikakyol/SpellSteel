@@ -50,8 +50,10 @@ namespace ForgeOfMagic.Board
 
         public void ShowDamage(int amount)
         {
-            if (damageBadge != null && amount > 0)
-                StartCoroutine(damageBadge.Show(amount));
+            if (damageBadge == null || amount <= 0) return;
+            damageBadge.gameObject.SetActive(true);
+            damageBadge.StopAllCoroutines();
+            damageBadge.StartCoroutine(damageBadge.Show(amount));
         }
 
         public void SetAttackTarget(bool isTarget)
