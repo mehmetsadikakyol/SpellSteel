@@ -11,13 +11,14 @@ namespace ForgeOfMagic.Board
     public class MinionView : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         [Header("UI")]
-        public TextMeshProUGUI attackText;
-        public TextMeshProUGUI healthText;
-        public Image           artImage;
-        public Image           minionFrame;
-        public Image           divineShieldGlow;
-        public Image           tauntBorder;
-        public Button          minionButton;
+        public TextMeshProUGUI      attackText;
+        public TextMeshProUGUI      healthText;
+        public Image                artImage;
+        public Image                minionFrame;
+        public Image                divineShieldGlow;
+        public Image                tauntBorder;
+        public Button               minionButton;
+        public DamageBadgeController damageBadge;
 
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
@@ -36,6 +37,7 @@ namespace ForgeOfMagic.Board
         bool                  _suppressNextClick;
 
         public string MinionId  => _minion?.InstanceId;
+        public int    Attack    => _minion?.Attack ?? 0;
         public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
 
         void Awake()
@@ -104,12 +106,12 @@ namespace ForgeOfMagic.Board
             var attacker = bc?.GetSelectedPlayerMinionView();
             if (attacker != null)
             {
-                var rt          = GetComponent<RectTransform>();
-                // Hedef: rakip spritenin orta-alt noktası
-                Vector3 target  = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.yMin, 0));
+                var     rt       = GetComponent<RectTransform>();
+                Vector3 target   = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.yMin, 0));
                 string  minionId = _minion.InstanceId;
                 bc.StartAttackAnimation(attacker.GetComponent<RectTransform>(), target,
-                    () => GameManager.Instance?.AttackTarget(minionId));
+                    () => GameManager.Instance?.AttackTarget(minionId),
+                    targetMinionView: this);
             }
             else
             {
@@ -184,6 +186,12 @@ namespace ForgeOfMagic.Board
         public void UpdateHealth(int hp)
         {
             ApplyStat(healthText, hp, _minion.Card.health);
+        }
+
+        public void ShowDamage(int amount)
+        {
+            if (damageBadge != null && amount > 0)
+                StartCoroutine(damageBadge.Show(amount));
         }
 
         public void ForceDeselect()

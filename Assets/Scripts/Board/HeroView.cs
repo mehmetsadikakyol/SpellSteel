@@ -9,12 +9,13 @@ namespace ForgeOfMagic.Board
     public class HeroView : MonoBehaviour
     {
         [Header("UI")]
-        public TextMeshProUGUI nameText;
-        public TextMeshProUGUI healthText;
-        public TextMeshProUGUI armorText;
-        public Image           portrait;       // mask container
-        public Image           portraitImage;  // gerçek görsel (Portrait'in child'ı)
-        public Button          heroButton;
+        public TextMeshProUGUI       nameText;
+        public TextMeshProUGUI       healthText;
+        public TextMeshProUGUI       armorText;
+        public Image                 portrait;       // mask container
+        public Image                 portraitImage;  // gerçek görsel (Portrait'in child'ı)
+        public Button                heroButton;
+        public DamageBadgeController damageBadge;
 
         string                _lastImageUrl;
         SaberGlowController   _saberGlow;
@@ -45,6 +46,12 @@ namespace ForgeOfMagic.Board
                 if (!string.IsNullOrEmpty(hero?.image_url))
                     ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
             }
+        }
+
+        public void ShowDamage(int amount)
+        {
+            if (damageBadge != null && amount > 0)
+                StartCoroutine(damageBadge.Show(amount));
         }
 
         public void SetAttackTarget(bool isTarget)

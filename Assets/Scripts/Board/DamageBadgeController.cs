@@ -1,0 +1,59 @@
+using System.Collections;
+using UnityEngine;
+using TMPro;
+
+namespace ForgeOfMagic.Board
+{
+    public class DamageBadgeController : MonoBehaviour
+    {
+        public TextMeshProUGUI damageText;
+
+        public IEnumerator Show(int damage)
+        {
+            if (damageText) damageText.text = $"-{damage}";
+
+            var rt = GetComponent<RectTransform>();
+
+            // Scale up: ~4 frame
+            float elapsed    = 0f;
+            float scaleUpDur = 0.07f;
+            while (elapsed < scaleUpDur)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / scaleUpDur);
+                float ease = 1f - Mathf.Pow(1f - t, 2f);
+                rt.localScale = Vector3.one * Mathf.Lerp(0f, 1.2f, ease);
+                yield return null;
+            }
+            rt.localScale = Vector3.one * 1.2f;
+
+            // Küçük geri çekme: 1.2 → 1.0
+            elapsed = 0f;
+            float settleDur = 0.04f;
+            while (elapsed < settleDur)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / settleDur);
+                rt.localScale = Vector3.one * Mathf.Lerp(1.2f, 1f, t);
+                yield return null;
+            }
+            rt.localScale = Vector3.one;
+
+            // Bekle
+            yield return new WaitForSeconds(1.2f);
+
+            // Scale down: ~4 frame
+            elapsed = 0f;
+            float scaleDownDur = 0.07f;
+            while (elapsed < scaleDownDur)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / scaleDownDur);
+                rt.localScale = Vector3.one * Mathf.Lerp(1f, 0f, t * t);
+                yield return null;
+            }
+
+            Destroy(gameObject);
+        }
+    }
+}

@@ -145,7 +145,8 @@ namespace ForgeOfMagic.Board
                     var rt = opponentHeroView.GetComponent<RectTransform>();
                     Vector3 targetWorld = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.yMin, 0));
                     StartAttackAnimation(attacker.GetComponent<RectTransform>(), targetWorld,
-                        () => GameManager.Instance?.AttackTarget("hero"));
+                        () => GameManager.Instance?.AttackTarget("hero"),
+                        targetHeroView: opponentHeroView);
                     return;
                 }
             }
@@ -178,9 +179,10 @@ namespace ForgeOfMagic.Board
             return null;
         }
 
-        public void StartAttackAnimation(RectTransform attacker, Vector3 targetWorld, System.Action onAttack)
+        public void StartAttackAnimation(RectTransform attacker, Vector3 targetWorld, System.Action onAttack,
+                                         MinionView targetMinionView = null, HeroView targetHeroView = null)
         {
-            StartCoroutine(AttackAnimCoroutine(attacker, targetWorld, onAttack));
+            StartCoroutine(AttackAnimCoroutine(attacker, targetWorld, onAttack, targetMinionView, targetHeroView));
         }
 
         // Hedef world pozisyonunu verilen RectTransform'un parent local space'ine çevirir
@@ -259,7 +261,8 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = originLocal;
         }
 
-        IEnumerator AttackAnimCoroutine(RectTransform attacker, Vector3 targetWorld, System.Action onAttack)
+        IEnumerator AttackAnimCoroutine(RectTransform attacker, Vector3 targetWorld, System.Action onAttack,
+                                        MinionView targetMinionView = null, HeroView targetHeroView = null)
         {
             _attackAnimating = true;
             SetAnimLocked(true);
@@ -320,8 +323,16 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = targetLocal;
 
             // Hedefe ulaşınca saldırıyı tetikle + MinionView race condition'ı önle
-            attacker.GetComponent<MinionView>()?.ForceDeselect();
+            var attackerMV = attacker?.GetComponent<MinionView>();
+            attackerMV?.ForceDeselect();
+            int atkDamage = attackerMV?.Attack ?? 0;
             onAttack?.Invoke();
+            // Hedef badge
+            targetMinionView?.ShowDamage(atkDamage);
+            targetHeroView?.ShowDamage(atkDamage);
+            // Karşı saldırı: hedef minyonsa saldıran da hasar alır
+            if (targetMinionView != null)
+                attackerMV?.ShowDamage(targetMinionView.Attack);
 
             // Phase 3: Yerine dön
             float p3 = 0.45f; elapsed = 0f;
@@ -989,6 +1000,7 @@ namespace ForgeOfMagic.Board
 
                     // Hedefi TargetId'den bul — "hero" veya player minyonu
                     Vector3 attackTarget = Vector3.zero;
+                    int     playerMinionCounterAtk = 0;
                     bool    targetFound  = false;
                     if (attackEvents[i].TargetId == "hero")
                     {
@@ -1008,8 +1020,9 @@ namespace ForgeOfMagic.Board
                             if (mv != null && mv.MinionId == attackEvents[i].TargetId)
                             {
                                 var tRT = child as RectTransform;
-                                attackTarget = tRT.TransformPoint(new Vector3(tRT.rect.center.x, tRT.rect.yMax, 0));
-                                targetFound  = true;
+                                attackTarget           = tRT.TransformPoint(new Vector3(tRT.rect.center.x, tRT.rect.yMax, 0));
+                                playerMinionCounterAtk = mv.Attack;
+                                targetFound            = true;
                                 break;
                             }
                         }
@@ -1030,19 +1043,29 @@ namespace ForgeOfMagic.Board
                     oppCanvas.overrideSorting = true;
                     oppCanvas.sortingOrder    = 200;
 
-                    // Impact anında HP'yi güncelle (hero veya player minyonu)
+                    // Saldıranın attack değerini al
+                    var attackerData  = preAttackBoard.Find(m => m.InstanceId == attackEvents[i].AttackerInstanceId);
+                    int oppAtkDamage  = attackerData?.Attack ?? 0;
+                    var attackerMV    = attackerRT.GetComponent<MinionView>();
+
+                    // Impact anında HP'yi güncelle + badge'leri göster
                     System.Action onImpact = null;
                     if (attackEvents[i].TargetId == "hero" && playerHeroView != null)
                     {
                         int healthAfter = attackEvents[i].PlayerHealthAfter;
                         int armorAfter  = attackEvents[i].PlayerArmorAfter;
                         var hero        = snap.Player.Hero;
-                        onImpact = () => playerHeroView.Refresh(hero, healthAfter, armorAfter);
+                        onImpact = () =>
+                        {
+                            playerHeroView.Refresh(hero, healthAfter, armorAfter);
+                            playerHeroView.ShowDamage(oppAtkDamage);
+                        };
                     }
                     else if (attackEvents[i].TargetId != "hero")
                     {
                         string targetMinionId    = attackEvents[i].TargetId;
                         int    targetHealthAfter = attackEvents[i].TargetHealthAfter;
+                        int    capturedCounter   = playerMinionCounterAtk;
                         onImpact = () =>
                         {
                             foreach (Transform child in playerBoardZone)
@@ -1051,10 +1074,18 @@ namespace ForgeOfMagic.Board
                                 if (mv != null && mv.MinionId == targetMinionId)
                                 {
                                     mv.UpdateHealth(targetHealthAfter);
+                                    mv.ShowDamage(oppAtkDamage);
                                     break;
                                 }
                             }
+                            // Saldıran da hasar alır
+                            if (capturedCounter > 0)
+                                attackerMV?.ShowDamage(capturedCounter);
                         };
+                    }
+                    else
+                    {
+                        onImpact = () => playerHeroView?.ShowDamage(oppAtkDamage);
                     }
                     yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false, onImpact));
 
