@@ -726,9 +726,11 @@ namespace ForgeOfMagic.Board
                                                List<OpponentEvent> attackEvents,
                                                bool playerDrew = false)
         {
-            var canvas  = GetComponentInParent<Canvas>();
-            var boardRT = (RectTransform)opponentBoardZone;
-            var hl      = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            var canvas        = GetComponentInParent<Canvas>();
+            var boardRT       = (RectTransform)opponentBoardZone;
+            var hl            = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            // Saldırı fazı başlamadan önceki board — ölmüş saldırganlar bu listede var
+            var preAttackBoard = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
 
             // ── 1. Kart çekme animasyonu ──────────────────
             if (didDraw && opponentDeckPileRect != null && cardBackSprite != null)
@@ -854,14 +856,30 @@ namespace ForgeOfMagic.Board
 
                     if (isLast)
                     {
-                        // Son minyon: board'u refresh et + crossfade
-                        RefreshOpponentBoard(snap);
-                        RefreshOpponentHand(snap);
+                        int minionBoardIdx = prevBoardCount + i;
+                        GameObject newMinionGO = null;
 
-                        GameObject newMinionGO = opponentBoardZone.childCount > 0
-                            ? opponentBoardZone.GetChild(opponentBoardZone.childCount - 1).gameObject
-                            : null;
-                        if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+                        if (attackEvents.Count > 0 && minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
+                        {
+                            // Saldırılar gelecek: preAttackBoard'dan MinionView oluştur, RefreshOpponentBoard'u ertele
+                            newMinionGO = Instantiate(minionPrefab, opponentBoardZone);
+                            var landedView = newMinionGO.GetComponent<MinionView>();
+                            landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
+                            var landedRT2 = newMinionGO.GetComponent<RectTransform>();
+                            landedRT2.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
+                            landedRT2.anchoredPosition = targetLocal;
+                            SetChildrenAlpha(newMinionGO, 0f);
+                        }
+                        else
+                        {
+                            // Saldırı yok (veya veri eksik): final snapshot ile normal refresh
+                            RefreshOpponentBoard(snap);
+                            RefreshOpponentHand(snap);
+                            newMinionGO = opponentBoardZone.childCount > 0
+                                ? opponentBoardZone.GetChild(opponentBoardZone.childCount - 1).gameObject
+                                : null;
+                            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+                        }
 
                         float fadeDur = 0.25f;
                         elapsed = 0f;
@@ -884,13 +902,13 @@ namespace ForgeOfMagic.Board
                         GameObject landedGO = null;
                         RectTransform landedRT = null;
 
-                        if (minionBoardIdx >= snap.Opponent.Board.Count)
-                            Debug.LogError($"[OppMinionPlay] Board index out of range! minionBoardIdx={minionBoardIdx} snap.Opponent.Board.Count={snap.Opponent.Board.Count}");
-                        if (minionBoardIdx < snap.Opponent.Board.Count && minionPrefab != null)
+                        if (minionBoardIdx >= preAttackBoard.Count)
+                            Debug.LogError($"[OppMinionPlay] Board index out of range! minionBoardIdx={minionBoardIdx} preAttackBoard.Count={preAttackBoard.Count}");
+                        if (minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
                         {
                             landedGO = Instantiate(minionPrefab, opponentBoardZone);
                             var landedView = landedGO.GetComponent<MinionView>();
-                            landedView?.Setup(snap.Opponent.Board[minionBoardIdx], isOpponent: true);
+                            landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
                             landedRT = landedGO.GetComponent<RectTransform>();
                             landedRT.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
                             landedRT.anchoredPosition = targetLocal;
@@ -928,9 +946,10 @@ namespace ForgeOfMagic.Board
             }
             else
             {
-                // Minyon yok — sadece el ve board'u güncelle
+                // Minyon yok — el güncelle; saldırı varsa board'u ertelenmiş olarak bırak (MinionView'lar zaten yerinde)
                 RefreshOpponentHand(snap);
-                RefreshOpponentBoard(snap);
+                if (attackEvents.Count == 0)
+                    RefreshOpponentBoard(snap);
             }
 
             // ── 3. Opponent saldırı animasyonları ─────────
@@ -1020,10 +1039,17 @@ namespace ForgeOfMagic.Board
                 }
             }
 
-            // ── 4. Player board'u güncelle (opponent saldırıları bittikten sonra) ──
+            // ── 4. Saldırılar bitti: opponent board'u final snapshot ile güncelle ──
+            if (attackEvents.Count > 0)
+            {
+                RefreshOpponentBoard(snap);
+                RefreshOpponentHand(snap);
+            }
+
+            // ── 5. Player board'u güncelle (opponent saldırıları bittikten sonra) ──
             RefreshPlayerBoard(snap);
 
-            // ── 5. Sıra player'a geçti: player kartını çek ──
+            // ── 6. Sıra player'a geçti: player kartını çek ──
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ForgeOfMagic.Cards;
+using UnityEngine;
 
 namespace ForgeOfMagic.Core
 {
@@ -30,8 +31,9 @@ namespace ForgeOfMagic.Core
         string                      _winner   = null;
         readonly List<string>       _log      = new();
         readonly List<OpponentEvent> _opponentEvents = new();
+        readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
 
-        static readonly Random _rng = new();
+        static readonly System.Random _rng = new();
 
         // ── Constructor ──────────────────────────────────
 
@@ -93,7 +95,8 @@ namespace ForgeOfMagic.Core
             Status         = _status,
             Winner         = _winner,
             Log            = _log.TakeLast(12).ToList(),
-            OpponentEvents = new List<OpponentEvent>(_opponentEvents),
+            OpponentEvents             = new List<OpponentEvent>(_opponentEvents),
+            OpponentBoardBeforeAttacks = new List<BoardMinion>(_opponentBoardBeforeAttacks),
         };
 
         public bool CanPlayCard(int index)
@@ -119,6 +122,7 @@ namespace ForgeOfMagic.Core
                 var minion = new BoardMinion(card, "player");
                 if (card.HasAbility("charge")) minion.HasAttacked = false;
                 _player.Board.Add(minion);
+                Debug.Log($"[Board+] PLAYER minion ADDED: {card.name} id={minion.InstanceId} | PlayerBoard=[{string.Join(", ", _player.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"You played {card.name}.");
                 ApplyBattlecry(card, minion.InstanceId);
             }
@@ -174,8 +178,8 @@ namespace ForgeOfMagic.Core
                 DealDamageToMinion(attacker, target.Attack);
                 _log.Add($"{attacker.Card.name} fought {target.Card.name}.");
 
-                _opponent.Board.RemoveAll(m => m.Health <= 0);
-                _player.Board.RemoveAll(m => m.Health <= 0);
+                LogAndRemoveDead(_opponent.Board, "OPPONENT");
+                LogAndRemoveDead(_player.Board,   "PLAYER");
             }
 
             CheckWin();
@@ -235,11 +239,16 @@ namespace ForgeOfMagic.Core
 
             if (_status != "active") return;
 
+            // Saldırı fazı başlamadan önceki board'u kaydet (ölmüş saldırganlar animasyonda gerekli)
+            _opponentBoardBeforeAttacks.Clear();
+            _opponentBoardBeforeAttacks.AddRange(_opponent.Board);
+
             // Attack with all eligible minions
             var attackers = new List<BoardMinion>(_opponent.Board);
+            Debug.Log($"[OppTurn] Attack phase start. Attackers snapshot: [{string.Join(", ", attackers.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
             foreach (var minion in attackers)
             {
-                if (!_opponent.Board.Contains(minion)) continue;
+                if (!_opponent.Board.Contains(minion)) { Debug.Log($"[OppTurn] SKIP {minion.Card.name}({minion.InstanceId}) — already dead (not on board)"); continue; }
                 if (minion.HasAttacked || minion.IsFrozen || minion.Attack <= 0) continue;
 
                 var tauntTargets = _player.Board.Where(m => m.Taunt).ToList();
@@ -248,15 +257,18 @@ namespace ForgeOfMagic.Core
                 {
                     var target = tauntTargets[_rng.Next(tauntTargets.Count)];
                     targetId = target.InstanceId;
+                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → TAUNT {target.Card.name}({target.InstanceId}) ATK={target.Attack} HP={target.Health}");
                     DealDamageToMinion(target,  minion.Attack);
                     DealDamageToMinion(minion,  target.Attack);
+                    Debug.Log($"[OppTurn]   after dmg → attacker HP={minion.Health}  target HP={target.Health}");
                     _log.Add($"{minion.Card.name} attacked your {target.Card.name}.");
-                    _player.Board.RemoveAll(m => m.Health <= 0);
-                    _opponent.Board.RemoveAll(m => m.Health <= 0);
+                    LogAndRemoveDead(_player.Board,   "PLAYER");
+                    LogAndRemoveDead(_opponent.Board, "OPPONENT");
                 }
                 else
                 {
                     targetId = "hero";
+                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} → HERO");
                     DealDamageToHero(_player, minion.Attack);
                     _log.Add($"{minion.Card.name} attacked your hero for {minion.Attack}.");
                 }
@@ -269,6 +281,7 @@ namespace ForgeOfMagic.Core
                     AttackerInstanceId = minion.InstanceId,
                     TargetId           = targetId,
                 });
+                Debug.Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 
                 minion.HasAttacked = true;
                 CheckWin();
@@ -287,6 +300,7 @@ namespace ForgeOfMagic.Core
                 var minion = new BoardMinion(card, "opponent");
                 if (card.HasAbility("charge")) minion.HasAttacked = false;
                 _opponent.Board.Add(minion);
+                Debug.Log($"[Board+] OPPONENT minion ADDED: {card.name} id={minion.InstanceId} | OppBoard=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"Opponent played {card.name}.");
                 _opponentEvents.Add(new OpponentEvent
                 {
@@ -401,6 +415,15 @@ namespace ForgeOfMagic.Core
                 _status = "finished"; _winner = "opponent";
                 _log.Add("Defeat! The opponent outlasted you...");
             }
+        }
+
+        void LogAndRemoveDead(List<BoardMinion> board, string side)
+        {
+            var dead = board.Where(m => m.Health <= 0).ToList();
+            foreach (var m in dead)
+                Debug.Log($"[Board-] {side} minion DIED: {m.Card.name} id={m.InstanceId} HP={m.Health}");
+            board.RemoveAll(m => m.Health <= 0);
+            Debug.Log($"[Board ] {side} board after cleanup: [{string.Join(", ", board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
         }
 
         static List<T> Shuffle<T>(List<T> list)

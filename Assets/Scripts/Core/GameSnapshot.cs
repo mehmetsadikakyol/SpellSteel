@@ -37,13 +37,15 @@ namespace ForgeOfMagic.Core
 
     public class GameSnapshot
     {
-        public PlayerSnapshot       Player         { get; set; }
-        public OpponentSnapshot     Opponent       { get; set; }
-        public string               Active         { get; set; }  // "player" | "opponent"
-        public int                  Turn           { get; set; }
-        public string               Status         { get; set; }  // "active" | "finished"
-        public string               Winner         { get; set; }  // "player" | "opponent" | null
-        public List<string>         Log            { get; set; }
-        public List<OpponentEvent>  OpponentEvents { get; set; }
+        public PlayerSnapshot       Player                     { get; set; }
+        public OpponentSnapshot     Opponent                   { get; set; }
+        public string               Active                     { get; set; }  // "player" | "opponent"
+        public int                  Turn                       { get; set; }
+        public string               Status                     { get; set; }  // "active" | "finished"
+        public string               Winner                     { get; set; }  // "player" | "opponent" | null
+        public List<string>         Log                        { get; set; }
+        public List<OpponentEvent>  OpponentEvents             { get; set; }
+        // Saldırı fazı başlamadan hemen önceki opponent board — ölmüş saldırganları animasyonda göstermek için
+        public List<BoardMinion>    OpponentBoardBeforeAttacks { get; set; }
     }
 }
