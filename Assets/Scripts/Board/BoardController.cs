@@ -1034,8 +1034,7 @@ namespace ForgeOfMagic.Board
                         oppCanvas.overrideSorting = false;
                     }
 
-                    if (i < attackEvents.Count - 1)
-                        yield return new WaitForSeconds(0.4f);
+                    yield return new WaitForSeconds(0.5f);
                 }
             }
 
