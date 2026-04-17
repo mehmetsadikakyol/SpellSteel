@@ -15,16 +15,13 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI manaCostText;
         public TextMeshProUGUI attackText;
         public TextMeshProUGUI healthText;
-        public Image           manaFrame;
-        public Image           attackFrame;
-        public Image           healthFrame;
         public Image           artImage;
         public Image           cardFrame;
         public Button          cardButton;
 
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
-        static readonly Color ColReduced = new Color(1f, 0.45f, 0.45f);      // açık kırmızı
+        static readonly Color ColReduced = new Color(1f, 0.6f, 0.68f);  // pudra pembe
 
         static Color StatColor(int current, int baseVal)
         {
@@ -33,9 +30,11 @@ namespace ForgeOfMagic.Board
             return ColDefault;
         }
 
-        static Color FrameColor(int current, int baseVal)
+        static void ApplyStat(TextMeshProUGUI tmp, int current, int baseVal)
         {
-            return current < baseVal ? Color.white : Color.black;
+            if (tmp == null) return;
+            tmp.text  = current.ToString();
+            tmp.color = StatColor(current, baseVal);
         }
 
         static CardView _currentSelected;
@@ -60,15 +59,12 @@ namespace ForgeOfMagic.Board
 
             if (nameText)     nameText.text     = card.name;
             if (descText)     descText.text     = card.description ?? "";
-            if (manaCostText) { manaCostText.text = card.mana_cost.ToString(); manaCostText.color = StatColor(card.mana_cost, card.base_mana_cost); }
-            if (manaFrame) manaFrame.color = FrameColor(card.mana_cost, card.base_mana_cost);
+            ApplyStat(manaCostText, card.mana_cost, card.base_mana_cost);
 
             if (attackText) attackText.gameObject.SetActive(card.CardType == CardType.Minion);
             if (healthText) healthText.gameObject.SetActive(card.CardType == CardType.Minion);
-            if (attackText) { attackText.text = card.attack.ToString(); attackText.color = StatColor(card.attack, card.base_attack); }
-            if (attackFrame) attackFrame.color = FrameColor(card.attack, card.base_attack);
-            if (healthText) { healthText.text = card.health.ToString(); healthText.color = StatColor(card.health, card.base_health); }
-            if (healthFrame) healthFrame.color = FrameColor(card.health, card.base_health);
+            ApplyStat(attackText, card.attack, card.base_attack);
+            ApplyStat(healthText, card.health, card.base_health);
 
             if (artImage != null && !string.IsNullOrEmpty(card.image_url))
                 ImageLoader.Instance?.LoadImage(card.image_url, artImage);
