@@ -361,10 +361,102 @@ namespace ForgeOfMagic.Board
             SetAnimLocked(false);
             if (_pendingBoardRefreshSnap != null)
             {
-                RefreshPlayerBoard(_pendingBoardRefreshSnap);
-                RefreshOpponentBoard(_pendingBoardRefreshSnap);
+                var s = _pendingBoardRefreshSnap;
                 _pendingBoardRefreshSnap = null;
+                StartCoroutine(SlideThenRefreshBothBoards(s));
             }
+            UpdateGlows();
+        }
+
+        // ── Board Slide Animation ─────────────────────────
+        // Ölmüş minyonları scale-down ile yok eder; hayatta kalanları yeni pozisyonlarına kaydırır.
+
+        IEnumerator SlideBoardToNewPositions(Transform boardZone, HandLayoutController layout, List<BoardMinion> newBoard)
+        {
+            if (boardZone == null || layout == null) yield break;
+
+            var survivors = new List<(RectTransform rt, string id)>();
+            var deadRTs   = new List<RectTransform>();
+
+            foreach (Transform child in boardZone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv == null) { Destroy(child.gameObject); continue; }
+                bool alive = newBoard.Exists(m => m.InstanceId == mv.MinionId);
+                if (alive) survivors.Add(((RectTransform)child, mv.MinionId));
+                else       deadRTs.Add((RectTransform)child);
+            }
+
+            foreach (var rt in deadRTs)
+                StartCoroutine(ScaleDownAndDestroy(rt.gameObject, 0.2f));
+
+            if (deadRTs.Count > 0)
+                yield return new WaitForSeconds(0.15f);
+
+            if (survivors.Count == 0) yield break;
+
+            // Snapshot sırasına göre eşleştir
+            var ordered = new List<RectTransform>();
+            foreach (var m in newBoard)
+            {
+                var match = survivors.Find(s => s.id == m.InstanceId);
+                if (match.rt != null) ordered.Add(match.rt);
+            }
+            if (ordered.Count == 0) yield break;
+
+            Vector2[] targets = layout.CalculatePositions(ordered.Count);
+            var fromPos = ordered.ConvertAll(rt => rt != null ? rt.anchoredPosition : Vector2.zero);
+
+            bool needsSlide = false;
+            for (int i = 0; i < ordered.Count; i++)
+                if (ordered[i] != null && Vector2.Distance(fromPos[i], targets[i]) > 1f) { needsSlide = true; break; }
+            if (!needsSlide) yield break;
+
+            float duration = 0.35f, elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / duration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    if (ordered[i] == null) continue;
+                    ordered[i].anchoredPosition = Vector2.LerpUnclamped(fromPos[i], targets[i], ease);
+                }
+                yield return null;
+            }
+
+            for (int i = 0; i < ordered.Count; i++)
+                if (ordered[i] != null)
+                    ordered[i].anchoredPosition = targets[i];
+        }
+
+        IEnumerator ScaleDownAndDestroy(GameObject go, float duration)
+        {
+            if (go == null) yield break;
+            var rt = go.GetComponent<RectTransform>();
+            if (rt == null) { Destroy(go); yield break; }
+            Vector3 startScale = rt.localScale;
+            float elapsed = 0f;
+            while (elapsed < duration && go != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                rt.localScale = Vector3.Lerp(startScale, Vector3.zero, t * t);
+                yield return null;
+            }
+            if (go != null) Destroy(go);
+        }
+
+        // Her iki board'ı paralel slide eder, sonra full refresh yapar (stats/sleep doğruluğu için)
+        IEnumerator SlideThenRefreshBothBoards(GameSnapshot snap)
+        {
+            var c1 = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
+            var c2 = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
+            yield return c1;
+            yield return c2;
+            RefreshPlayerBoard(snap);
+            RefreshOpponentBoard(snap);
             UpdateGlows();
         }
 
@@ -1107,15 +1199,16 @@ namespace ForgeOfMagic.Board
                 }
             }
 
-            // ── 4. Saldırılar bitti: opponent board'u final snapshot ile güncelle ──
-            if (attackEvents.Count > 0)
+            // ── 4+5. Board'ları slide animasyonuyla güncelle ──────────────────────
             {
+                var slideOpp    = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
+                var slidePlayer = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
+                if (attackEvents.Count > 0) RefreshOpponentHand(snap);
+                yield return slideOpp;
+                yield return slidePlayer;
                 RefreshOpponentBoard(snap);
-                RefreshOpponentHand(snap);
+                RefreshPlayerBoard(snap);
             }
-
-            // ── 5. Player board'u güncelle (opponent saldırıları bittikten sonra) ──
-            RefreshPlayerBoard(snap);
 
             // ── 6. Sıra player'a geçti: player kartını çek ──
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
