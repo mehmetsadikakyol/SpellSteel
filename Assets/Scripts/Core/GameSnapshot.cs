@@ -32,6 +32,7 @@ namespace ForgeOfMagic.Core
         public string Name               { get; set; }
         public string ImageUrl           { get; set; }
         public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
+        public string TargetId          { get; set; }  // hedef: "hero" veya player minyon InstanceId'si
     }
 
     public class GameSnapshot

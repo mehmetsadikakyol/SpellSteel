@@ -936,42 +936,48 @@ namespace ForgeOfMagic.Board
             {
                 if (minionEvents.Count > 0) yield return new WaitForSeconds(0.5f);
 
-                // Player hero'nun dünya pozisyonunu hedef al
-                Vector3 heroTarget = Vector3.zero;
-                if (playerHeroView != null)
-                {
-                    var heroRT = playerHeroView.GetComponent<RectTransform>();
-                    heroTarget = heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.yMax, 0));
-                }
-
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
-                    // Saldıran minyonu InstanceId ile bul; bulamazsa ortadakini kullan
-                    int childCount = opponentBoardZone.childCount;
-                    if (childCount == 0) break;
-
+                    // Saldıran minyonu InstanceId ile bul; ölmüşse skip
                     RectTransform attackerRT = null;
-                    string attackerId = attackEvents[i].AttackerInstanceId;
-                    if (!string.IsNullOrEmpty(attackerId))
+                    foreach (Transform child in opponentBoardZone)
                     {
-                        foreach (Transform child in opponentBoardZone)
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && mv.MinionId == attackEvents[i].AttackerInstanceId)
+                        {
+                            attackerRT = child as RectTransform;
+                            break;
+                        }
+                    }
+                    if (attackerRT == null) continue;
+
+                    // Hedefi TargetId'den bul — "hero" veya player minyonu
+                    Vector3 attackTarget = Vector3.zero;
+                    if (attackEvents[i].TargetId == "hero")
+                    {
+                        if (playerHeroView != null)
+                        {
+                            var heroRT = playerHeroView.GetComponent<RectTransform>();
+                            attackTarget = heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.yMax, 0));
+                        }
+                    }
+                    else
+                    {
+                        foreach (Transform child in playerBoardZone)
                         {
                             var mv = child.GetComponent<MinionView>();
-                            if (mv != null && mv.MinionId == attackerId)
+                            if (mv != null && mv.MinionId == attackEvents[i].TargetId)
                             {
-                                attackerRT = child as RectTransform;
+                                var tRT = child as RectTransform;
+                                attackTarget = tRT.TransformPoint(new Vector3(tRT.rect.center.x, tRT.rect.yMax, 0));
                                 break;
                             }
                         }
                     }
-                    if (attackerRT == null)
-                        attackerRT = opponentBoardZone.GetChild(childCount / 2) as RectTransform;
-                    if (attackerRT == null) break;
 
                     // Saldıran opponent minyonu animasyon boyunca on-top
-                    // Aynı GO ikinci kez gelirse duplicate AddComponent hatasını önle
                     bool             oppAddedCanvas = false;
                     Canvas           oppCanvas    = attackerRT.gameObject.GetComponent<Canvas>();
                     GraphicRaycaster oppRaycaster = attackerRT.gameObject.GetComponent<GraphicRaycaster>();
@@ -984,7 +990,7 @@ namespace ForgeOfMagic.Board
                     oppCanvas.overrideSorting = true;
                     oppCanvas.sortingOrder    = 200;
 
-                    yield return StartCoroutine(PlayAttackMovement(attackerRT, heroTarget, oppPullDist, scaleDown: false));
+                    yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false));
 
                     if (oppAddedCanvas)
                     {
@@ -1027,7 +1033,7 @@ namespace ForgeOfMagic.Board
 
         // ── Draw Card Animation ───────────────────────────
 
-        void SetFullScreenDim(float a)
+        public void SetFullScreenDim(float a)
         {
             if (fullScreenDimOverlay == null) return;
             if (a > 0f) fullScreenDimOverlay.gameObject.SetActive(true);

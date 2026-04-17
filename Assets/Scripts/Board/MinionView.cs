@@ -1,13 +1,14 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using ForgeOfMagic.Core;
 using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
-    public class MinionView : MonoBehaviour
+    public class MinionView : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         [Header("UI")]
         public TextMeshProUGUI attackText;
@@ -30,6 +31,9 @@ namespace ForgeOfMagic.Board
         bool                  _isSelected;
         Canvas                _overrideCanvas;
         GraphicRaycaster      _overrideRaycaster;
+        Coroutine             _longPressCoroutine;
+        GameObject            _cardPreview;
+        bool                  _suppressNextClick;
 
         public string MinionId  => _minion?.InstanceId;
         public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
@@ -66,12 +70,14 @@ namespace ForgeOfMagic.Board
 
         void OnPlayerMinionClicked()
         {
+            if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             GameManager.Instance?.SelectBoardMinion(_minion.InstanceId);
         }
 
         void OnOpponentMinionClicked()
         {
+            if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             if (GameManager.Instance?.HasMinionSelection() != true) return;
             if (!GameManager.Instance.GetValidAttackTargetIds().Contains(_minion.InstanceId)) return;
@@ -91,6 +97,68 @@ namespace ForgeOfMagic.Board
             {
                 GameManager.Instance?.AttackTarget(_minion.InstanceId);
             }
+        }
+
+        // ── Long press: kart önizleme ─────────────────────
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _suppressNextClick = false;
+            if (_longPressCoroutine != null) StopCoroutine(_longPressCoroutine);
+            _longPressCoroutine = StartCoroutine(LongPressRoutine());
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (_longPressCoroutine != null) { StopCoroutine(_longPressCoroutine); _longPressCoroutine = null; }
+            if (_cardPreview != null) { _suppressNextClick = true; HideCardPreview(); }
+        }
+
+        IEnumerator LongPressRoutine()
+        {
+            yield return new WaitForSeconds(1.2f);
+            _longPressCoroutine = null;
+            ShowCardPreview();
+        }
+
+        void ShowCardPreview()
+        {
+            if (_minion == null || _cardPreview != null) return;
+            var bc = BoardController.Instance;
+            if (bc == null || bc.cardPrefab == null) return;
+            var canvas = bc.GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+
+            _cardPreview = Instantiate(bc.cardPrefab, canvas.transform);
+            _cardPreview.transform.SetAsLastSibling();
+
+            var cv = _cardPreview.GetComponent<CardView>();
+            if (cv != null)
+            {
+                cv.Setup(_minion.Card, -1);
+                cv.StopAllCoroutines();
+                cv.cardButton?.onClick.RemoveAllListeners();
+            }
+
+            var hl    = bc.handLayout;
+            float w   = hl != null ? hl.cardWidth  : 180f;
+            float h   = hl != null ? hl.cardHeight : 270f;
+            float s   = 2.0f;
+            var rt    = _cardPreview.GetComponent<RectTransform>();
+            rt.sizeDelta        = new Vector2(w, h);
+            rt.pivot            = new Vector2(0.5f, 0.5f);
+            rt.anchorMin        = new Vector2(0f, 0.5f);
+            rt.anchorMax        = new Vector2(0f, 0.5f);
+            rt.anchoredPosition = new Vector2(250f, 0f);
+            rt.localScale       = new Vector3(s, s, 1f);
+
+            bc.SetFullScreenDim(0.45f);
+        }
+
+        void HideCardPreview()
+        {
+            if (_cardPreview != null) { Destroy(_cardPreview); _cardPreview = null; }
+            BoardController.Instance?.SetFullScreenDim(0f);
         }
 
         // Animasyon olmadan anında deselect — attack animasyonu race condition'ını önler

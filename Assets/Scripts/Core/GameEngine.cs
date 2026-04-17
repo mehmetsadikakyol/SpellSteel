@@ -243,9 +243,11 @@ namespace ForgeOfMagic.Core
                 if (minion.HasAttacked || minion.IsFrozen || minion.Attack <= 0) continue;
 
                 var tauntTargets = _player.Board.Where(m => m.Taunt).ToList();
+                string targetId;
                 if (tauntTargets.Count > 0)
                 {
                     var target = tauntTargets[_rng.Next(tauntTargets.Count)];
+                    targetId = target.InstanceId;
                     DealDamageToMinion(target,  minion.Attack);
                     DealDamageToMinion(minion,  target.Attack);
                     _log.Add($"{minion.Card.name} attacked your {target.Card.name}.");
@@ -254,6 +256,7 @@ namespace ForgeOfMagic.Core
                 }
                 else
                 {
+                    targetId = "hero";
                     DealDamageToHero(_player, minion.Attack);
                     _log.Add($"{minion.Card.name} attacked your hero for {minion.Attack}.");
                 }
@@ -264,6 +267,7 @@ namespace ForgeOfMagic.Core
                     Name               = minion.Card.name,
                     ImageUrl           = minion.Card.image_url,
                     AttackerInstanceId = minion.InstanceId,
+                    TargetId           = targetId,
                 });
 
                 minion.HasAttacked = true;
