@@ -289,7 +289,7 @@ namespace ForgeOfMagic.Board
             float p1 = 0.2f, elapsed = 0f;
             while (elapsed < p1)
             {
-                if (attacker == null) goto Cleanup;
+                if (attacker == null) { Debug.LogWarning("[PlayerAttack] Attacker destroyed during pullback (phase 1)"); goto Cleanup; }
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p1);
                 float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
@@ -298,7 +298,7 @@ namespace ForgeOfMagic.Board
                 attacker.localScale = new Vector3(s, s, 1f);
                 yield return null;
             }
-            if (attacker == null) goto Cleanup;
+            if (attacker == null) { Debug.LogWarning("[PlayerAttack] Attacker destroyed after pullback (phase 1 end)"); goto Cleanup; }
             attacker.localPosition = pullBackLocal;
             attacker.localScale    = Vector3.one;
 
@@ -306,7 +306,7 @@ namespace ForgeOfMagic.Board
             float p2 = 0.28f; elapsed = 0f;
             while (elapsed < p2)
             {
-                if (attacker == null) { onAttack?.Invoke(); goto Cleanup; }
+                if (attacker == null) { Debug.LogWarning("[PlayerAttack] Attacker destroyed during launch (phase 2) — firing onAttack anyway"); onAttack?.Invoke(); goto Cleanup; }
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p2);
                 float ease = t * t * t;
@@ -323,7 +323,7 @@ namespace ForgeOfMagic.Board
             float p3 = 0.45f; elapsed = 0f;
             while (elapsed < p3)
             {
-                if (attacker == null) goto Cleanup;
+                if (attacker == null) { Debug.LogWarning("[PlayerAttack] Attacker destroyed during return (phase 3)"); goto Cleanup; }
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p3);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
@@ -884,6 +884,8 @@ namespace ForgeOfMagic.Board
                         GameObject landedGO = null;
                         RectTransform landedRT = null;
 
+                        if (minionBoardIdx >= snap.Opponent.Board.Count)
+                            Debug.LogError($"[OppMinionPlay] Board index out of range! minionBoardIdx={minionBoardIdx} snap.Opponent.Board.Count={snap.Opponent.Board.Count}");
                         if (minionBoardIdx < snap.Opponent.Board.Count && minionPrefab != null)
                         {
                             landedGO = Instantiate(minionPrefab, opponentBoardZone);
@@ -951,17 +953,24 @@ namespace ForgeOfMagic.Board
                             break;
                         }
                     }
-                    if (attackerRT == null) continue;
+                    if (attackerRT == null)
+                    {
+                        Debug.LogWarning($"[OppAttack] Attacker not found on board, skipping. AttackerInstanceId={attackEvents[i].AttackerInstanceId} (probably died in combat)");
+                        continue;
+                    }
 
                     // Hedefi TargetId'den bul — "hero" veya player minyonu
                     Vector3 attackTarget = Vector3.zero;
+                    bool    targetFound  = false;
                     if (attackEvents[i].TargetId == "hero")
                     {
                         if (playerHeroView != null)
                         {
                             var heroRT = playerHeroView.GetComponent<RectTransform>();
                             attackTarget = heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.yMax, 0));
+                            targetFound  = true;
                         }
+                        else Debug.LogError("[OppAttack] TargetId=hero but playerHeroView is null!");
                     }
                     else
                     {
@@ -972,9 +981,12 @@ namespace ForgeOfMagic.Board
                             {
                                 var tRT = child as RectTransform;
                                 attackTarget = tRT.TransformPoint(new Vector3(tRT.rect.center.x, tRT.rect.yMax, 0));
+                                targetFound  = true;
                                 break;
                             }
                         }
+                        if (!targetFound)
+                            Debug.LogWarning($"[OppAttack] Target minion not found on player board. TargetId={attackEvents[i].TargetId} (probably died before this animation ran)");
                     }
 
                     // Saldıran opponent minyonu animasyon boyunca on-top

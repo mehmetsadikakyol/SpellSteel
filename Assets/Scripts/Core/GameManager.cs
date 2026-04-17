@@ -116,8 +116,14 @@ namespace ForgeOfMagic.Core
 
         public void AttackTarget(string targetId)
         {
-            if (_selectedMinionId == null) return;
+            if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion! targetId={targetId}"); return; }
+            var snapBefore = CurrentSnapshot;
             var snap = _engine.AttackTarget(_selectedMinionId, targetId);
+            if (snap.Player.Board.Count    == snapBefore?.Player.Board.Count &&
+                snap.Opponent.Board.Count  == snapBefore?.Opponent.Board.Count &&
+                snap.Opponent.Health       == snapBefore?.Opponent.Health &&
+                snap.Player.Health         == snapBefore?.Player.Health)
+                Debug.LogWarning($"[GameManager] AttackTarget had no effect — engine may have rejected it. attacker={_selectedMinionId} target={targetId}");
             ClearSelection();
             Publish(snap);
         }
