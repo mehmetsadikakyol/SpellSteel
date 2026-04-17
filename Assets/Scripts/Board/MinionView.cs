@@ -13,6 +13,8 @@ namespace ForgeOfMagic.Board
         [Header("UI")]
         public TextMeshProUGUI attackText;
         public TextMeshProUGUI healthText;
+        public Image           attackFrame;
+        public Image           healthFrame;
         public Image           artImage;
         public Image           minionFrame;
         public Image           divineShieldGlow;
@@ -44,13 +46,31 @@ namespace ForgeOfMagic.Board
             _saberSimple = GetComponent<SaberSimpleController>();
         }
 
+        static readonly Color ColDefault = Color.white;
+        static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
+        static readonly Color ColReduced = new Color(1f, 0.45f, 0.45f);      // açık kırmızı
+
+        static Color StatColor(int current, int baseVal)
+        {
+            if (current > baseVal) return ColBuffed;
+            if (current < baseVal) return ColReduced;
+            return ColDefault;
+        }
+
+        static Color FrameColor(int current, int baseVal)
+        {
+            return current < baseVal ? Color.white : Color.black;
+        }
+
         public void Setup(BoardMinion minion, bool isOpponent)
         {
             _minion     = minion;
             _isOpponent = isOpponent;
 
-            if (attackText) attackText.text = minion.Attack.ToString();
-            if (healthText) healthText.text = minion.Health.ToString();
+            if (attackText) { attackText.text = minion.Attack.ToString(); attackText.color = StatColor(minion.Attack, minion.Card.attack); }
+            if (attackFrame) attackFrame.color = FrameColor(minion.Attack, minion.Card.attack);
+            if (healthText) { healthText.text = minion.Health.ToString(); healthText.color = StatColor(minion.Health, minion.Card.health); }
+            if (healthFrame) healthFrame.color = FrameColor(minion.Health, minion.Card.health);
 
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(minion.DivineShield);
             if (tauntBorder)      tauntBorder.gameObject.SetActive(minion.Taunt);
@@ -165,7 +185,8 @@ namespace ForgeOfMagic.Board
         // Sadece HP sayısını günceller — MinionView'ı yeniden oluşturmadan
         public void UpdateHealth(int hp)
         {
-            if (healthText) healthText.text = hp.ToString();
+            if (healthText) { healthText.text = hp.ToString(); healthText.color = StatColor(hp, _minion.Card.health); }
+            if (healthFrame) healthFrame.color = FrameColor(hp, _minion.Card.health);
         }
 
         public void ForceDeselect()

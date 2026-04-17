@@ -31,6 +31,13 @@ namespace ForgeOfMagic.Cards
         public string       image_url;
         public List<Ability> special_abilities = new();
 
+        // ── Base values (el kartı buff karşılaştırması için) ─
+        // Engine hand buff eklenince buradaki base değerler ayrı tutulur;
+        // şimdilik current değerle aynı → el kartları hep beyaz görünür.
+        public int base_mana_cost => mana_cost;
+        public int base_attack    => attack;
+        public int base_health    => health;
+
         // ── Helpers ──────────────────────────────────────
         public CardType CardType => card_type switch
         {
