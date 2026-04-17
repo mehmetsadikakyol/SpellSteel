@@ -586,7 +586,6 @@ namespace ForgeOfMagic.Board
 
             playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
-            manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
 
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
@@ -620,6 +619,11 @@ namespace ForgeOfMagic.Board
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "attack")
                 : new List<OpponentEvent>();
             bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || attackEvents.Count > 0);
+
+            // Mana: player sırası ve opponent animasyonu yoksa hemen güncelle.
+            // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda güncellenir.
+            if (isPlayerTurn && !hasOpponentTurnAnim)
+                manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
 
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
@@ -1210,7 +1214,9 @@ namespace ForgeOfMagic.Board
                 RefreshPlayerBoard(snap);
             }
 
-            // ── 6. Sıra player'a geçti: player kartını çek ──
+            // ── 6. Sıra player'a geçti: mana ve kart çekme ──
+            manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
+
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);
