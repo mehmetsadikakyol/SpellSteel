@@ -80,7 +80,8 @@ namespace ForgeOfMagic.Board
             if (attacker != null)
             {
                 var rt          = GetComponent<RectTransform>();
-                Vector3 target  = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.5f, 0));
+                // Hedef: rakip spritenin orta-alt noktası
+                Vector3 target  = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.yMin, 0));
                 string  minionId = _minion.InstanceId;
                 bc.StartAttackAnimation(attacker.GetComponent<RectTransform>(), target,
                     () => GameManager.Instance?.AttackTarget(minionId));

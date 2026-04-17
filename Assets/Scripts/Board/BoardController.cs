@@ -141,7 +141,7 @@ namespace ForgeOfMagic.Board
                 if (attacker != null && opponentHeroView != null)
                 {
                     var rt = opponentHeroView.GetComponent<RectTransform>();
-                    Vector3 targetWorld = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.5f, 0));
+                    Vector3 targetWorld = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.yMin, 0));
                     StartAttackAnimation(attacker.GetComponent<RectTransform>(), targetWorld,
                         () => GameManager.Instance?.AttackTarget("hero"));
                     return;
@@ -195,21 +195,24 @@ namespace ForgeOfMagic.Board
             return localPoint;
         }
 
-        // Sadece hareket fazları — hem player hem opponent kullanır (anchoredPosition tabanlı)
+        // targetWorld'ü rt'nin parent local space'ine çevirir (localPosition ile aynı space)
+        static Vector3 WorldToLocalPosition(RectTransform rt, Vector3 worldPos)
+        {
+            var parentRT = rt.parent as RectTransform;
+            if (parentRT == null) return worldPos;
+            return parentRT.InverseTransformPoint(worldPos);
+        }
+
+        // Sadece hareket fazları — hem player hem opponent kullanır (localPosition tabanlı)
         IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown)
         {
-            var parentRT   = attacker.parent as RectTransform;
-            Vector2 originAP = attacker.anchoredPosition;
-            Vector2 targetAP = parentRT != null
-                ? (Vector2)parentRT.InverseTransformPoint(targetWorld)
-                : (Vector2)targetWorld;
+            Vector3 originLocal   = attacker.localPosition;
+            Vector3 targetLocal   = WorldToLocalPosition(attacker, targetWorld);
+            Vector3 dir           = targetLocal - originLocal;
+            float   mag           = dir.magnitude;
+            Vector3 normDir       = mag > 0.001f ? dir / mag : Vector3.up;
+            Vector3 pullBackLocal = originLocal - normDir * pullDist;
 
-            Vector2 dir       = (targetAP - originAP);
-            float   mag       = dir.magnitude;
-            Vector2 normDir   = mag > 0.001f ? dir / mag : Vector2.up;
-            Vector2 pullBackAP = originAP - normDir * pullDist;
-
-            // Phase 1: Geri çekilme (0.2s, ease-in-out) + varsa scale 1.6→1
             float p1 = 0.2f, elapsed = 0f;
             while (elapsed < p1)
             {
@@ -217,15 +220,14 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p1);
                 float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
-                attacker.anchoredPosition = Vector2.LerpUnclamped(originAP, pullBackAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(originLocal, pullBackLocal, ease);
                 if (scaleDown) attacker.localScale = Vector3.one * Mathf.Lerp(1.6f, 1f, ease);
                 yield return null;
             }
             if (attacker == null) yield break;
-            attacker.anchoredPosition = pullBackAP;
+            attacker.localPosition = pullBackLocal;
             if (scaleDown) attacker.localScale = Vector3.one;
 
-            // Phase 2: Fırlatma → hedefe (0.28s, ease-in cubic)
             float p2 = 0.28f; elapsed = 0f;
             while (elapsed < p2)
             {
@@ -233,12 +235,11 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p2);
                 float ease = t * t * t;
-                attacker.anchoredPosition = Vector2.LerpUnclamped(pullBackAP, targetAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(pullBackLocal, targetLocal, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.anchoredPosition = targetAP;
+            if (attacker != null) attacker.localPosition = targetLocal;
 
-            // Phase 3: Yerine dön (0.45s, ease-out cubic)
             float p3 = 0.45f; elapsed = 0f;
             while (elapsed < p3)
             {
@@ -246,10 +247,10 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p3);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
-                attacker.anchoredPosition = Vector2.LerpUnclamped(targetAP, originAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(targetLocal, originLocal, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.anchoredPosition = originAP;
+            if (attacker != null) attacker.localPosition = originLocal;
         }
 
         IEnumerator AttackAnimCoroutine(RectTransform attacker, Vector3 targetWorld, System.Action onAttack)
@@ -257,16 +258,30 @@ namespace ForgeOfMagic.Board
             _attackAnimating = true;
             SetAnimLocked(true);
 
-            var     parentRT   = attacker.parent as RectTransform;
-            float   pullDist   = playerBoardLayout != null ? playerBoardLayout.cardHeight : 256f;
-            Vector2 originAP   = attacker.anchoredPosition;
-            Vector2 targetAP   = parentRT != null
-                ? (Vector2)parentRT.InverseTransformPoint(targetWorld)
-                : (Vector2)targetWorld;
-            Vector2 dir        = targetAP - originAP;
-            float   mag        = dir.magnitude;
-            Vector2 normDir    = mag > 0.001f ? dir / mag : Vector2.up;
-            Vector2 pullBackAP = originAP - normDir * pullDist;
+            // Saldıran kart animasyon boyunca her şeyin üstünde
+            // SetSelected zaten bir Canvas eklemiş olabilir — duplicate ekleme
+            Canvas           attackerCanvas    = attacker != null ? attacker.gameObject.GetComponent<Canvas>() : null;
+            GraphicRaycaster attackerRaycaster = null;
+            bool             addedCanvas       = false;
+            if (attacker != null && attackerCanvas == null)
+            {
+                attackerCanvas    = attacker.gameObject.AddComponent<Canvas>();
+                attackerRaycaster = attacker.gameObject.AddComponent<GraphicRaycaster>();
+                addedCanvas       = true;
+            }
+            if (attackerCanvas != null)
+            {
+                attackerCanvas.overrideSorting = true;
+                attackerCanvas.sortingOrder    = 200;
+            }
+
+            float   pullDist      = playerBoardLayout != null ? playerBoardLayout.cardHeight : 256f;
+            Vector3 originLocal   = attacker.localPosition;
+            Vector3 targetLocal   = WorldToLocalPosition(attacker, targetWorld);
+            Vector3 dir           = targetLocal - originLocal;
+            float   mag           = dir.magnitude;
+            Vector3 normDir       = mag > 0.001f ? dir / mag : Vector3.up;
+            Vector3 pullBackLocal = originLocal - normDir * pullDist;
 
             // Phase 1: Geri çekilme + scale 1.6→1
             float p1 = 0.2f, elapsed = 0f;
@@ -276,14 +291,14 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p1);
                 float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
-                attacker.anchoredPosition = Vector2.LerpUnclamped(originAP, pullBackAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(originLocal, pullBackLocal, ease);
                 float s = Mathf.Lerp(1.6f, 1f, ease);
                 attacker.localScale = new Vector3(s, s, 1f);
                 yield return null;
             }
             if (attacker == null) goto Cleanup;
-            attacker.anchoredPosition = pullBackAP;
-            attacker.localScale       = Vector3.one;
+            attacker.localPosition = pullBackLocal;
+            attacker.localScale    = Vector3.one;
 
             // Phase 2: Fırlatma
             float p2 = 0.28f; elapsed = 0f;
@@ -293,10 +308,10 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p2);
                 float ease = t * t * t;
-                attacker.anchoredPosition = Vector2.LerpUnclamped(pullBackAP, targetAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(pullBackLocal, targetLocal, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.anchoredPosition = targetAP;
+            if (attacker != null) attacker.localPosition = targetLocal;
 
             // Hedefe ulaşınca saldırıyı tetikle + MinionView race condition'ı önle
             attacker.GetComponent<MinionView>()?.ForceDeselect();
@@ -310,12 +325,22 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p3);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
-                attacker.anchoredPosition = Vector2.LerpUnclamped(targetAP, originAP, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(targetLocal, originLocal, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.anchoredPosition = originAP;
+            if (attacker != null) attacker.localPosition = originLocal;
 
             Cleanup:
+            // Canvas override'ı kapat — eklediysek destroy, yoksa sadece override'ı kapat
+            if (addedCanvas)
+            {
+                if (attackerRaycaster != null) Destroy(attackerRaycaster);
+                if (attackerCanvas    != null) Destroy(attackerCanvas);
+            }
+            else if (attackerCanvas != null)
+            {
+                attackerCanvas.overrideSorting = false;
+            }
             _attackAnimating = false;
             SetAnimLocked(false);
             if (_pendingBoardRefreshSnap != null)
@@ -880,7 +905,7 @@ namespace ForgeOfMagic.Board
                 if (playerHeroView != null)
                 {
                     var heroRT = playerHeroView.GetComponent<RectTransform>();
-                    heroTarget = heroRT.TransformPoint(new Vector3(0, heroRT.rect.height * 0.5f, 0));
+                    heroTarget = heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.yMax, 0));
                 }
 
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
@@ -894,7 +919,32 @@ namespace ForgeOfMagic.Board
                     var attackerRT = opponentBoardZone.GetChild(midIdx) as RectTransform;
                     if (attackerRT == null) break;
 
+                    // Saldıran opponent minyonu animasyon boyunca on-top
+                    // Aynı GO ikinci kez gelirse duplicate AddComponent hatasını önle
+                    bool             oppAddedCanvas = false;
+                    Canvas           oppCanvas    = attackerRT.gameObject.GetComponent<Canvas>();
+                    GraphicRaycaster oppRaycaster = attackerRT.gameObject.GetComponent<GraphicRaycaster>();
+                    if (oppCanvas == null)
+                    {
+                        oppCanvas      = attackerRT.gameObject.AddComponent<Canvas>();
+                        oppRaycaster   = attackerRT.gameObject.AddComponent<GraphicRaycaster>();
+                        oppAddedCanvas = true;
+                    }
+                    oppCanvas.overrideSorting = true;
+                    oppCanvas.sortingOrder    = 200;
+
                     yield return StartCoroutine(PlayAttackMovement(attackerRT, heroTarget, oppPullDist, scaleDown: false));
+
+                    if (oppAddedCanvas)
+                    {
+                        // Raycaster önce destroy edilmeli — Canvas'a depend ediyor
+                        if (oppRaycaster != null) Destroy(oppRaycaster);
+                        if (oppCanvas    != null) Destroy(oppCanvas);
+                    }
+                    else if (oppCanvas != null)
+                    {
+                        oppCanvas.overrideSorting = false;
+                    }
 
                     if (i < attackEvents.Count - 1)
                         yield return new WaitForSeconds(0.4f);
