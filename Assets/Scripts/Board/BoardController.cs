@@ -879,16 +879,48 @@ namespace ForgeOfMagic.Board
                     }
                     else
                     {
-                        // Ara minyon: placeholder ekle, sonraki animasyon bunu kaydırır
-                        var ph   = new GameObject("OppBoardPH");
-                        ph.transform.SetParent(opponentBoardZone, false);
-                        var phRT = ph.AddComponent<RectTransform>();
-                        phRT.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
-                        phRT.anchoredPosition = targetLocal;
-                        boardPieces.Add(phRT);
+                        // Ara minyon: gerçek MinionView spawn et + crossfade, sonra bekle
+                        int minionBoardIdx = prevBoardCount + i;
+                        GameObject landedGO = null;
+                        RectTransform landedRT = null;
 
+                        if (minionBoardIdx < snap.Opponent.Board.Count && minionPrefab != null)
+                        {
+                            landedGO = Instantiate(minionPrefab, opponentBoardZone);
+                            var landedView = landedGO.GetComponent<MinionView>();
+                            landedView?.Setup(snap.Opponent.Board[minionBoardIdx], isOpponent: true);
+                            landedRT = landedGO.GetComponent<RectTransform>();
+                            landedRT.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
+                            landedRT.anchoredPosition = targetLocal;
+                            SetChildrenAlpha(landedGO, 0f);
+                            boardPieces.Add(landedRT);
+                        }
+                        else
+                        {
+                            // Fallback: görünmez placeholder
+                            var ph = new GameObject("OppBoardPH");
+                            ph.transform.SetParent(opponentBoardZone, false);
+                            landedRT = ph.AddComponent<RectTransform>();
+                            landedRT.sizeDelta        = new Vector2(opponentBoardLayout.cardWidth, opponentBoardLayout.cardHeight);
+                            landedRT.anchoredPosition = targetLocal;
+                            boardPieces.Add(landedRT);
+                        }
+
+                        // Crossfade: fly card kaybolur, minyon belirir
+                        float fadeDur = 0.25f;
+                        elapsed = 0f;
+                        while (elapsed < fadeDur)
+                        {
+                            elapsed += Time.deltaTime;
+                            float t = Mathf.Clamp01(elapsed / fadeDur);
+                            SetChildrenAlpha(flyGO, 1f - t);
+                            if (landedGO != null) SetChildrenAlpha(landedGO, t);
+                            yield return null;
+                        }
                         Destroy(flyGO);
-                        yield return new WaitForSeconds(1f);
+                        if (landedGO != null) SetChildrenAlpha(landedGO, 1f);
+
+                        yield return new WaitForSeconds(0.5f);
                     }
                 }
             }
