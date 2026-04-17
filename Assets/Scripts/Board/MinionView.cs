@@ -74,6 +74,7 @@ namespace ForgeOfMagic.Board
         {
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
             if (GameManager.Instance?.HasMinionSelection() != true) return;
+            if (!GameManager.Instance.GetValidAttackTargetIds().Contains(_minion.InstanceId)) return;
 
             var bc       = BoardController.Instance;
             var attacker = bc?.GetSelectedPlayerMinionView();

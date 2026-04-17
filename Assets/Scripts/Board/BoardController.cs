@@ -137,6 +137,8 @@ namespace ForgeOfMagic.Board
             if (IsInputLocked) return;
             if (GameManager.Instance?.HasMinionSelection() == true)
             {
+                if (!GameManager.Instance.GetValidAttackTargetIds().Contains("hero")) return;
+
                 var attacker = GetSelectedPlayerMinionView();
                 if (attacker != null && opponentHeroView != null)
                 {
@@ -535,8 +537,10 @@ namespace ForgeOfMagic.Board
             {
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
-                else
+                else if (!hasOpponentTurnAnim)
                     RefreshPlayerBoard(snap);
+                // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
+                // böylece opponent saldırısından önce minyon ekrandan kaybolmaz
             }
 
             // ── Opponent side (kuyruklu) ──────────────────
@@ -951,7 +955,10 @@ namespace ForgeOfMagic.Board
                 }
             }
 
-            // ── 4. Sıra player'a geçti: player kartını çek ──
+            // ── 4. Player board'u güncelle (opponent saldırıları bittikten sonra) ──
+            RefreshPlayerBoard(snap);
+
+            // ── 5. Sıra player'a geçti: player kartını çek ──
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);
