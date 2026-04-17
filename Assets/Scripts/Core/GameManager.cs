@@ -156,6 +156,12 @@ namespace ForgeOfMagic.Core
         public List<string> GetValidAttackTargetIds()
         {
             if (_selectedMinionId == null || CurrentSnapshot == null) return new List<string>();
+
+            // Opponent'ta Taunt varsa sadece Taunt minyonlar hedef alınabilir
+            var tauntMinions = CurrentSnapshot.Opponent.Board.FindAll(m => m.Taunt);
+            if (tauntMinions.Count > 0)
+                return tauntMinions.ConvertAll(m => m.InstanceId);
+
             var ids = new List<string>();
             foreach (var m in CurrentSnapshot.Opponent.Board)
                 ids.Add(m.InstanceId);
