@@ -110,7 +110,13 @@ namespace ForgeOfMagic.Board
 
         void LateUpdate()
         {
-            if (!_isActive || _mat == null || _glowImage == null) return;
+            if (_mat == null || _glowImage == null) return;
+
+            // SetActive, _glowImage henüz oluşmadan çağrılmış olabilir — her frame sync et
+            if (_glowImage.gameObject.activeSelf != _isActive)
+                _glowImage.gameObject.SetActive(_isActive);
+
+            if (!_isActive) return;
 
             var cardSize = _cardRT.rect.size;
 
