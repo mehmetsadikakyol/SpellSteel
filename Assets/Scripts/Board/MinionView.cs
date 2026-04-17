@@ -73,8 +73,22 @@ namespace ForgeOfMagic.Board
         void OnOpponentMinionClicked()
         {
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
-            if (GameManager.Instance?.HasMinionSelection() == true)
-                GameManager.Instance.AttackTarget(_minion.InstanceId);
+            if (GameManager.Instance?.HasMinionSelection() != true) return;
+
+            var bc       = BoardController.Instance;
+            var attacker = bc?.GetSelectedPlayerMinionView();
+            if (attacker != null)
+            {
+                var rt          = GetComponent<RectTransform>();
+                Vector3 target  = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.5f, 0));
+                string  minionId = _minion.InstanceId;
+                bc.StartAttackAnimation(attacker.GetComponent<RectTransform>(), target,
+                    () => GameManager.Instance?.AttackTarget(minionId));
+            }
+            else
+            {
+                GameManager.Instance?.AttackTarget(_minion.InstanceId);
+            }
         }
 
         public void SetSelected(bool selected)
