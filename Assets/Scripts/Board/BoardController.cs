@@ -181,59 +181,139 @@ namespace ForgeOfMagic.Board
             StartCoroutine(AttackAnimCoroutine(attacker, targetWorld, onAttack));
         }
 
+        // Hedef world pozisyonunu verilen RectTransform'un parent local space'ine çevirir
+        static Vector2 WorldToAnchoredPosition(RectTransform rt, Vector3 worldPos)
+        {
+            var parentRT = rt.parent as RectTransform;
+            if (parentRT == null) return (Vector2)worldPos;
+            Vector2 localPoint;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                parentRT,
+                RectTransformUtility.WorldToScreenPoint(null, worldPos),
+                null,
+                out localPoint);
+            return localPoint;
+        }
+
+        // Sadece hareket fazları — hem player hem opponent kullanır (anchoredPosition tabanlı)
+        IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown)
+        {
+            var parentRT   = attacker.parent as RectTransform;
+            Vector2 originAP = attacker.anchoredPosition;
+            Vector2 targetAP = parentRT != null
+                ? (Vector2)parentRT.InverseTransformPoint(targetWorld)
+                : (Vector2)targetWorld;
+
+            Vector2 dir       = (targetAP - originAP);
+            float   mag       = dir.magnitude;
+            Vector2 normDir   = mag > 0.001f ? dir / mag : Vector2.up;
+            Vector2 pullBackAP = originAP - normDir * pullDist;
+
+            // Phase 1: Geri çekilme (0.2s, ease-in-out) + varsa scale 1.6→1
+            float p1 = 0.2f, elapsed = 0f;
+            while (elapsed < p1)
+            {
+                if (attacker == null) yield break;
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / p1);
+                float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
+                attacker.anchoredPosition = Vector2.LerpUnclamped(originAP, pullBackAP, ease);
+                if (scaleDown) attacker.localScale = Vector3.one * Mathf.Lerp(1.6f, 1f, ease);
+                yield return null;
+            }
+            if (attacker == null) yield break;
+            attacker.anchoredPosition = pullBackAP;
+            if (scaleDown) attacker.localScale = Vector3.one;
+
+            // Phase 2: Fırlatma → hedefe (0.28s, ease-in cubic)
+            float p2 = 0.28f; elapsed = 0f;
+            while (elapsed < p2)
+            {
+                if (attacker == null) yield break;
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / p2);
+                float ease = t * t * t;
+                attacker.anchoredPosition = Vector2.LerpUnclamped(pullBackAP, targetAP, ease);
+                yield return null;
+            }
+            if (attacker != null) attacker.anchoredPosition = targetAP;
+
+            // Phase 3: Yerine dön (0.45s, ease-out cubic)
+            float p3 = 0.45f; elapsed = 0f;
+            while (elapsed < p3)
+            {
+                if (attacker == null) yield break;
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / p3);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                attacker.anchoredPosition = Vector2.LerpUnclamped(targetAP, originAP, ease);
+                yield return null;
+            }
+            if (attacker != null) attacker.anchoredPosition = originAP;
+        }
+
         IEnumerator AttackAnimCoroutine(RectTransform attacker, Vector3 targetWorld, System.Action onAttack)
         {
             _attackAnimating = true;
             SetAnimLocked(true);
 
-            Vector3 originWorld = attacker.position;
-            Vector3 toTarget    = (targetWorld - originWorld).normalized;
-            float   pullDist    = 45f;
-            Vector3 pullBackPos = originWorld - toTarget * pullDist;
+            var     parentRT   = attacker.parent as RectTransform;
+            float   pullDist   = playerBoardLayout != null ? playerBoardLayout.cardHeight : 256f;
+            Vector2 originAP   = attacker.anchoredPosition;
+            Vector2 targetAP   = parentRT != null
+                ? (Vector2)parentRT.InverseTransformPoint(targetWorld)
+                : (Vector2)targetWorld;
+            Vector2 dir        = targetAP - originAP;
+            float   mag        = dir.magnitude;
+            Vector2 normDir    = mag > 0.001f ? dir / mag : Vector2.up;
+            Vector2 pullBackAP = originAP - normDir * pullDist;
 
-            // ── Phase 1: Geri çekilme + scale 1.6→1 (0.2s, ease-in-out) ──
+            // Phase 1: Geri çekilme + scale 1.6→1
             float p1 = 0.2f, elapsed = 0f;
             while (elapsed < p1)
             {
                 if (attacker == null) goto Cleanup;
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p1);
-                float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t; // quadratic in-out
-                attacker.position   = Vector3.Lerp(originWorld, pullBackPos, ease);
+                float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
+                attacker.anchoredPosition = Vector2.LerpUnclamped(originAP, pullBackAP, ease);
                 float s = Mathf.Lerp(1.6f, 1f, ease);
                 attacker.localScale = new Vector3(s, s, 1f);
                 yield return null;
             }
             if (attacker == null) goto Cleanup;
-            attacker.position   = pullBackPos;
-            attacker.localScale = Vector3.one;
+            attacker.anchoredPosition = pullBackAP;
+            attacker.localScale       = Vector3.one;
 
-            // ── Phase 2: Fırlatma → hedefe (0.28s, ease-in cubic = hızlanarak) ──
+            // Phase 2: Fırlatma
             float p2 = 0.28f; elapsed = 0f;
             while (elapsed < p2)
             {
                 if (attacker == null) { onAttack?.Invoke(); goto Cleanup; }
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p2);
-                float ease = t * t * t; // ease-in cubic
-                attacker.position = Vector3.Lerp(pullBackPos, targetWorld, ease);
+                float ease = t * t * t;
+                attacker.anchoredPosition = Vector2.LerpUnclamped(pullBackAP, targetAP, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.position = targetWorld;
-            onAttack?.Invoke(); // hedefe ulaşınca saldırıyı tetikle
+            if (attacker != null) attacker.anchoredPosition = targetAP;
 
-            // ── Phase 3: Yavaşça yerine dön (0.45s, ease-out cubic) ──
+            // Hedefe ulaşınca saldırıyı tetikle + MinionView race condition'ı önle
+            attacker.GetComponent<MinionView>()?.ForceDeselect();
+            onAttack?.Invoke();
+
+            // Phase 3: Yerine dön
             float p3 = 0.45f; elapsed = 0f;
             while (elapsed < p3)
             {
                 if (attacker == null) goto Cleanup;
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p3);
-                float ease = 1f - Mathf.Pow(1f - t, 3f); // ease-out cubic
-                attacker.position = Vector3.Lerp(targetWorld, originWorld, ease);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                attacker.anchoredPosition = Vector2.LerpUnclamped(targetAP, originAP, ease);
                 yield return null;
             }
-            if (attacker != null) attacker.position = originWorld;
+            if (attacker != null) attacker.anchoredPosition = originAP;
 
             Cleanup:
             _attackAnimating = false;
@@ -402,7 +482,10 @@ namespace ForgeOfMagic.Board
             var minionEvents = (isNewTurn && snap.OpponentEvents != null)
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "minion")
                 : new List<OpponentEvent>();
-            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0);
+            var attackEvents = (isNewTurn && snap.OpponentEvents != null)
+                ? snap.OpponentEvents.FindAll(e => e.EventType == "attack")
+                : new List<OpponentEvent>();
+            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || attackEvents.Count > 0);
 
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
@@ -435,7 +518,7 @@ namespace ForgeOfMagic.Board
             bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
 
             if (hasOpponentTurnAnim)
-                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, playerDrewAfterOpponent));
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, attackEvents, playerDrewAfterOpponent));
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
@@ -611,6 +694,7 @@ namespace ForgeOfMagic.Board
 
         IEnumerator PlayOpponentTurnAnimations(GameSnapshot snap, int prevBoardCount,
                                                bool didDraw, List<OpponentEvent> minionEvents,
+                                               List<OpponentEvent> attackEvents,
                                                bool playerDrew = false)
         {
             var canvas  = GetComponentInParent<Canvas>();
@@ -786,7 +870,38 @@ namespace ForgeOfMagic.Board
                 RefreshOpponentBoard(snap);
             }
 
-            // ── 3. Sıra player'a geçti: player kartını çek ──
+            // ── 3. Opponent saldırı animasyonları ─────────
+            if (attackEvents.Count > 0)
+            {
+                if (minionEvents.Count > 0) yield return new WaitForSeconds(0.5f);
+
+                // Player hero'nun dünya pozisyonunu hedef al
+                Vector3 heroTarget = Vector3.zero;
+                if (playerHeroView != null)
+                {
+                    var heroRT = playerHeroView.GetComponent<RectTransform>();
+                    heroTarget = heroRT.TransformPoint(new Vector3(0, heroRT.rect.height * 0.5f, 0));
+                }
+
+                float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
+
+                for (int i = 0; i < attackEvents.Count; i++)
+                {
+                    // Ortadaki opponent minyonunu animasyona sok
+                    int childCount = opponentBoardZone.childCount;
+                    if (childCount == 0) break;
+                    int midIdx   = childCount / 2;
+                    var attackerRT = opponentBoardZone.GetChild(midIdx) as RectTransform;
+                    if (attackerRT == null) break;
+
+                    yield return StartCoroutine(PlayAttackMovement(attackerRT, heroTarget, oppPullDist, scaleDown: false));
+
+                    if (i < attackEvents.Count - 1)
+                        yield return new WaitForSeconds(0.4f);
+                }
+            }
+
+            // ── 4. Sıra player'a geçti: player kartını çek ──
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);

@@ -91,6 +91,15 @@ namespace ForgeOfMagic.Board
             }
         }
 
+        // Animasyon olmadan anında deselect — attack animasyonu race condition'ını önler
+        public void ForceDeselect()
+        {
+            if (!_isSelected) return;
+            _isSelected = false;
+            StopCoroutine("ScaleRoutine");
+            GetComponent<RectTransform>().localScale = Vector3.one;
+        }
+
         public void SetSelected(bool selected)
         {
             if (selected == _isSelected) return;
