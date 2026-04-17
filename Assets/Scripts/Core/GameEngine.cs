@@ -248,7 +248,7 @@ namespace ForgeOfMagic.Core
 
             // Saldırı fazı başlamadan önceki board'u kaydet (ölmüş saldırganlar animasyonda gerekli)
             _opponentBoardBeforeAttacks.Clear();
-            _opponentBoardBeforeAttacks.AddRange(_opponent.Board);
+            _opponentBoardBeforeAttacks.AddRange(_opponent.Board.ConvertAll(m => m.Clone()));
 
             // Attack with all eligible minions
             var attackers = new List<BoardMinion>(_opponent.Board);

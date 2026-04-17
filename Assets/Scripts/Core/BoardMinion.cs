@@ -28,5 +28,21 @@ namespace ForgeOfMagic.Core
             IsFrozen     = false;
             Taunt        = card.HasAbility("taunt");
         }
+
+        // Saldırı öncesi snapshot için — aynı InstanceId, tüm stat'lar kopyalanır
+        BoardMinion(BoardMinion src)
+        {
+            InstanceId   = src.InstanceId;
+            Card         = src.Card;
+            Owner        = src.Owner;
+            Health       = src.Health;
+            Attack       = src.Attack;
+            HasAttacked  = src.HasAttacked;
+            DivineShield = src.DivineShield;
+            IsFrozen     = src.IsFrozen;
+            Taunt        = src.Taunt;
+        }
+
+        public BoardMinion Clone() => new BoardMinion(this);
     }
 }
