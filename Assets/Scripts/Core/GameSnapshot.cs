@@ -32,7 +32,12 @@ namespace ForgeOfMagic.Core
         public string Name               { get; set; }
         public string ImageUrl           { get; set; }
         public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
-        public string TargetId          { get; set; }  // hedef: "hero" veya player minyon InstanceId'si
+        public string TargetId           { get; set; }  // hedef: "hero" veya player minyon InstanceId'si
+        // Hedef heroysa, bu saldırı sonrası player'ın HP/Armor değerleri (impact anında güncellenir)
+        public int    PlayerHealthAfter  { get; set; }
+        public int    PlayerArmorAfter   { get; set; }
+        // Hedef player minyonuysa, bu saldırı sonrası minyonun HP'si
+        public int    TargetHealthAfter  { get; set; }
     }
 
     public class GameSnapshot
@@ -47,5 +52,8 @@ namespace ForgeOfMagic.Core
         public List<OpponentEvent>  OpponentEvents             { get; set; }
         // Saldırı fazı başlamadan hemen önceki opponent board — ölmüş saldırganları animasyonda göstermek için
         public List<BoardMinion>    OpponentBoardBeforeAttacks { get; set; }
+        // Opponent tur başlamadan önceki player HP — animasyon boyunca başlangıç değeri olarak kullanılır
+        public int                  PlayerHealthBeforeOpponentTurn { get; set; }
+        public int                  PlayerArmorBeforeOpponentTurn  { get; set; }
     }
 }

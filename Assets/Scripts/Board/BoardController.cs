@@ -206,7 +206,8 @@ namespace ForgeOfMagic.Board
         }
 
         // Sadece hareket fazları — hem player hem opponent kullanır (localPosition tabanlı)
-        IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown)
+        // onImpact: saldırgan hedefe ulaşınca (phase 2 sonu) tetiklenir
+        IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown, System.Action onImpact = null)
         {
             Vector3 originLocal   = attacker.localPosition;
             Vector3 targetLocal   = WorldToLocalPosition(attacker, targetWorld);
@@ -241,6 +242,9 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
             if (attacker != null) attacker.localPosition = targetLocal;
+
+            // Impact: saldırgan hedefe ulaştı
+            onImpact?.Invoke();
 
             float p3 = 0.45f; elapsed = 0f;
             while (elapsed < p3)
@@ -732,6 +736,11 @@ namespace ForgeOfMagic.Board
             // Saldırı fazı başlamadan önceki board — ölmüş saldırganlar bu listede var
             var preAttackBoard = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
 
+            // Opponent saldırıları varsa hero HP'yi tur öncesi değere çek — her impact'te artımlı güncellenir.
+            // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
+            if (attackEvents.Count > 0 && playerHeroView != null)
+                playerHeroView.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
+
             // ── 1. Kart çekme animasyonu ──────────────────
             if (didDraw && opponentDeckPileRect != null && cardBackSprite != null)
             {
@@ -1021,7 +1030,33 @@ namespace ForgeOfMagic.Board
                     oppCanvas.overrideSorting = true;
                     oppCanvas.sortingOrder    = 200;
 
-                    yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false));
+                    // Impact anında HP'yi güncelle (hero veya player minyonu)
+                    System.Action onImpact = null;
+                    if (attackEvents[i].TargetId == "hero" && playerHeroView != null)
+                    {
+                        int healthAfter = attackEvents[i].PlayerHealthAfter;
+                        int armorAfter  = attackEvents[i].PlayerArmorAfter;
+                        var hero        = snap.Player.Hero;
+                        onImpact = () => playerHeroView.Refresh(hero, healthAfter, armorAfter);
+                    }
+                    else if (attackEvents[i].TargetId != "hero")
+                    {
+                        string targetMinionId    = attackEvents[i].TargetId;
+                        int    targetHealthAfter = attackEvents[i].TargetHealthAfter;
+                        onImpact = () =>
+                        {
+                            foreach (Transform child in playerBoardZone)
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                if (mv != null && mv.MinionId == targetMinionId)
+                                {
+                                    mv.UpdateHealth(targetHealthAfter);
+                                    break;
+                                }
+                            }
+                        };
+                    }
+                    yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false, onImpact));
 
                     if (oppAddedCanvas)
                     {

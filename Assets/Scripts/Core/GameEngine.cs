@@ -32,6 +32,8 @@ namespace ForgeOfMagic.Core
         readonly List<string>       _log      = new();
         readonly List<OpponentEvent> _opponentEvents = new();
         readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
+        int                          _playerHealthBeforeOppTurn = 30;
+        int                          _playerArmorBeforeOppTurn  = 0;
 
         static readonly System.Random _rng = new();
 
@@ -95,8 +97,10 @@ namespace ForgeOfMagic.Core
             Status         = _status,
             Winner         = _winner,
             Log            = _log.TakeLast(12).ToList(),
-            OpponentEvents             = new List<OpponentEvent>(_opponentEvents),
-            OpponentBoardBeforeAttacks = new List<BoardMinion>(_opponentBoardBeforeAttacks),
+            OpponentEvents                    = new List<OpponentEvent>(_opponentEvents),
+            OpponentBoardBeforeAttacks        = new List<BoardMinion>(_opponentBoardBeforeAttacks),
+            PlayerHealthBeforeOpponentTurn    = _playerHealthBeforeOppTurn,
+            PlayerArmorBeforeOpponentTurn     = _playerArmorBeforeOppTurn,
         };
 
         public bool CanPlayCard(int index)
@@ -212,6 +216,9 @@ namespace ForgeOfMagic.Core
         {
             if (_status != "active") return;
             _opponentEvents.Clear();
+            // Player'ın tur başındaki HP'sini kaydet — animasyon başlangıcında gösterilecek
+            _playerHealthBeforeOppTurn = _player.Health;
+            _playerArmorBeforeOppTurn  = _player.Armor;
 
             _opponent.MaxMana = Math.Min(_opponent.MaxMana + 1, 10);
             _opponent.Mana    = _opponent.MaxMana;
@@ -253,6 +260,7 @@ namespace ForgeOfMagic.Core
 
                 var tauntTargets = _player.Board.Where(m => m.Taunt).ToList();
                 string targetId;
+                int    targetHealthAfter = 0;
                 if (tauntTargets.Count > 0)
                 {
                     var target = tauntTargets[_rng.Next(tauntTargets.Count)];
@@ -260,6 +268,7 @@ namespace ForgeOfMagic.Core
                     Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → TAUNT {target.Card.name}({target.InstanceId}) ATK={target.Attack} HP={target.Health}");
                     DealDamageToMinion(target,  minion.Attack);
                     DealDamageToMinion(minion,  target.Attack);
+                    targetHealthAfter = target.Health; // hasar uygulandı, RemoveAll öncesi kaydet
                     Debug.Log($"[OppTurn]   after dmg → attacker HP={minion.Health}  target HP={target.Health}");
                     _log.Add($"{minion.Card.name} attacked your {target.Card.name}.");
                     LogAndRemoveDead(_player.Board,   "PLAYER");
@@ -280,6 +289,9 @@ namespace ForgeOfMagic.Core
                     ImageUrl           = minion.Card.image_url,
                     AttackerInstanceId = minion.InstanceId,
                     TargetId           = targetId,
+                    PlayerHealthAfter  = targetId == "hero" ? _player.Health : 0,
+                    PlayerArmorAfter   = targetId == "hero" ? _player.Armor  : 0,
+                    TargetHealthAfter  = targetHealthAfter,
                 });
                 Debug.Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 

@@ -162,6 +162,12 @@ namespace ForgeOfMagic.Board
         }
 
         // Animasyon olmadan anında deselect — attack animasyonu race condition'ını önler
+        // Sadece HP sayısını günceller — MinionView'ı yeniden oluşturmadan
+        public void UpdateHealth(int hp)
+        {
+            if (healthText) healthText.text = hp.ToString();
+        }
+
         public void ForceDeselect()
         {
             if (!_isSelected) return;
