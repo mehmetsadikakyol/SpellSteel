@@ -117,13 +117,12 @@ namespace ForgeOfMagic.Core
         public void AttackTarget(string targetId)
         {
             if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion! targetId={targetId}"); return; }
-            var snapBefore = CurrentSnapshot;
-            var snap = _engine.AttackTarget(_selectedMinionId, targetId);
-            if (snap.Player.Board.Count    == snapBefore?.Player.Board.Count &&
-                snap.Opponent.Board.Count  == snapBefore?.Opponent.Board.Count &&
-                snap.Opponent.Health       == snapBefore?.Opponent.Health &&
-                snap.Player.Health         == snapBefore?.Player.Health)
-                Debug.LogWarning($"[GameManager] AttackTarget had no effect — engine may have rejected it. attacker={_selectedMinionId} target={targetId}");
+            string attackerId = _selectedMinionId;
+            var snap = _engine.AttackTarget(attackerId, targetId);
+            // Engine reddettiyse saldıranın HasAttacked hâlâ false olur
+            var attackerInSnap = snap.Player.Board.Find(m => m.InstanceId == attackerId);
+            if (attackerInSnap != null && !attackerInSnap.HasAttacked)
+                Debug.LogWarning($"[GameManager] AttackTarget rejected by engine. attacker={attackerId} target={targetId}");
             ClearSelection();
             Publish(snap);
         }
@@ -133,6 +132,12 @@ namespace ForgeOfMagic.Core
             if (_engine == null) return;
             ClearSelection();
             var snap = _engine.EndTurn();
+            // Engine gerçek sonuçlarını logla — hero canı gitmiyor gibi bugları yakalamak için
+            Debug.Log($"[EndTurn] PlayerHP={snap.Player.Health}(+{snap.Player.Armor}armor) OppHP={snap.Opponent.Health}");
+            if (snap.OpponentEvents != null)
+                foreach (var ev in snap.OpponentEvents)
+                    if (ev.EventType == "attack")
+                        Debug.Log($"  [OppEvent:attack] {ev.Name}({ev.AttackerInstanceId}) → {ev.TargetId}");
             Publish(snap);
         }
 
