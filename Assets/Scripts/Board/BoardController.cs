@@ -325,9 +325,9 @@ namespace ForgeOfMagic.Board
             // Hedefe ulaşınca saldırıyı tetikle + MinionView race condition'ı önle
             var attackerMV = attacker?.GetComponent<MinionView>();
             attackerMV?.ForceDeselect();
-            int atkDamage       = attackerMV?.Attack ?? 0;
-            int counterDamage   = targetMinionView?.Attack ?? 0;
-            // Badge'ler onAttack'ten ÖNCE — Refresh opponent board'u destroy etmeden önce göster
+            int atkDamage     = attackerMV?.Attack ?? 0;
+            int counterDamage = targetMinionView?.Attack ?? 0;
+            // Badge'ler onAttack'ten ÖNCE
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
             if (counterDamage > 0) attackerMV?.ShowDamage(counterDamage);
@@ -362,6 +362,7 @@ namespace ForgeOfMagic.Board
             if (_pendingBoardRefreshSnap != null)
             {
                 RefreshPlayerBoard(_pendingBoardRefreshSnap);
+                RefreshOpponentBoard(_pendingBoardRefreshSnap);
                 _pendingBoardRefreshSnap = null;
             }
             UpdateGlows();
@@ -565,7 +566,10 @@ namespace ForgeOfMagic.Board
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
-                RefreshOpponentBoard(snap);
+                if (_attackAnimating)
+                    _pendingBoardRefreshSnap = snap; // player saldırısı bitmeden destroy etme
+                else
+                    RefreshOpponentBoard(snap);
             }
 
             RefreshBattleLog(snap);
