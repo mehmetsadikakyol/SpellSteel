@@ -28,9 +28,10 @@ namespace ForgeOfMagic.Core
 
     public class OpponentEvent
     {
-        public string EventType { get; set; }  // "minion" | "spell" | "attack"
-        public string Name      { get; set; }
-        public string ImageUrl  { get; set; }
+        public string EventType          { get; set; }  // "minion" | "spell" | "attack"
+        public string Name               { get; set; }
+        public string ImageUrl           { get; set; }
+        public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
     }
 
     public class GameSnapshot

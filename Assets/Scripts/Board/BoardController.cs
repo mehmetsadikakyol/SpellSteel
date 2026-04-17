@@ -916,11 +916,26 @@ namespace ForgeOfMagic.Board
 
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
-                    // Ortadaki opponent minyonunu animasyona sok
+                    // Saldıran minyonu InstanceId ile bul; bulamazsa ortadakini kullan
                     int childCount = opponentBoardZone.childCount;
                     if (childCount == 0) break;
-                    int midIdx   = childCount / 2;
-                    var attackerRT = opponentBoardZone.GetChild(midIdx) as RectTransform;
+
+                    RectTransform attackerRT = null;
+                    string attackerId = attackEvents[i].AttackerInstanceId;
+                    if (!string.IsNullOrEmpty(attackerId))
+                    {
+                        foreach (Transform child in opponentBoardZone)
+                        {
+                            var mv = child.GetComponent<MinionView>();
+                            if (mv != null && mv.MinionId == attackerId)
+                            {
+                                attackerRT = child as RectTransform;
+                                break;
+                            }
+                        }
+                    }
+                    if (attackerRT == null)
+                        attackerRT = opponentBoardZone.GetChild(childCount / 2) as RectTransform;
                     if (attackerRT == null) break;
 
                     // Saldıran opponent minyonu animasyon boyunca on-top

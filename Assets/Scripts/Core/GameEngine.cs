@@ -260,9 +260,10 @@ namespace ForgeOfMagic.Core
 
                 _opponentEvents.Add(new OpponentEvent
                 {
-                    EventType = "attack",
-                    Name      = minion.Card.name,
-                    ImageUrl  = minion.Card.image_url,
+                    EventType          = "attack",
+                    Name               = minion.Card.name,
+                    ImageUrl           = minion.Card.image_url,
+                    AttackerInstanceId = minion.InstanceId,
                 });
 
                 minion.HasAttacked = true;
