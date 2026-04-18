@@ -1593,6 +1593,10 @@ namespace ForgeOfMagic.Board
                 var img    = go.AddComponent<Image>();
                 img.sprite = cardBackSprite;
 
+                var shadow = go.AddComponent<UnityEngine.UI.Shadow>();
+                shadow.effectColor    = new Color(0f, 0f, 0f, 0.5f);
+                shadow.effectDistance = new Vector2(10f, -10f);
+
                 var rt = go.GetComponent<RectTransform>();
                 rt.sizeDelta        = new Vector2(cardW, cardH);
                 rt.pivot            = new Vector2(0.5f, 1f);
