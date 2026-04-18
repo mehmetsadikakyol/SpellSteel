@@ -26,7 +26,7 @@ namespace ForgeOfMagic.Board
         public HeroView opponentHeroView;
 
         [Header("HUD")]
-        public Button          endTurnButton;
+        public EndTurnButtonView endTurnButton;
         public ManaDisplay     manaDisplay;
         public TextMeshProUGUI battleLogText;
 
@@ -70,7 +70,6 @@ namespace ForgeOfMagic.Board
         bool          _attackAnimating        = false;
         GameSnapshot  _pendingBoardRefreshSnap = null;
 
-        TextMeshProUGUI _endTurnText;
 
         readonly Queue<IEnumerator> _animQueue = new Queue<IEnumerator>();
         Coroutine _animProcessor;
@@ -105,11 +104,9 @@ namespace ForgeOfMagic.Board
             InitDimOverlay();
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += UpdateGlows;
-            _endTurnText = endTurnButton.GetComponentInChildren<TextMeshProUGUI>();
-            endTurnButton.onClick.AddListener(() =>
+            endTurnButton.AddClickListener(() =>
             {
-                endTurnButton.interactable = false;
-                if (_endTurnText) _endTurnText.text = "Opponent's Turn";
+                endTurnButton.SetInteractable(false);
                 GameManager.Instance.EndTurn();
             });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
@@ -482,8 +479,7 @@ namespace ForgeOfMagic.Board
 
         void EnableEndTurnButton()
         {
-            endTurnButton.interactable = true;
-            if (_endTurnText) _endTurnText.text = "End Turn";
+            endTurnButton.SetInteractable(true);
         }
 
         IEnumerator PulseOverlay()
@@ -594,8 +590,7 @@ namespace ForgeOfMagic.Board
             SetTurnLocked(!isPlayerTurn);
             if (!isPlayerTurn)
             {
-                endTurnButton.interactable = false;
-                if (_endTurnText) _endTurnText.text = "Opponent's Turn";
+                endTurnButton.SetInteractable(false);
             }
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
