@@ -1012,10 +1012,20 @@ namespace ForgeOfMagic.Board
                             // Saldırı yok (veya veri eksik): final snapshot ile normal refresh
                             RefreshOpponentBoard(snap);
                             RefreshOpponentHand(snap);
-                            newMinionGO = opponentBoardZone.childCount > 0
-                                ? opponentBoardZone.GetChild(opponentBoardZone.childCount - 1).gameObject
-                                : null;
-                            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+                            // MinionId ile bul — deferred destroy GO'ları sona itilir, GetChild(last) güvenilmez
+                            string lastId = preAttackBoard.Count > 0 ? preAttackBoard[minionBoardIdx].InstanceId : null;
+                            foreach (Transform ch in opponentBoardZone)
+                            {
+                                if (!ch.gameObject.activeSelf) continue;
+                                var mv = ch.GetComponent<MinionView>();
+                                if (mv?.MinionId == lastId) { newMinionGO = ch.gameObject; break; }
+                            }
+                            if (newMinionGO != null)
+                            {
+                                var nv = newMinionGO.GetComponent<MinionView>();
+                                if (nv?.minionFrameShadow != null) nv.minionFrameShadow.SetActive(false);
+                                SetChildrenAlpha(newMinionGO, 0f);
+                            }
                         }
 
                         float fadeDur = 0.25f;
@@ -1031,7 +1041,12 @@ namespace ForgeOfMagic.Board
 
                         Destroy(flyGO);
                         if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
-                        if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+                        if (newMinionGO != null)
+                        {
+                            SetChildrenAlpha(newMinionGO, 1f);
+                            var nv = newMinionGO.GetComponent<MinionView>();
+                            if (nv?.minionFrameShadow != null) nv.minionFrameShadow.SetActive(true);
+                        }
                     }
                     else
                     {
@@ -1077,7 +1092,12 @@ namespace ForgeOfMagic.Board
                         }
                         Destroy(flyGO);
                         if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
-                        if (landedGO != null) SetChildrenAlpha(landedGO, 1f);
+                        if (landedGO != null)
+                        {
+                            SetChildrenAlpha(landedGO, 1f);
+                            var lv = landedGO.GetComponent<MinionView>();
+                            if (lv?.minionFrameShadow != null) lv.minionFrameShadow.SetActive(true);
+                        }
 
                         yield return new WaitForSeconds(0.5f);
                     }
@@ -1653,6 +1673,8 @@ namespace ForgeOfMagic.Board
                 var go   = Instantiate(minionPrefab, opponentBoardZone);
                 var view = go.GetComponent<MinionView>();
                 view?.Setup(minion, isOpponent: true);
+                if (view != null && view.minionFrameShadow != null)
+                    view.minionFrameShadow.SetActive(true);
                 gos.Add(go);
             }
             opponentBoardLayout?.ArrangeCards(gos);
