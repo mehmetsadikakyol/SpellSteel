@@ -19,6 +19,7 @@ namespace ForgeOfMagic.Board
         public Image                tauntBorder;
         public Button               minionButton;
         public DamageBadgeController damageBadge;
+        public GameObject           minionFrameShadow;
 
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;

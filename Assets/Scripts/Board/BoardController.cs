@@ -801,12 +801,20 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
 
-            // El ve board'u yenile
+            // El ve board'u yenile — crossfade sırasında shadow açılmasın
             RefreshHand(snap);
-            RefreshPlayerBoard(snap);
-            GameObject newMinionGO = playerBoardZone.childCount > 0
-                ? playerBoardZone.GetChild(playerBoardZone.childCount - 1).gameObject
-                : null;
+            RefreshPlayerBoard(snap, enableShadows: false);
+
+            // Deferred destroy nedeniyle childCount eski GO'ları da içerir.
+            // Yeni minyon GO'sunu MinionId ile bul (son child güvenilir değil).
+            string newMinionId = snap.Player.Board[n - 1].InstanceId;
+            GameObject newMinionGO = null;
+            foreach (Transform child in playerBoardZone)
+            {
+                if (!child.gameObject.activeSelf) continue;
+                var mv = child.GetComponent<MinionView>();
+                if (mv?.MinionId == newMinionId) { newMinionGO = child.gameObject; break; }
+            }
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
 
             // Crossfade: flying card out, minyon in
@@ -823,6 +831,8 @@ namespace ForgeOfMagic.Board
 
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+            // Crossfade bitti — tüm board minionlarının shadowunu aç
+            EnablePlayerBoardShadows();
             SetAnimLocked(false);
             UpdateGlows();
         }
@@ -1234,16 +1244,12 @@ namespace ForgeOfMagic.Board
             }
         }
 
-        void SetChildrenAlpha(GameObject go, float alpha)
+        static void SetChildrenAlpha(GameObject go, float alpha)
         {
-            foreach (var img in go.GetComponentsInChildren<Image>(true))
-            {
-                var c = img.color; img.color = new Color(c.r, c.g, c.b, alpha);
-            }
-            foreach (var tmp in go.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
-            {
-                var c = tmp.color; tmp.color = new Color(c.r, c.g, c.b, alpha);
-            }
+            if (go == null) return;
+            var cg = go.GetComponent<CanvasGroup>();
+            if (cg == null) cg = go.AddComponent<CanvasGroup>();
+            cg.alpha = alpha;
         }
 
         // ── Draw Card Animation ───────────────────────────
@@ -1612,7 +1618,7 @@ namespace ForgeOfMagic.Board
 
         // ── Boards ───────────────────────────────────────
 
-        void RefreshPlayerBoard(GameSnapshot snap)
+        void RefreshPlayerBoard(GameSnapshot snap, bool enableShadows = true)
         {
             ClearChildren(playerBoardZone);
             var gos = new List<GameObject>();
@@ -1621,9 +1627,21 @@ namespace ForgeOfMagic.Board
                 var go   = Instantiate(minionPrefab, playerBoardZone);
                 var view = go.GetComponent<MinionView>();
                 view?.Setup(minion, isOpponent: false);
+                if (enableShadows && view != null && view.minionFrameShadow != null)
+                    view.minionFrameShadow.SetActive(true);
                 gos.Add(go);
             }
             playerBoardLayout?.ArrangeCards(gos);
+        }
+
+        void EnablePlayerBoardShadows()
+        {
+            foreach (Transform child in playerBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view != null && view.minionFrameShadow != null)
+                    view.minionFrameShadow.SetActive(true);
+            }
         }
 
         void RefreshOpponentBoard(GameSnapshot snap)
