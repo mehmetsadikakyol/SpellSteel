@@ -42,6 +42,7 @@ namespace ForgeOfMagic.Board
 
         CardData             _card;
         int                  _handIndex;
+        public int           HandIndex => _handIndex;
         int                  _originalSiblingIndex;
         RectTransform        _rt;
         SaberSimpleController _saberSimple;

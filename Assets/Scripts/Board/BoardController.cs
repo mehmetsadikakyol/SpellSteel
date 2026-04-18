@@ -711,13 +711,16 @@ namespace ForgeOfMagic.Board
             var boardRT = (RectTransform)playerBoardZone;
 
             // ── El kartları: oynanan kartı gizle, kalanları kaydır ──
+            // Sibling index yerine HandIndex ile bul — seçilen kart SetAsLastSibling
+            // yapıldığından sibling index == hand index garantisi yoktur.
             var remainingHand  = new List<RectTransform>();
             var handOldPos     = new List<Vector2>();
             for (int i = 0; i < playerHandZone.childCount; i++)
             {
                 var child = playerHandZone.GetChild(i) as RectTransform;
                 if (child == null) continue;
-                if (i == playedHandIndex)
+                var cv = child.GetComponent<CardView>();
+                if (cv != null && cv.HandIndex == playedHandIndex)
                 {
                     child.gameObject.SetActive(false); // flyGO yerine geçer
                     continue;
