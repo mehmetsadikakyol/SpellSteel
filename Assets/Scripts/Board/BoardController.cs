@@ -1433,6 +1433,8 @@ namespace ForgeOfMagic.Board
                 var cardGO        = Instantiate(cardPrefab, playerHandZone);
                 var cardView      = cardGO.GetComponent<CardView>();
                 cardView?.Setup(snap.Player.Hand[i], capturedIndex);
+                if (cardView != null && cardView.minionFrameShadow != null)
+                    cardView.minionFrameShadow.SetActive(true);
                 cardObjects.Add(cardGO);
             }
 
@@ -1451,6 +1453,8 @@ namespace ForgeOfMagic.Board
                 var cardGO   = Instantiate(cardPrefab, playerHandZone);
                 var cardView = cardGO.GetComponent<CardView>();
                 cardView?.Setup(snap.Player.Hand[i], i);
+                if (cardView != null && cardView.minionFrameShadow != null)
+                    cardView.minionFrameShadow.SetActive(true);
                 cardObjects.Add(cardGO);
             }
 

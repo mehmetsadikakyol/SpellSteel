@@ -18,6 +18,7 @@ namespace ForgeOfMagic.Board
         public Image           artImage;
         public Image           cardFrame;
         public Button          cardButton;
+        public GameObject      minionFrameShadow;
 
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
@@ -121,6 +122,7 @@ namespace ForgeOfMagic.Board
 
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
+            minionFrameShadow?.SetActive(false);
 
             if (_card.CardType == CardType.Minion && _saberSimple != null)
             {
@@ -147,6 +149,7 @@ namespace ForgeOfMagic.Board
             transform.SetSiblingIndex(_originalSiblingIndex);
             AnimateScale(Vector3.one);
             _saberSimple?.SetActive(false);
+            minionFrameShadow?.SetActive(true);
             if (_currentSelected == this) _currentSelected = null;
         }
 
