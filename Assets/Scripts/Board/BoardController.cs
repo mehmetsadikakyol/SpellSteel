@@ -879,30 +879,43 @@ namespace ForgeOfMagic.Board
                     Vector3 startWorld;
                     var oppHandRemaining = new List<RectTransform>();
                     var oppHandOldPos    = new List<Vector2>();
+                    GameObject hiddenCard = null;
 
-                    if (opponentHandZone != null && opponentHandZone.childCount > 0)
+                    if (opponentHandZone != null)
                     {
-                        int midIdx   = opponentHandZone.childCount / 2;
-                        var handCard = opponentHandZone.GetChild(midIdx);
-                        startWorld   = handCard.position;
-                        handCard.gameObject.SetActive(false);
+                        // Sadece aktif kartlar arasından ortadakini seç (önceki iterasyonun gizledikleri sayılmasın)
+                        var activeCards = new List<Transform>();
+                        for (int j = 0; j < opponentHandZone.childCount; j++)
+                        {
+                            var c = opponentHandZone.GetChild(j);
+                            if (c.gameObject.activeSelf) activeCards.Add(c);
+                        }
 
-                        // Kalan el kartları
+                        if (activeCards.Count > 0)
+                        {
+                            var handCard = activeCards[activeCards.Count / 2];
+                            startWorld   = handCard.position;
+                            handCard.gameObject.SetActive(false);
+                            hiddenCard   = handCard.gameObject;
+                        }
+                        else
+                        {
+                            startWorld = ((RectTransform)opponentHandZone).position;
+                        }
+
+                        // Kalan aktif kartlar
                         for (int j = 0; j < opponentHandZone.childCount; j++)
                         {
                             var child = opponentHandZone.GetChild(j) as RectTransform;
                             if (child == null || !child.gameObject.activeSelf) continue;
                             oppHandRemaining.Add(child);
-                            oppHandOldPos.Add(child.anchoredPosition);
                         }
                         oppHandRemaining.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
                         oppHandOldPos = oppHandRemaining.ConvertAll(r => r.anchoredPosition);
                     }
                     else
                     {
-                        startWorld = opponentHandZone != null
-                            ? ((RectTransform)opponentHandZone).position
-                            : boardRT.position + Vector3.up * 300f;
+                        startWorld = boardRT.position + Vector3.up * 300f;
                     }
 
                     // Kalan el kartları için hedef pozisyonlar
@@ -1007,6 +1020,7 @@ namespace ForgeOfMagic.Board
                         }
 
                         Destroy(flyGO);
+                        if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
                         if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
                     }
                     else
@@ -1052,6 +1066,7 @@ namespace ForgeOfMagic.Board
                             yield return null;
                         }
                         Destroy(flyGO);
+                        if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
                         if (landedGO != null) SetChildrenAlpha(landedGO, 1f);
 
                         yield return new WaitForSeconds(0.5f);
