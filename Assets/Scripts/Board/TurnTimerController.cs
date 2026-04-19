@@ -11,9 +11,12 @@ namespace ForgeOfMagic.Board
         public float totalTime = 75f;
 
         [Header("References")]
-        public Image           timerImage;      // kum saati sprite'ını gösterir
-        public Sprite[]        frames;          // Sprite Editor'dan slice edilmiş 8 frame (0=dolu → 7=boş)
-        public TextMeshProUGUI countdownText;   // son 10s sayı göstergesi
+        // İki üst üste Image — imageA alt katman, imageB üst katman.
+        // imageB, imageA'nın üstünde (hierarchy'de sonra) olmalı.
+        public Image           imageA;          // mevcut frame
+        public Image           imageB;          // sonraki frame (crossfade hedefi)
+        public Sprite[]        frames;          // 0 = dolu → son = boş
+        public TextMeshProUGUI countdownText;
         public GameObject      countdownPanel;
         public AudioSource     audioSource;
         public AudioClip       tickClip;
@@ -65,12 +68,12 @@ namespace ForgeOfMagic.Board
 
             ApplyFrame();
 
-            // Son 10 saniye: sayı göster + tık sesi
+            // Son 10 saniye: sayı + tık
             if (_remaining <= 10f)
             {
                 int whole = Mathf.CeilToInt(_remaining);
                 if (countdownPanel) countdownPanel.SetActive(true);
-                if (countdownText) countdownText.text = whole.ToString();
+                if (countdownText)  countdownText.text = whole.ToString();
 
                 if (whole != _lastTickSecond)
                 {
@@ -89,11 +92,28 @@ namespace ForgeOfMagic.Board
 
         void ApplyFrame()
         {
-            if (timerImage == null || frames == null || frames.Length == 0) return;
+            if (imageA == null || imageB == null || frames == null || frames.Length == 0) return;
 
-            float ratio      = totalTime > 0f ? _remaining / totalTime : 0f;         // 1=dolu 0=boş
-            int   frameIndex = Mathf.Clamp((int)((1f - ratio) * frames.Length), 0, frames.Length - 1);
-            timerImage.sprite = frames[frameIndex];
+            // ratio: 1=dolu, 0=boş
+            float ratio    = totalTime > 0f ? _remaining / totalTime : 0f;
+            // framePos: 0.0 = ilk frame, frames.Length-1 = son frame
+            float framePos = (1f - ratio) * (frames.Length - 1);
+
+            int indexA = Mathf.Clamp(Mathf.FloorToInt(framePos), 0, frames.Length - 1);
+            int indexB = Mathf.Clamp(indexA + 1,                  0, frames.Length - 1);
+            float t    = framePos - indexA; // 0→1 arası blend oranı
+
+            imageA.sprite = frames[indexA];
+            imageB.sprite = frames[indexB];
+
+            SetAlpha(imageA, 1f - t);
+            SetAlpha(imageB, t);
+        }
+
+        static void SetAlpha(Image img, float a)
+        {
+            var c = img.color;
+            img.color = new Color(c.r, c.g, c.b, a);
         }
     }
 }
