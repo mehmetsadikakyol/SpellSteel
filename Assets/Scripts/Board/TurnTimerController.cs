@@ -20,10 +20,15 @@ namespace ForgeOfMagic.Board
         public GameObject      countdownPanel;
         public AudioSource     audioSource;
         public AudioClip       tickClip;
+        public AudioClip       finishClip;
+
+        static readonly Color ColorNormal = Color.white;
+        static readonly Color ColorUrgent = new Color(1f, 0.15f, 0.1f);
 
         float _remaining;
         bool  _running;
-        int   _lastTickSecond = -1;
+        int   _lastTickSecond  = -1;
+        bool  _finishPlayed    = false;
 
         // ── Public API ────────────────────────────────────────────────────
 
@@ -32,6 +37,7 @@ namespace ForgeOfMagic.Board
             _remaining      = totalTime;
             _running        = true;
             _lastTickSecond = -1;
+            _finishPlayed   = false;
             gameObject.SetActive(true);
             if (countdownPanel) countdownPanel.SetActive(false);
             ApplyFrame();
@@ -62,6 +68,18 @@ namespace ForgeOfMagic.Board
                 _remaining = 0f;
                 _running   = false;
                 ApplyFrame();
+                // 0 göster
+                if (countdownPanel) countdownPanel.SetActive(true);
+                if (countdownText)
+                {
+                    countdownText.text  = "0";
+                    countdownText.color = ColorUrgent;
+                }
+                if (!_finishPlayed && audioSource && finishClip)
+                {
+                    _finishPlayed = true;
+                    audioSource.PlayOneShot(finishClip);
+                }
                 GameManager.Instance?.EndTurn();
                 return;
             }
@@ -73,7 +91,11 @@ namespace ForgeOfMagic.Board
             {
                 int whole = Mathf.CeilToInt(_remaining);
                 if (countdownPanel) countdownPanel.SetActive(true);
-                if (countdownText)  countdownText.text = whole.ToString();
+                if (countdownText)
+                {
+                    countdownText.text  = whole.ToString();
+                    countdownText.color = _remaining <= 5f ? ColorUrgent : ColorNormal;
+                }
 
                 if (whole != _lastTickSecond)
                 {
@@ -85,6 +107,7 @@ namespace ForgeOfMagic.Board
             else
             {
                 if (countdownPanel) countdownPanel.SetActive(false);
+                if (countdownText)  countdownText.color = ColorNormal;
             }
         }
 
