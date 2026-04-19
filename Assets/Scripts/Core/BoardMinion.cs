@@ -24,9 +24,9 @@ namespace ForgeOfMagic.Core
             Health       = card.health;
             Attack       = card.attack;
             HasAttacked  = true;   // summoning sickness — charge overrides
-            DivineShield = card.HasAbility("divine_shield");
+            DivineShield = card.HasAbility("aegis");
             IsFrozen     = false;
-            Taunt        = card.HasAbility("taunt");
+            Taunt        = card.HasAbility("guard");
         }
 
         // Saldırı öncesi snapshot için — aynı InstanceId, tüm stat'lar kopyalanır

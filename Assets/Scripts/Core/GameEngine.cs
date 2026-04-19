@@ -124,7 +124,7 @@ namespace ForgeOfMagic.Core
             if (card.CardType == CardType.Minion)
             {
                 var minion = new BoardMinion(card, "player");
-                if (card.HasAbility("charge")) minion.HasAttacked = false;
+                if (card.HasAbility("rush")) minion.HasAttacked = false;
                 _player.Board.Add(minion);
                 Debug.Log($"[Board+] PLAYER minion ADDED: {card.name} id={minion.InstanceId} | PlayerBoard=[{string.Join(", ", _player.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"You played {card.name}.");
@@ -310,7 +310,7 @@ namespace ForgeOfMagic.Core
             if (card.CardType == CardType.Minion && _opponent.Board.Count < 7)
             {
                 var minion = new BoardMinion(card, "opponent");
-                if (card.HasAbility("charge")) minion.HasAttacked = false;
+                if (card.HasAbility("rush")) minion.HasAttacked = false;
                 _opponent.Board.Add(minion);
                 Debug.Log($"[Board+] OPPONENT minion ADDED: {card.name} id={minion.InstanceId} | OppBoard=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"Opponent played {card.name}.");
@@ -363,7 +363,7 @@ namespace ForgeOfMagic.Core
 
         void ApplyBattlecry(CardData card, string sourceId)
         {
-            var bc = card.special_abilities.Find(a => a.type == "battlecry");
+            var bc = card.special_abilities.Find(a => a.type == "warcry");
             if (bc == null) return;
 
             var others = _player.Board.Where(m => m.InstanceId != sourceId).ToList();
@@ -373,12 +373,12 @@ namespace ForgeOfMagic.Core
             {
                 var t = others[_rng.Next(others.Count)];
                 t.Attack += val; t.Health += val;
-                _log.Add($"Battlecry: {t.Card.name} gained +{val}/+{val}.");
+                _log.Add($"Warcry: {t.Card.name} gained +{val}/+{val}.");
             }
             else if (bc.target == "all_friendly" && others.Count > 0)
             {
                 foreach (var m in others) { m.Attack += val; m.Health += val; }
-                _log.Add($"Battlecry: All friendly minions gained +{val}/+{val}.");
+                _log.Add($"Warcry: All friendly minions gained +{val}/+{val}.");
             }
         }
 
@@ -399,7 +399,7 @@ namespace ForgeOfMagic.Core
         void DealDamageToMinion(BoardMinion m, int dmg)
         {
             if (dmg <= 0) return;
-            if (m.DivineShield) { m.DivineShield = false; _log.Add($"{m.Card.name}'s Divine Shield absorbed the hit."); return; }
+            if (m.DivineShield) { m.DivineShield = false; _log.Add($"{m.Card.name}'s Aegis absorbed the hit."); return; }
             m.Health -= dmg;
         }
 
