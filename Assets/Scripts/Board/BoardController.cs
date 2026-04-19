@@ -26,9 +26,10 @@ namespace ForgeOfMagic.Board
         public HeroView opponentHeroView;
 
         [Header("HUD")]
-        public EndTurnButtonView endTurnButton;
-        public ManaDisplay     manaDisplay;
-        public TextMeshProUGUI battleLogText;
+        public EndTurnButtonView    endTurnButton;
+        public ManaDisplay          manaDisplay;
+        public TextMeshProUGUI      battleLogText;
+        public TurnTimerController  turnTimer;
 
         [Header("Play Zone")]
         public Button playerBoardDropZone;
@@ -107,6 +108,7 @@ namespace ForgeOfMagic.Board
             endTurnButton.AddClickListener(() =>
             {
                 endTurnButton.SetInteractable(false);
+                turnTimer?.StopTimer();
                 GameManager.Instance.EndTurn();
             });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
@@ -480,6 +482,7 @@ namespace ForgeOfMagic.Board
         void EnableEndTurnButton()
         {
             endTurnButton.SetInteractable(true);
+            turnTimer?.StartTimer();
         }
 
         IEnumerator PulseOverlay()
@@ -591,6 +594,7 @@ namespace ForgeOfMagic.Board
             if (!isPlayerTurn)
             {
                 endTurnButton.SetInteractable(false);
+                turnTimer?.HideTimer();
             }
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
