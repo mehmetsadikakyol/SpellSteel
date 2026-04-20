@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -8,6 +9,13 @@ using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
+    [System.Serializable]
+    public struct AbilityIconEntry
+    {
+        public string type;   // "shadow" | "guard" | "aegis" | "dirge" | "frenzy" | "rush" | "warcry"
+        public Sprite icon;
+    }
+
     public class MinionView : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         [Header("UI")]
@@ -24,6 +32,12 @@ namespace ForgeOfMagic.Board
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
 
+        [Header("Ability Icons")]
+        public AbilityIconEntry[] abilityIcons;
+        public float   abilityIconSize    = 18f;
+        public float   abilityIconSpacing = 2f;
+        public Vector2 abilityIconOffset  = new Vector2(-2f, -2f);
+
         BoardMinion           _minion;
         bool                  _isOpponent;
         SaberGlowController   _saberGlow;
@@ -36,7 +50,6 @@ namespace ForgeOfMagic.Board
         Coroutine             _longPressCoroutine;
         GameObject            _cardPreview;
         bool                  _suppressNextClick;
-        GameObject            _shadowIndicatorGO;
 
         public string MinionId  => _minion?.InstanceId;
         public int    Attack    => _minion?.Attack ?? 0;
@@ -82,12 +95,9 @@ namespace ForgeOfMagic.Board
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(!hiddenByShadow && minion.DivineShield);
             if (tauntBorder)      tauntBorder.gameObject.SetActive(!hiddenByShadow && minion.Taunt);
 
-            // Player kendi shadow minyonunu görmeli ama hafif mor tint alır + 👁 ikonu
-            if (!isOpponent && minion.Shadow)
-            {
-                if (artImage != null) artImage.color = new Color(0.75f, 0.6f, 1f);
-                CreateShadowIndicator();
-            }
+            // Player kendi shadow minyonunu görmeli ama hafif mor tint alır
+            if (!isOpponent && minion.Shadow && artImage != null)
+                artImage.color = new Color(0.75f, 0.6f, 1f);
 
             ApplyShadowTint(minion.Shadow);
 
@@ -102,6 +112,8 @@ namespace ForgeOfMagic.Board
             // Summoning sickness: charge yoksa uyku animasyonu
             if (!isOpponent && minion.HasAttacked)
                 StartCoroutine(SleepLoop());
+
+            RefreshAbilityIcons(hiddenByShadow);
         }
 
         void OnPlayerMinionClicked()
@@ -322,43 +334,122 @@ namespace ForgeOfMagic.Board
             if (tauntBorder)      tauntBorder.gameObject.SetActive(_minion.Taunt);
             if (artImage != null && !string.IsNullOrEmpty(_minion.Card.image_url))
                 ImageLoader.Instance?.LoadImage(_minion.Card.image_url, artImage);
+            RefreshAbilityIcons(false);
         }
 
-        // Oyuncunun kendi shadow minyonunda sol üstte mor rozet oluşturur (emoji font gerekmez)
-        void CreateShadowIndicator()
-        {
-            if (_shadowIndicatorGO != null) return;
-            _shadowIndicatorGO = new GameObject("ShadowIndicator");
-            _shadowIndicatorGO.transform.SetParent(transform, false);
-            _shadowIndicatorGO.transform.SetAsLastSibling();
+        // ── Ability Icons ─────────────────────────────────
 
-            // Mor arka plan (Image — font atlas gerekmez, her zaman görünür)
-            var bg = _shadowIndicatorGO.AddComponent<Image>();
-            bg.color = new Color(0.5f, 0.15f, 0.85f, 0.92f);
+        void RefreshAbilityIcons(bool hiddenByShadow)
+        {
+            // Önceki ikonları temizle
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var c = transform.GetChild(i);
+                if (c.name.StartsWith("AbilityIcon_")) Destroy(c.gameObject);
+            }
+
+            if (_minion == null) return;
+
+            // Hangi özellikler gösterilecek?
+            var slots = new List<(string type, string label)>();
+
+            if (hiddenByShadow)
+            {
+                // Rakip gizli minyon: sadece shadow ikonu
+                if (_minion.Shadow) slots.Add(("shadow", "Shadow"));
+            }
+            else
+            {
+                if (_minion.Shadow)                  slots.Add(("shadow", "Shadow"));
+                if (_minion.Taunt)                   slots.Add(("guard",  "Guard"));
+                if (_minion.DivineShield)            slots.Add(("aegis",  "Aegis"));
+                if (_minion.Card.HasAbility("dirge"))  slots.Add(("dirge",  "Dirge"));
+                if (_minion.Frenzy)                   slots.Add(("frenzy", "Frenzy"));
+                if (_minion.Card.HasAbility("rush"))   slots.Add(("rush",   "Rush"));
+                if (_minion.Card.HasAbility("warcry")) slots.Add(("warcry", "Warcry"));
+            }
+
+            float sz  = abilityIconSize;
+            float gap = abilityIconSpacing;
+
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var (type, label) = slots[i];
+                var sprite = GetAbilitySprite(type);
+                if (sprite == null) continue;   // sprite atanmamışsa gösterme
+
+                var go = new GameObject($"AbilityIcon_{type}");
+                go.transform.SetParent(transform, false);
+                go.transform.SetAsLastSibling();
+
+                var img            = go.AddComponent<Image>();
+                img.sprite         = sprite;
+                img.preserveAspect = true;
+                img.raycastTarget  = true;
+
+                var rt              = go.GetComponent<RectTransform>();
+                rt.sizeDelta        = new Vector2(sz, sz);
+                rt.pivot            = new Vector2(1f, 1f);
+                rt.anchorMin        = new Vector2(1f, 1f);
+                rt.anchorMax        = new Vector2(1f, 1f);
+                rt.anchoredPosition = abilityIconOffset + new Vector2(0f, -i * (sz + gap));
+
+                AddIconTooltip(go, label);
+            }
+        }
+
+        Sprite GetAbilitySprite(string type)
+        {
+            if (abilityIcons == null) return null;
+            foreach (var e in abilityIcons)
+                if (e.type == type) return e.icon;
+            return null;
+        }
+
+        void AddIconTooltip(GameObject iconGO, string label)
+        {
+            // Tooltip container (gizli, hover'da açılır)
+            var tipGO = new GameObject("Tooltip");
+            tipGO.transform.SetParent(iconGO.transform, false);
+            tipGO.SetActive(false);
+
+            var bg         = tipGO.AddComponent<Image>();
+            bg.color       = new Color(0.05f, 0.05f, 0.05f, 0.82f);
             bg.raycastTarget = false;
 
-            var rt = _shadowIndicatorGO.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(20f, 20f);
-            rt.pivot     = new Vector2(0f, 1f);
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(3f, -3f);
+            var tipRT           = tipGO.GetComponent<RectTransform>();
+            tipRT.pivot         = new Vector2(1f, 0.5f);
+            tipRT.anchorMin     = new Vector2(0f, 0.5f);
+            tipRT.anchorMax     = new Vector2(0f, 0.5f);
+            tipRT.anchoredPosition = new Vector2(-3f, 0f);
+            tipRT.sizeDelta     = new Vector2(54f, 16f);
 
-            // "S" harfi — temel Latin, tüm TMP fontlarında mevcuttur
-            var textGO = new GameObject("ShadowLabel");
-            textGO.transform.SetParent(_shadowIndicatorGO.transform, false);
+            var textGO        = new GameObject("Label");
+            textGO.transform.SetParent(tipGO.transform, false);
             var tmp           = textGO.AddComponent<TextMeshProUGUI>();
-            tmp.text          = "S";
-            tmp.fontSize      = 13f;
+            tmp.text          = label;
+            tmp.fontSize      = 9f;
             tmp.fontStyle     = FontStyles.Bold;
-            tmp.alignment     = TextAlignmentOptions.Center;
+            tmp.alignment     = TextAlignmentOptions.MidlineRight;
             tmp.color         = Color.white;
             tmp.raycastTarget = false;
             var trt           = textGO.GetComponent<RectTransform>();
             trt.anchorMin     = Vector2.zero;
             trt.anchorMax     = Vector2.one;
-            trt.offsetMin     = Vector2.zero;
-            trt.offsetMax     = Vector2.zero;
+            trt.offsetMin     = new Vector2(4f, 0f);
+            trt.offsetMax     = new Vector2(-4f, 0f);
+
+            // Hover eventleri
+            var trigger    = iconGO.AddComponent<EventTrigger>();
+            var captured   = tipGO;
+
+            var onEnter    = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            onEnter.callback.AddListener(_ => captured.SetActive(true));
+            trigger.triggers.Add(onEnter);
+
+            var onExit     = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            onExit.callback.AddListener(_ => captured.SetActive(false));
+            trigger.triggers.Add(onExit);
         }
 
         public void SetAttackTarget(bool isTarget)
