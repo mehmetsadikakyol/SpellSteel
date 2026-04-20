@@ -450,6 +450,33 @@ namespace ForgeOfMagic.Board
         // Her iki board'ı paralel slide eder, sonra full refresh yapar (stats/sleep doğruluğu için)
         IEnumerator SlideThenRefreshBothBoards(GameSnapshot snap)
         {
+            // ── Faz A: Doğrudan savaştan ölen minyonlar (dirge öncesi) ──
+            var combatDeadOpp    = snap.CombatDeadOpponentIds ?? new List<string>();
+            var combatDeadPlayer = snap.CombatDeadPlayerIds   ?? new List<string>();
+            bool anyCombatDead   = false;
+
+            foreach (Transform child in opponentBoardZone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv != null && combatDeadOpp.Contains(mv.MinionId))
+                { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
+            }
+            foreach (Transform child in playerBoardZone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv != null && combatDeadPlayer.Contains(mv.MinionId))
+                { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
+            }
+            if (anyCombatDead) yield return new WaitForSeconds(0.3f);
+
+            // ── Faz B: Dirge hasar rozeti — hedef minyonlar hâlâ sahada ──
+            if (snap.DirgeEvents?.Count > 0)
+            {
+                ShowDirgeBadges(snap);
+                yield return new WaitForSeconds(0.85f);
+            }
+
+            // ── Faz C: Dirge kurbanları + hayatta kalanları kaydır ──
             var c1 = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
             var c2 = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
             yield return c1;
@@ -1194,6 +1221,13 @@ namespace ForgeOfMagic.Board
                     int oppAtkDamage  = attackerData?.Attack ?? 0;
                     var attackerMV    = attackerRT.GetComponent<MinionView>();
 
+                    // Shadow minyonu saldırmadan önce kendini açar — ölse bile reveal görünür
+                    if (attackerData != null && attackerData.Shadow)
+                    {
+                        attackerMV?.Reveal();
+                        yield return new WaitForSeconds(0.5f);
+                    }
+
                     // Impact anında HP'yi güncelle + badge'leri göster
                     System.Action onImpact = null;
                     if (attackEvents[i].TargetId == "hero" && playerHeroView != null)
@@ -1250,11 +1284,39 @@ namespace ForgeOfMagic.Board
                 }
             }
 
-            // ── 4+5. Board'ları slide animasyonuyla güncelle ──────────────────────
+            // ── 4+5. Board'ları faz faz güncelle ────────────────────────────────
             {
+                if (attackEvents.Count > 0) RefreshOpponentHand(snap);
+
+                // Faz A: Doğrudan savaştan ölen minyonlar
+                var combatDeadOpp    = snap.CombatDeadOpponentIds ?? new List<string>();
+                var combatDeadPlayer = snap.CombatDeadPlayerIds   ?? new List<string>();
+                bool anyCombatDead   = false;
+
+                foreach (Transform child in opponentBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv != null && combatDeadOpp.Contains(mv.MinionId))
+                    { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
+                }
+                foreach (Transform child in playerBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv != null && combatDeadPlayer.Contains(mv.MinionId))
+                    { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
+                }
+                if (anyCombatDead) yield return new WaitForSeconds(0.3f);
+
+                // Faz B: Dirge hasar rozeti — hedef minyonlar hâlâ sahada
+                if (snap.DirgeEvents?.Count > 0)
+                {
+                    ShowDirgeBadges(snap);
+                    yield return new WaitForSeconds(0.85f);
+                }
+
+                // Faz C: Dirge kurbanları + hayatta kalanları kaydır
                 var slideOpp    = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 var slidePlayer = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
-                if (attackEvents.Count > 0) RefreshOpponentHand(snap);
                 yield return slideOpp;
                 yield return slidePlayer;
                 RefreshOpponentBoard(snap);
@@ -1685,6 +1747,37 @@ namespace ForgeOfMagic.Board
                 gos.Add(go);
             }
             opponentBoardLayout?.ArrangeCards(gos);
+        }
+
+        // ── Dirge Badges ─────────────────────────────────
+
+        void ShowDirgeBadges(GameSnapshot snap)
+        {
+            if (snap.DirgeEvents == null || snap.DirgeEvents.Count == 0) return;
+            foreach (var de in snap.DirgeEvents)
+            {
+                if (de.TargetId == "player_hero")
+                {
+                    playerHeroView?.ShowDamage(de.Damage);
+                }
+                else if (de.TargetId == "opponent_hero")
+                {
+                    opponentHeroView?.ShowDamage(de.Damage);
+                }
+                else
+                {
+                    foreach (Transform child in playerBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && mv.MinionId == de.TargetId) { mv.ShowDamage(de.Damage); break; }
+                    }
+                    foreach (Transform child in opponentBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && mv.MinionId == de.TargetId) { mv.ShowDamage(de.Damage); break; }
+                    }
+                }
+            }
         }
 
         // ── Battle Log ───────────────────────────────────

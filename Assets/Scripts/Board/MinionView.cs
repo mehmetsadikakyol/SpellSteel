@@ -36,6 +36,7 @@ namespace ForgeOfMagic.Board
         Coroutine             _longPressCoroutine;
         GameObject            _cardPreview;
         bool                  _suppressNextClick;
+        GameObject            _shadowIndicatorGO;
 
         public string MinionId  => _minion?.InstanceId;
         public int    Attack    => _minion?.Attack ?? 0;
@@ -73,24 +74,20 @@ namespace ForgeOfMagic.Board
 
             bool hiddenByShadow = isOpponent && minion.Shadow;
 
-            // Shadow'daki rakip minyonun stat ve görseli gizlenir
             if (hiddenByShadow)
-            {
-                if (attackText) attackText.gameObject.SetActive(false);
-                if (healthText) healthText.gameObject.SetActive(false);
-                if (artImage)   artImage.color = new Color(0.15f, 0.05f, 0.25f);  // koyu mor
-            }
+                ApplyShadowHide();
             else
-            {
-                if (attackText) attackText.gameObject.SetActive(true);
-                if (healthText) healthText.gameObject.SetActive(true);
-                if (artImage)   artImage.color = Color.white;
-                ApplyStat(attackText, minion.Attack, minion.Card.attack);
-                ApplyStat(healthText, minion.Health, minion.Card.health);
-            }
+                ApplyShadowReveal();
 
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(!hiddenByShadow && minion.DivineShield);
             if (tauntBorder)      tauntBorder.gameObject.SetActive(!hiddenByShadow && minion.Taunt);
+
+            // Player kendi shadow minyonunu görmeli ama hafif mor tint alır + 👁 ikonu
+            if (!isOpponent && minion.Shadow)
+            {
+                if (artImage != null) artImage.color = new Color(0.75f, 0.6f, 1f);
+                CreateShadowIndicator();
+            }
 
             ApplyShadowTint(minion.Shadow);
 
@@ -288,6 +285,80 @@ namespace ForgeOfMagic.Board
         {
             if (minionFrame == null) return;
             minionFrame.color = inShadow ? ColShadow : Color.white;
+        }
+
+        // Rakip shadow minyonu: art koyu mor, stat metinleri gizli
+        void ApplyShadowHide()
+        {
+            if (artImage != null) artImage.color = new Color(0.18f, 0.06f, 0.4f);
+            if (attackText != null) attackText.gameObject.SetActive(false);
+            if (healthText != null) healthText.gameObject.SetActive(false);
+        }
+
+        // Normal görünüm: art beyaz (resim yüklenir), stat metinleri açık
+        void ApplyShadowReveal()
+        {
+            if (artImage != null) artImage.color = Color.white;
+            if (attackText != null)
+            {
+                attackText.gameObject.SetActive(true);
+                if (_minion != null) ApplyStat(attackText, _minion.Attack, _minion.Card.attack);
+            }
+            if (healthText != null)
+            {
+                healthText.gameObject.SetActive(true);
+                if (_minion != null) ApplyStat(healthText, _minion.Health, _minion.Card.health);
+            }
+        }
+
+        // Saldırı animasyonundan önce rakip shadow minyonunu görünür hale getirir
+        public void Reveal()
+        {
+            if (_minion == null) return;
+            _minion.Shadow = false;
+            ApplyShadowTint(false);
+            ApplyShadowReveal();
+            if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(_minion.DivineShield);
+            if (tauntBorder)      tauntBorder.gameObject.SetActive(_minion.Taunt);
+            if (artImage != null && !string.IsNullOrEmpty(_minion.Card.image_url))
+                ImageLoader.Instance?.LoadImage(_minion.Card.image_url, artImage);
+        }
+
+        // Oyuncunun kendi shadow minyonunda sol üstte mor rozet oluşturur (emoji font gerekmez)
+        void CreateShadowIndicator()
+        {
+            if (_shadowIndicatorGO != null) return;
+            _shadowIndicatorGO = new GameObject("ShadowIndicator");
+            _shadowIndicatorGO.transform.SetParent(transform, false);
+            _shadowIndicatorGO.transform.SetAsLastSibling();
+
+            // Mor arka plan (Image — font atlas gerekmez, her zaman görünür)
+            var bg = _shadowIndicatorGO.AddComponent<Image>();
+            bg.color = new Color(0.5f, 0.15f, 0.85f, 0.92f);
+            bg.raycastTarget = false;
+
+            var rt = _shadowIndicatorGO.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(20f, 20f);
+            rt.pivot     = new Vector2(0f, 1f);
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(3f, -3f);
+
+            // "S" harfi — temel Latin, tüm TMP fontlarında mevcuttur
+            var textGO = new GameObject("ShadowLabel");
+            textGO.transform.SetParent(_shadowIndicatorGO.transform, false);
+            var tmp           = textGO.AddComponent<TextMeshProUGUI>();
+            tmp.text          = "S";
+            tmp.fontSize      = 13f;
+            tmp.fontStyle     = FontStyles.Bold;
+            tmp.alignment     = TextAlignmentOptions.Center;
+            tmp.color         = Color.white;
+            tmp.raycastTarget = false;
+            var trt           = textGO.GetComponent<RectTransform>();
+            trt.anchorMin     = Vector2.zero;
+            trt.anchorMax     = Vector2.one;
+            trt.offsetMin     = Vector2.zero;
+            trt.offsetMax     = Vector2.zero;
         }
 
         public void SetAttackTarget(bool isTarget)

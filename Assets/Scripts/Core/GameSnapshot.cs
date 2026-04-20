@@ -26,6 +26,13 @@ namespace ForgeOfMagic.Core
         public int               HandCount { get; set; }
     }
 
+    public class DirgeEvent
+    {
+        public string TargetId   { get; set; }  // "player_hero" | "opponent_hero" | minionInstanceId
+        public string TargetSide { get; set; }  // "player" | "opponent"
+        public int    Damage     { get; set; }
+    }
+
     public class OpponentEvent
     {
         public string EventType          { get; set; }  // "minion" | "spell" | "attack"
@@ -55,5 +62,9 @@ namespace ForgeOfMagic.Core
         // Opponent tur başlamadan önceki player HP — animasyon boyunca başlangıç değeri olarak kullanılır
         public int                  PlayerHealthBeforeOpponentTurn { get; set; }
         public int                  PlayerArmorBeforeOpponentTurn  { get; set; }
+        public List<DirgeEvent>     DirgeEvents                    { get; set; }
+        // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için
+        public List<string>         CombatDeadPlayerIds            { get; set; }
+        public List<string>         CombatDeadOpponentIds          { get; set; }
     }
 }

@@ -32,6 +32,9 @@ namespace ForgeOfMagic.Core
         readonly List<string>       _log      = new();
         readonly List<OpponentEvent> _opponentEvents = new();
         readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
+        readonly List<DirgeEvent>    _dirgeEvents              = new();
+        readonly List<string>        _combatDeadPlayerIds      = new();
+        readonly List<string>        _combatDeadOpponentIds    = new();
         int                          _playerHealthBeforeOppTurn = 30;
         int                          _playerArmorBeforeOppTurn  = 0;
 
@@ -101,6 +104,9 @@ namespace ForgeOfMagic.Core
             OpponentBoardBeforeAttacks        = new List<BoardMinion>(_opponentBoardBeforeAttacks),
             PlayerHealthBeforeOpponentTurn    = _playerHealthBeforeOppTurn,
             PlayerArmorBeforeOpponentTurn     = _playerArmorBeforeOppTurn,
+            DirgeEvents                       = new List<DirgeEvent>(_dirgeEvents),
+            CombatDeadPlayerIds               = new List<string>(_combatDeadPlayerIds),
+            CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
         };
 
         public bool CanPlayCard(int index)
@@ -149,6 +155,9 @@ namespace ForgeOfMagic.Core
 
         public GameSnapshot AttackTarget(string attackerInstanceId, string targetId)
         {
+            _dirgeEvents.Clear();
+            _combatDeadPlayerIds.Clear();
+            _combatDeadOpponentIds.Clear();
             if (!CanAttack(attackerInstanceId)) return Snapshot();
 
             var attacker       = _player.Board.Find(m => m.InstanceId == attackerInstanceId);
@@ -193,6 +202,9 @@ namespace ForgeOfMagic.Core
 
                 var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
                 var deadPlayer   = _player.Board.FindAll(m => m.Health <= 0);
+                // Capture combat dead BEFORE dirge triggers
+                foreach (var m in deadOpponent) _combatDeadOpponentIds.Add(m.InstanceId);
+                foreach (var m in deadPlayer)   _combatDeadPlayerIds.Add(m.InstanceId);
                 TriggerDirges(deadOpponent, _player);
                 TriggerDirges(deadPlayer,   _opponent);
                 LogAndRemoveDead(_opponent.Board, "OPPONENT");
@@ -232,6 +244,9 @@ namespace ForgeOfMagic.Core
         {
             if (_status != "active") return;
             _opponentEvents.Clear();
+            _dirgeEvents.Clear();
+            _combatDeadPlayerIds.Clear();
+            _combatDeadOpponentIds.Clear();
             // Player'ın tur başındaki HP'sini kaydet — animasyon başlangıcında gösterilecek
             _playerHealthBeforeOppTurn = _player.Health;
             _playerArmorBeforeOppTurn  = _player.Armor;
@@ -304,6 +319,9 @@ namespace ForgeOfMagic.Core
                     _log.Add($"{minion.Card.name} attacked your {bestTarget.Card.name}.");
                     var deadPlayer   = _player.Board.FindAll(m => m.Health <= 0);
                     var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
+                    // Accumulate combat dead BEFORE dirge triggers (deduplicate across multiple attacks)
+                    foreach (var m in deadPlayer)   if (!_combatDeadPlayerIds.Contains(m.InstanceId))   _combatDeadPlayerIds.Add(m.InstanceId);
+                    foreach (var m in deadOpponent) if (!_combatDeadOpponentIds.Contains(m.InstanceId)) _combatDeadOpponentIds.Add(m.InstanceId);
                     TriggerDirges(deadPlayer,   _opponent);
                     TriggerDirges(deadOpponent, _player);
                     LogAndRemoveDead(_player.Board,   "PLAYER");
@@ -492,6 +510,9 @@ namespace ForgeOfMagic.Core
 
         void TriggerDirges(List<BoardMinion> dead, InternalPlayer enemy)
         {
+            string enemySide = enemy == _player ? "player" : "opponent";
+            string heroId    = enemySide + "_hero";
+
             foreach (var dying in dead)
             {
                 var dirge = dying.Card.special_abilities.Find(a => a.type == "dirge");
@@ -507,23 +528,30 @@ namespace ForgeOfMagic.Core
                         {
                             var t = alive[_rng.Next(alive.Count)];
                             DealDamageToMinion(t, val);
+                            _dirgeEvents.Add(new DirgeEvent { TargetId = t.InstanceId, TargetSide = enemySide, Damage = val });
                             _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to {t.Card.name}.");
                         }
                         else
                         {
                             DealDamageToHero(enemy, val);
+                            _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                             _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
                         }
                         break;
                     }
                     case "enemy_hero":
                         DealDamageToHero(enemy, val);
+                        _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                         _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
                         break;
                     case "all_enemies":
                         foreach (var m in enemy.Board.FindAll(m => m.Health > 0))
+                        {
                             DealDamageToMinion(m, val);
+                            _dirgeEvents.Add(new DirgeEvent { TargetId = m.InstanceId, TargetSide = enemySide, Damage = val });
+                        }
                         DealDamageToHero(enemy, val);
+                        _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                         _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to all enemies.");
                         break;
                 }
