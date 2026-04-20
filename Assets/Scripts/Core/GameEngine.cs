@@ -308,6 +308,11 @@ namespace ForgeOfMagic.Core
 
                 string targetId;
                 int    targetHealthAfter = 0;
+                List<string>     perAttackCombatDeadPlayer   = null;
+                List<string>     perAttackCombatDeadOpponent = null;
+                List<DirgeEvent> perAttackDirgeEvents        = null;
+                List<string>     perAttackDirgeDeadPlayer    = null;
+                List<string>     perAttackDirgeDeadOpponent  = null;
                 if (bestTarget != null)
                 {
                     targetId = bestTarget.InstanceId;
@@ -319,15 +324,28 @@ namespace ForgeOfMagic.Core
                     _log.Add($"{minion.Card.name} attacked your {bestTarget.Card.name}.");
                     var deadPlayer   = _player.Board.FindAll(m => m.Health <= 0);
                     var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
+                    // Per-attack combat dead (for individual death animation)
+                    var atkCombatDeadPlayer   = deadPlayer.ConvertAll(m => m.InstanceId);
+                    var atkCombatDeadOpponent = deadOpponent.ConvertAll(m => m.InstanceId);
                     // Accumulate combat dead BEFORE dirge triggers (deduplicate across multiple attacks)
                     foreach (var m in deadPlayer)   if (!_combatDeadPlayerIds.Contains(m.InstanceId))   _combatDeadPlayerIds.Add(m.InstanceId);
                     foreach (var m in deadOpponent) if (!_combatDeadOpponentIds.Contains(m.InstanceId)) _combatDeadOpponentIds.Add(m.InstanceId);
+                    int dirgeCountBefore = _dirgeEvents.Count;
                     TriggerDirges(deadPlayer,   _opponent);
                     TriggerDirges(deadOpponent, _player);
+                    var atkDirgeEvents = _dirgeEvents.GetRange(dirgeCountBefore, _dirgeEvents.Count - dirgeCountBefore);
+                    // Per-attack dirge dead: dead after dirge minus those already dead from combat
+                    var atkDirgeDeadPlayer   = _player.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadPlayer.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
+                    var atkDirgeDeadOpponent = _opponent.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadOpponent.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
                     LogAndRemoveDead(_player.Board,   "PLAYER");
                     LogAndRemoveDead(_opponent.Board, "OPPONENT");
                     LogAndRemoveDead(_player.Board,   "PLAYER");
                     LogAndRemoveDead(_opponent.Board, "OPPONENT");
+                    perAttackCombatDeadPlayer   = atkCombatDeadPlayer;
+                    perAttackCombatDeadOpponent = atkCombatDeadOpponent;
+                    perAttackDirgeEvents        = atkDirgeEvents.Count > 0 ? atkDirgeEvents : null;
+                    perAttackDirgeDeadPlayer    = atkDirgeDeadPlayer.Count > 0 ? atkDirgeDeadPlayer : null;
+                    perAttackDirgeDeadOpponent  = atkDirgeDeadOpponent.Count > 0 ? atkDirgeDeadOpponent : null;
                 }
                 else
                 {
@@ -339,14 +357,19 @@ namespace ForgeOfMagic.Core
 
                 _opponentEvents.Add(new OpponentEvent
                 {
-                    EventType          = "attack",
-                    Name               = minion.Card.name,
-                    ImageUrl           = minion.Card.image_url,
-                    AttackerInstanceId = minion.InstanceId,
-                    TargetId           = targetId,
-                    PlayerHealthAfter  = targetId == "hero" ? _player.Health : 0,
-                    PlayerArmorAfter   = targetId == "hero" ? _player.Armor  : 0,
-                    TargetHealthAfter  = targetHealthAfter,
+                    EventType                   = "attack",
+                    Name                        = minion.Card.name,
+                    ImageUrl                    = minion.Card.image_url,
+                    AttackerInstanceId          = minion.InstanceId,
+                    TargetId                    = targetId,
+                    PlayerHealthAfter           = targetId == "hero" ? _player.Health : 0,
+                    PlayerArmorAfter            = targetId == "hero" ? _player.Armor  : 0,
+                    TargetHealthAfter           = targetHealthAfter,
+                    AttackCombatDeadPlayerIds   = perAttackCombatDeadPlayer,
+                    AttackCombatDeadOpponentIds = perAttackCombatDeadOpponent,
+                    AttackDirgeEvents           = perAttackDirgeEvents,
+                    AttackDirgeDeadPlayerIds    = perAttackDirgeDeadPlayer,
+                    AttackDirgeDeadOpponentIds  = perAttackDirgeDeadOpponent,
                 });
                 Debug.Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 

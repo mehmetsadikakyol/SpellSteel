@@ -45,6 +45,12 @@ namespace ForgeOfMagic.Core
         public int    PlayerArmorAfter   { get; set; }
         // Hedef player minyonuysa, bu saldırı sonrası minyonun HP'si
         public int    TargetHealthAfter  { get; set; }
+        // Bu saldırıya ait ölüm ve dirge verileri (per-attack animasyon için)
+        public List<string>    AttackCombatDeadPlayerIds   { get; set; }
+        public List<string>    AttackCombatDeadOpponentIds { get; set; }
+        public List<DirgeEvent> AttackDirgeEvents          { get; set; }
+        public List<string>    AttackDirgeDeadPlayerIds    { get; set; }
+        public List<string>    AttackDirgeDeadOpponentIds  { get; set; }
     }
 
     public class GameSnapshot

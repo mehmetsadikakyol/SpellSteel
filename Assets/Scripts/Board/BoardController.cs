@@ -1280,41 +1280,59 @@ namespace ForgeOfMagic.Board
                         oppCanvas.overrideSorting = false;
                     }
 
+                    // ── Per-attack Phase A: bu saldırıdan doğrudan ölen minyonlar
+                    var atkCombatDeadOpp    = attackEvents[i].AttackCombatDeadOpponentIds ?? new List<string>();
+                    var atkCombatDeadPlayer = attackEvents[i].AttackCombatDeadPlayerIds   ?? new List<string>();
+                    bool anyAtkCombatDead   = false;
+                    foreach (Transform child in opponentBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && atkCombatDeadOpp.Contains(mv.MinionId))
+                        { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyAtkCombatDead = true; }
+                    }
+                    foreach (Transform child in playerBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && atkCombatDeadPlayer.Contains(mv.MinionId))
+                        { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyAtkCombatDead = true; }
+                    }
+                    if (anyAtkCombatDead) yield return new WaitForSeconds(0.3f);
+
+                    // ── Per-attack Phase B: bu saldırının dirge rozeti + dirge ölümleri
+                    var atkDirgeEvents = attackEvents[i].AttackDirgeEvents;
+                    if (atkDirgeEvents != null && atkDirgeEvents.Count > 0)
+                    {
+                        ShowDirgeBadges(atkDirgeEvents);
+                        yield return new WaitForSeconds(0.85f);
+                        // Dirge'den ölen minyonları kaldır
+                        var dirgDeadOpp    = attackEvents[i].AttackDirgeDeadOpponentIds ?? new List<string>();
+                        var dirgDeadPlayer = attackEvents[i].AttackDirgeDeadPlayerIds   ?? new List<string>();
+                        bool anyDirgeDead  = false;
+                        foreach (Transform child in opponentBoardZone)
+                        {
+                            var mv = child.GetComponent<MinionView>();
+                            if (mv != null && dirgDeadOpp.Contains(mv.MinionId))
+                            { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyDirgeDead = true; }
+                        }
+                        foreach (Transform child in playerBoardZone)
+                        {
+                            var mv = child.GetComponent<MinionView>();
+                            if (mv != null && dirgDeadPlayer.Contains(mv.MinionId))
+                            { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyDirgeDead = true; }
+                        }
+                        if (anyDirgeDead) yield return new WaitForSeconds(0.3f);
+                    }
+
+                    // Saldırılar arasında en az 0.5s bekle
                     yield return new WaitForSeconds(0.5f);
                 }
             }
 
-            // ── 4+5. Board'ları faz faz güncelle ────────────────────────────────
+            // ── 4+5. Board'ları güncelle (tüm ölümler per-attack zaten işlendi) ─
             {
                 if (attackEvents.Count > 0) RefreshOpponentHand(snap);
 
-                // Faz A: Doğrudan savaştan ölen minyonlar
-                var combatDeadOpp    = snap.CombatDeadOpponentIds ?? new List<string>();
-                var combatDeadPlayer = snap.CombatDeadPlayerIds   ?? new List<string>();
-                bool anyCombatDead   = false;
-
-                foreach (Transform child in opponentBoardZone)
-                {
-                    var mv = child.GetComponent<MinionView>();
-                    if (mv != null && combatDeadOpp.Contains(mv.MinionId))
-                    { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
-                }
-                foreach (Transform child in playerBoardZone)
-                {
-                    var mv = child.GetComponent<MinionView>();
-                    if (mv != null && combatDeadPlayer.Contains(mv.MinionId))
-                    { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyCombatDead = true; }
-                }
-                if (anyCombatDead) yield return new WaitForSeconds(0.3f);
-
-                // Faz B: Dirge hasar rozeti — hedef minyonlar hâlâ sahada
-                if (snap.DirgeEvents?.Count > 0)
-                {
-                    ShowDirgeBadges(snap);
-                    yield return new WaitForSeconds(0.85f);
-                }
-
-                // Faz C: Dirge kurbanları + hayatta kalanları kaydır
+                // Hayatta kalanları yeni pozisyonlarına kaydır
                 var slideOpp    = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 var slidePlayer = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
                 yield return slideOpp;
@@ -1751,10 +1769,12 @@ namespace ForgeOfMagic.Board
 
         // ── Dirge Badges ─────────────────────────────────
 
-        void ShowDirgeBadges(GameSnapshot snap)
+        void ShowDirgeBadges(GameSnapshot snap) => ShowDirgeBadges(snap.DirgeEvents);
+
+        void ShowDirgeBadges(List<DirgeEvent> dirgeEvents)
         {
-            if (snap.DirgeEvents == null || snap.DirgeEvents.Count == 0) return;
-            foreach (var de in snap.DirgeEvents)
+            if (dirgeEvents == null || dirgeEvents.Count == 0) return;
+            foreach (var de in dirgeEvents)
             {
                 if (de.TargetId == "player_hero")
                 {
