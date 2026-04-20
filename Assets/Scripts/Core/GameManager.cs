@@ -168,14 +168,14 @@ namespace ForgeOfMagic.Core
         {
             if (_selectedMinionId == null || CurrentSnapshot == null) return new List<string>();
 
-            // Opponent'ta Taunt varsa sadece Taunt minyonlar hedef alınabilir
-            var tauntMinions = CurrentSnapshot.Opponent.Board.FindAll(m => m.Taunt);
-            if (tauntMinions.Count > 0)
-                return tauntMinions.ConvertAll(m => m.InstanceId);
+            // Guard minyonlar varsa sadece onlar hedef alınabilir (shadow olanlar hariç)
+            var guardMinions = CurrentSnapshot.Opponent.Board.FindAll(m => m.Taunt && !m.Shadow);
+            if (guardMinions.Count > 0)
+                return guardMinions.ConvertAll(m => m.InstanceId);
 
             var ids = new List<string>();
             foreach (var m in CurrentSnapshot.Opponent.Board)
-                ids.Add(m.InstanceId);
+                if (!m.Shadow) ids.Add(m.InstanceId);  // shadow minyonlar hedef alınamaz
             ids.Add("hero");
             return ids;
         }

@@ -50,6 +50,7 @@ namespace ForgeOfMagic.Board
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
         static readonly Color ColReduced = new Color(1f, 0.6f, 0.68f);  // pudra pembe
+        static readonly Color ColShadow  = new Color(0.35f, 0.2f, 0.5f, 0.85f);  // koyu mor
 
         static Color StatColor(int current, int baseVal)
         {
@@ -70,13 +71,30 @@ namespace ForgeOfMagic.Board
             _minion     = minion;
             _isOpponent = isOpponent;
 
-            ApplyStat(attackText, minion.Attack, minion.Card.attack);
-            ApplyStat(healthText, minion.Health, minion.Card.health);
+            bool hiddenByShadow = isOpponent && minion.Shadow;
 
-            if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(minion.DivineShield);
-            if (tauntBorder)      tauntBorder.gameObject.SetActive(minion.Taunt);
+            // Shadow'daki rakip minyonun stat ve görseli gizlenir
+            if (hiddenByShadow)
+            {
+                if (attackText) attackText.gameObject.SetActive(false);
+                if (healthText) healthText.gameObject.SetActive(false);
+                if (artImage)   artImage.color = new Color(0.15f, 0.05f, 0.25f);  // koyu mor
+            }
+            else
+            {
+                if (attackText) attackText.gameObject.SetActive(true);
+                if (healthText) healthText.gameObject.SetActive(true);
+                if (artImage)   artImage.color = Color.white;
+                ApplyStat(attackText, minion.Attack, minion.Card.attack);
+                ApplyStat(healthText, minion.Health, minion.Card.health);
+            }
 
-            if (artImage != null && !string.IsNullOrEmpty(minion.Card.image_url))
+            if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(!hiddenByShadow && minion.DivineShield);
+            if (tauntBorder)      tauntBorder.gameObject.SetActive(!hiddenByShadow && minion.Taunt);
+
+            ApplyShadowTint(minion.Shadow);
+
+            if (!hiddenByShadow && artImage != null && !string.IsNullOrEmpty(minion.Card.image_url))
                 ImageLoader.Instance?.LoadImage(minion.Card.image_url, artImage);
 
             if (!isOpponent)
@@ -265,10 +283,20 @@ namespace ForgeOfMagic.Board
             rt.anchoredPosition = targetPos;
         }
 
+        // Shadow görsel: frame'i koyu mora boyar; shadow kalktığında beyaza döner
+        public void ApplyShadowTint(bool inShadow)
+        {
+            if (minionFrame == null) return;
+            minionFrame.color = inShadow ? ColShadow : Color.white;
+        }
+
         public void SetAttackTarget(bool isTarget)
         {
-            if (minionFrame)
-                minionFrame.color = isTarget ? Color.red : Color.white;
+            if (minionFrame == null) return;
+            if (isTarget)
+                minionFrame.color = Color.red;
+            else
+                ApplyShadowTint(_minion?.Shadow ?? false);
         }
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Electric)

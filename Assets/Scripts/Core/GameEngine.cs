@@ -124,7 +124,7 @@ namespace ForgeOfMagic.Core
             if (card.CardType == CardType.Minion)
             {
                 var minion = new BoardMinion(card, "player");
-                if (card.HasAbility("rush")) minion.HasAttacked = false;
+                if (card.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                 _player.Board.Add(minion);
                 Debug.Log($"[Board+] PLAYER minion ADDED: {card.name} id={minion.InstanceId} | PlayerBoard=[{string.Join(", ", _player.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"You played {card.name}.");
@@ -144,23 +144,26 @@ namespace ForgeOfMagic.Core
         {
             if (_status != "active" || _active != "player") return false;
             var m = _player.Board.Find(x => x.InstanceId == instanceId);
-            return m != null && !m.HasAttacked && !m.IsFrozen && m.Attack > 0;
+            return m != null && m.AttacksThisTurn < m.MaxAttacks && !m.IsFrozen && m.Attack > 0;
         }
 
         public GameSnapshot AttackTarget(string attackerInstanceId, string targetId)
         {
             if (!CanAttack(attackerInstanceId)) return Snapshot();
 
-            var attacker        = _player.Board.Find(m => m.InstanceId == attackerInstanceId);
-            bool opponentTaunt  = _opponent.Board.Any(m => m.Taunt);
+            var attacker       = _player.Board.Find(m => m.InstanceId == attackerInstanceId);
+            bool opponentGuard = _opponent.Board.Any(m => m.Taunt);
 
-            if (targetId == "hero" && opponentTaunt)
+            if (targetId == "hero" && opponentGuard)
             {
-                _log.Add("You must attack a Taunt minion first!");
+                _log.Add("You must attack a Guard minion first!");
                 return Snapshot();
             }
 
-            attacker.HasAttacked = true;
+            // Attacking reveals the attacker from shadow
+            attacker.Shadow = false;
+            attacker.AttacksThisTurn++;
+            attacker.HasAttacked = attacker.AttacksThisTurn >= attacker.MaxAttacks;
 
             if (targetId == "hero")
             {
@@ -172,9 +175,15 @@ namespace ForgeOfMagic.Core
                 var target = _opponent.Board.Find(m => m.InstanceId == targetId);
                 if (target == null) return Snapshot();
 
-                if (!target.Taunt && opponentTaunt)
+                if (target.Shadow)
                 {
-                    _log.Add("You must attack a Taunt minion first!");
+                    _log.Add($"{target.Card.name} is hidden in shadow!");
+                    return Snapshot();
+                }
+
+                if (!target.Taunt && opponentGuard)
+                {
+                    _log.Add("You must attack a Guard minion first!");
                     return Snapshot();
                 }
 
@@ -182,6 +191,13 @@ namespace ForgeOfMagic.Core
                 DealDamageToMinion(attacker, target.Attack);
                 _log.Add($"{attacker.Card.name} fought {target.Card.name}.");
 
+                var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
+                var deadPlayer   = _player.Board.FindAll(m => m.Health <= 0);
+                TriggerDirges(deadOpponent, _player);
+                TriggerDirges(deadPlayer,   _opponent);
+                LogAndRemoveDead(_opponent.Board, "OPPONENT");
+                LogAndRemoveDead(_player.Board,   "PLAYER");
+                // Second pass — dirge may have killed more
                 LogAndRemoveDead(_opponent.Board, "OPPONENT");
                 LogAndRemoveDead(_player.Board,   "PLAYER");
             }
@@ -203,7 +219,7 @@ namespace ForgeOfMagic.Core
             _player.MaxMana = Math.Min(_player.MaxMana + 1, 10);
             _player.Mana    = _player.MaxMana;
 
-            foreach (var m in _player.Board) { m.HasAttacked = false; m.IsFrozen = false; }
+            foreach (var m in _player.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
             DrawCard(_player);
             _log.Add($"Turn {_turn} — Mana: {_player.Mana}/{_player.MaxMana}");
@@ -222,7 +238,7 @@ namespace ForgeOfMagic.Core
 
             _opponent.MaxMana = Math.Min(_opponent.MaxMana + 1, 10);
             _opponent.Mana    = _opponent.MaxMana;
-            foreach (var m in _opponent.Board) { m.HasAttacked = false; m.IsFrozen = false; }
+            foreach (var m in _opponent.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
             DrawCard(_opponent);
 
@@ -256,28 +272,49 @@ namespace ForgeOfMagic.Core
             foreach (var minion in attackers)
             {
                 if (!_opponent.Board.Contains(minion)) { Debug.Log($"[OppTurn] SKIP {minion.Card.name}({minion.InstanceId}) — already dead (not on board)"); continue; }
-                if (minion.HasAttacked || minion.IsFrozen || minion.Attack <= 0) continue;
+                if (minion.AttacksThisTurn >= minion.MaxAttacks || minion.IsFrozen || minion.Attack <= 0) continue;
 
-                var tauntTargets = _player.Board.Where(m => m.Taunt).ToList();
+                // Attacking removes shadow from attacker
+                minion.Shadow = false;
+
+                // Target selection: guard forces targeting; otherwise pick best-scored minion
+                var guardTargets = _player.Board.Where(m => m.Taunt && !m.Shadow && m.Health > 0).ToList();
+                var allMinions   = guardTargets.Count > 0
+                    ? guardTargets
+                    : _player.Board.Where(m => !m.Shadow && m.Health > 0).ToList();
+
+                BoardMinion bestTarget = null;
+                int         bestScore  = int.MinValue;
+                foreach (var candidate in allMinions)
+                {
+                    int s = MinionAttackScore(minion, candidate);
+                    if (s > bestScore) { bestScore = s; bestTarget = candidate; }
+                }
+
                 string targetId;
                 int    targetHealthAfter = 0;
-                if (tauntTargets.Count > 0)
+                if (bestTarget != null)
                 {
-                    var target = tauntTargets[_rng.Next(tauntTargets.Count)];
-                    targetId = target.InstanceId;
-                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → TAUNT {target.Card.name}({target.InstanceId}) ATK={target.Attack} HP={target.Health}");
-                    DealDamageToMinion(target,  minion.Attack);
-                    DealDamageToMinion(minion,  target.Attack);
-                    targetHealthAfter = target.Health; // hasar uygulandı, RemoveAll öncesi kaydet
-                    Debug.Log($"[OppTurn]   after dmg → attacker HP={minion.Health}  target HP={target.Health}");
-                    _log.Add($"{minion.Card.name} attacked your {target.Card.name}.");
+                    targetId = bestTarget.InstanceId;
+                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → MINION {bestTarget.Card.name}({bestTarget.InstanceId}) ATK={bestTarget.Attack} HP={bestTarget.Health} score={bestScore}");
+                    DealDamageToMinion(bestTarget, minion.Attack);
+                    DealDamageToMinion(minion,     bestTarget.Attack);
+                    targetHealthAfter = bestTarget.Health;
+                    Debug.Log($"[OppTurn]   after dmg → attacker HP={minion.Health}  target HP={bestTarget.Health}");
+                    _log.Add($"{minion.Card.name} attacked your {bestTarget.Card.name}.");
+                    var deadPlayer   = _player.Board.FindAll(m => m.Health <= 0);
+                    var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
+                    TriggerDirges(deadPlayer,   _opponent);
+                    TriggerDirges(deadOpponent, _player);
+                    LogAndRemoveDead(_player.Board,   "PLAYER");
+                    LogAndRemoveDead(_opponent.Board, "OPPONENT");
                     LogAndRemoveDead(_player.Board,   "PLAYER");
                     LogAndRemoveDead(_opponent.Board, "OPPONENT");
                 }
                 else
                 {
                     targetId = "hero";
-                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} → HERO");
+                    Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} → HERO (no minion targets)");
                     DealDamageToHero(_player, minion.Attack);
                     _log.Add($"{minion.Card.name} attacked your hero for {minion.Attack}.");
                 }
@@ -295,7 +332,8 @@ namespace ForgeOfMagic.Core
                 });
                 Debug.Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 
-                minion.HasAttacked = true;
+                minion.AttacksThisTurn++;
+                minion.HasAttacked = minion.AttacksThisTurn >= minion.MaxAttacks;
                 CheckWin();
                 if (_status != "active") return;
             }
@@ -310,15 +348,19 @@ namespace ForgeOfMagic.Core
             if (card.CardType == CardType.Minion && _opponent.Board.Count < 7)
             {
                 var minion = new BoardMinion(card, "opponent");
-                if (card.HasAbility("rush")) minion.HasAttacked = false;
+                if (card.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                 _opponent.Board.Add(minion);
                 Debug.Log($"[Board+] OPPONENT minion ADDED: {card.name} id={minion.InstanceId} | OppBoard=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
-                _log.Add($"Opponent played {card.name}.");
+                bool isShadow = minion.Shadow;
+                _log.Add(isShadow
+                    ? "Opponent summoned a minion in the shadows."
+                    : $"Opponent played {card.name}.");
                 _opponentEvents.Add(new OpponentEvent
                 {
                     EventType = "minion",
-                    Name      = card.name,
-                    ImageUrl  = card.image_url,
+                    // Shadow minyonun adını ve görselini gizle — player bilmemeli
+                    Name      = isShadow ? "???" : card.name,
+                    ImageUrl  = isShadow ? null  : card.image_url,
                 });
             }
             else if (card.CardType == CardType.Spell)
@@ -426,6 +468,65 @@ namespace ForgeOfMagic.Core
             {
                 _status = "finished"; _winner = "opponent";
                 _log.Add("Defeat! The opponent outlasted you...");
+            }
+        }
+
+        // Saldırı efektifliği puanı: yüksek puan = daha iyi hedef
+        // + hedef minyonun saldırı gücü (tehlikeli minyonu öldürmek değerli)
+        // - abs(hedef can - saldırı) (tam öldürme tercih edilir)
+        // + hedef ölüyorsa → hedef saldırısı kadar bonus
+        // + saldırgan yaşıyorsa → saldırgan canı kadar bonus
+        // + saldırganın toplam hasarı
+        static int MinionAttackScore(BoardMinion attacker, BoardMinion target)
+        {
+            bool targetDies    = target.Health  <= attacker.Attack;
+            bool attackerLives = attacker.Health > target.Attack;
+
+            int score = target.Attack;
+            score -= Math.Abs(target.Health - attacker.Attack);
+            if (targetDies)    score += target.Attack;
+            if (attackerLives) score += attacker.Health;
+            score += attacker.Attack;
+            return score;
+        }
+
+        void TriggerDirges(List<BoardMinion> dead, InternalPlayer enemy)
+        {
+            foreach (var dying in dead)
+            {
+                var dirge = dying.Card.special_abilities.Find(a => a.type == "dirge");
+                if (dirge == null) continue;
+
+                int val = dirge.value > 0 ? dirge.value : 1;
+                switch (dirge.target)
+                {
+                    case "random_enemy":
+                    {
+                        var alive = enemy.Board.FindAll(m => m.Health > 0);
+                        if (alive.Count > 0)
+                        {
+                            var t = alive[_rng.Next(alive.Count)];
+                            DealDamageToMinion(t, val);
+                            _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to {t.Card.name}.");
+                        }
+                        else
+                        {
+                            DealDamageToHero(enemy, val);
+                            _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
+                        }
+                        break;
+                    }
+                    case "enemy_hero":
+                        DealDamageToHero(enemy, val);
+                        _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
+                        break;
+                    case "all_enemies":
+                        foreach (var m in enemy.Board.FindAll(m => m.Health > 0))
+                            DealDamageToMinion(m, val);
+                        DealDamageToHero(enemy, val);
+                        _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to all enemies.");
+                        break;
+                }
             }
         }
 
