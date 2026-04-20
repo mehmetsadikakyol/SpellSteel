@@ -51,6 +51,9 @@ namespace ForgeOfMagic.Core
         public List<DirgeEvent> AttackDirgeEvents          { get; set; }
         public List<string>    AttackDirgeDeadPlayerIds    { get; set; }
         public List<string>    AttackDirgeDeadOpponentIds  { get; set; }
+        // Dirge tetiklendikten sonra player hero HP/Armor — badge animasyonu biter bitmez uygulanır
+        public int             PlayerHealthAfterDirge      { get; set; }
+        public int             PlayerArmorAfterDirge       { get; set; }
     }
 
     public class GameSnapshot

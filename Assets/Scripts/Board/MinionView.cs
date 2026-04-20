@@ -387,6 +387,10 @@ namespace ForgeOfMagic.Board
                 img.preserveAspect = true;
                 img.raycastTarget  = true;
 
+                var iconShadow             = go.AddComponent<Shadow>();
+                iconShadow.effectDistance  = new Vector2(5f, -5f);
+                iconShadow.effectColor     = new Color(0f, 0f, 0f, 0.75f);
+
                 var rt              = go.GetComponent<RectTransform>();
                 rt.sizeDelta        = new Vector2(sz, sz);
                 rt.pivot            = new Vector2(1f, 1f);
@@ -421,16 +425,16 @@ namespace ForgeOfMagic.Board
             tipRT.pivot         = new Vector2(1f, 0.5f);
             tipRT.anchorMin     = new Vector2(0f, 0.5f);
             tipRT.anchorMax     = new Vector2(0f, 0.5f);
-            tipRT.anchoredPosition = new Vector2(-3f, 0f);
-            tipRT.sizeDelta     = new Vector2(54f, 16f);
+            tipRT.anchoredPosition = new Vector2(-6f, 0f);
+            tipRT.sizeDelta     = new Vector2(160f, 50f);
 
             var textGO        = new GameObject("Label");
             textGO.transform.SetParent(tipGO.transform, false);
             var tmp           = textGO.AddComponent<TextMeshProUGUI>();
             tmp.text          = label;
-            tmp.fontSize      = 9f;
+            tmp.fontSize      = 36f;
             tmp.fontStyle     = FontStyles.Bold;
-            tmp.alignment     = TextAlignmentOptions.MidlineRight;
+            tmp.alignment     = TextAlignmentOptions.Center;
             tmp.color         = Color.white;
             tmp.raycastTarget = false;
             var trt           = textGO.GetComponent<RectTransform>();

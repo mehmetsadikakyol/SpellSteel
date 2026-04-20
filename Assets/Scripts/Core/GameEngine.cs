@@ -313,6 +313,8 @@ namespace ForgeOfMagic.Core
                 List<DirgeEvent> perAttackDirgeEvents        = null;
                 List<string>     perAttackDirgeDeadPlayer    = null;
                 List<string>     perAttackDirgeDeadOpponent  = null;
+                int              perAttackPlayerHealthAfterDirge = 0;
+                int              perAttackPlayerArmorAfterDirge  = 0;
                 if (bestTarget != null)
                 {
                     targetId = bestTarget.InstanceId;
@@ -334,6 +336,9 @@ namespace ForgeOfMagic.Core
                     TriggerDirges(deadPlayer,   _opponent);
                     TriggerDirges(deadOpponent, _player);
                     var atkDirgeEvents = _dirgeEvents.GetRange(dirgeCountBefore, _dirgeEvents.Count - dirgeCountBefore);
+                    // Player HP/Armor after dirge — captured immediately so badge animation can apply it
+                    int playerHealthAfterDirge = _player.Health;
+                    int playerArmorAfterDirge  = _player.Armor;
                     // Per-attack dirge dead: dead after dirge minus those already dead from combat
                     var atkDirgeDeadPlayer   = _player.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadPlayer.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
                     var atkDirgeDeadOpponent = _opponent.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadOpponent.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
@@ -341,11 +346,13 @@ namespace ForgeOfMagic.Core
                     LogAndRemoveDead(_opponent.Board, "OPPONENT");
                     LogAndRemoveDead(_player.Board,   "PLAYER");
                     LogAndRemoveDead(_opponent.Board, "OPPONENT");
-                    perAttackCombatDeadPlayer   = atkCombatDeadPlayer;
-                    perAttackCombatDeadOpponent = atkCombatDeadOpponent;
-                    perAttackDirgeEvents        = atkDirgeEvents.Count > 0 ? atkDirgeEvents : null;
-                    perAttackDirgeDeadPlayer    = atkDirgeDeadPlayer.Count > 0 ? atkDirgeDeadPlayer : null;
-                    perAttackDirgeDeadOpponent  = atkDirgeDeadOpponent.Count > 0 ? atkDirgeDeadOpponent : null;
+                    perAttackCombatDeadPlayer         = atkCombatDeadPlayer;
+                    perAttackCombatDeadOpponent       = atkCombatDeadOpponent;
+                    perAttackDirgeEvents              = atkDirgeEvents.Count > 0 ? atkDirgeEvents : null;
+                    perAttackDirgeDeadPlayer          = atkDirgeDeadPlayer.Count > 0 ? atkDirgeDeadPlayer : null;
+                    perAttackDirgeDeadOpponent        = atkDirgeDeadOpponent.Count > 0 ? atkDirgeDeadOpponent : null;
+                    perAttackPlayerHealthAfterDirge   = playerHealthAfterDirge;
+                    perAttackPlayerArmorAfterDirge    = playerArmorAfterDirge;
                 }
                 else
                 {
@@ -370,6 +377,8 @@ namespace ForgeOfMagic.Core
                     AttackDirgeEvents           = perAttackDirgeEvents,
                     AttackDirgeDeadPlayerIds    = perAttackDirgeDeadPlayer,
                     AttackDirgeDeadOpponentIds  = perAttackDirgeDeadOpponent,
+                    PlayerHealthAfterDirge      = perAttackPlayerHealthAfterDirge,
+                    PlayerArmorAfterDirge       = perAttackPlayerArmorAfterDirge,
                 });
                 Debug.Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 

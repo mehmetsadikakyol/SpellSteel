@@ -1304,6 +1304,9 @@ namespace ForgeOfMagic.Board
                     {
                         ShowDirgeBadges(atkDirgeEvents);
                         yield return new WaitForSeconds(0.85f);
+                        // Badge animasyonu bitti — dirge hasarını hemen hero'ya yansıt
+                        if (playerHeroView != null && attackEvents[i].PlayerHealthAfterDirge > 0)
+                            playerHeroView.Refresh(snap.Player.Hero, attackEvents[i].PlayerHealthAfterDirge, attackEvents[i].PlayerArmorAfterDirge);
                         // Dirge'den ölen minyonları kaldır
                         var dirgDeadOpp    = attackEvents[i].AttackDirgeDeadOpponentIds ?? new List<string>();
                         var dirgDeadPlayer = attackEvents[i].AttackDirgeDeadPlayerIds   ?? new List<string>();
