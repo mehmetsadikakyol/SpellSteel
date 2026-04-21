@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace ForgeOfMagic.Cards
 {
     public enum CardType { Minion, Spell, Weapon }
-    public enum Rarity   { Common, Rare, Epic, Legendary }
+    public enum Rarity   { Common, Rare, Epic, Legendary, Mythic }
 
     [Serializable]
     public class Ability
@@ -51,6 +51,7 @@ namespace ForgeOfMagic.Cards
             "rare"      => Rarity.Rare,
             "epic"      => Rarity.Epic,
             "legendary" => Rarity.Legendary,
+            "mythic"    => Rarity.Mythic,
             _           => Rarity.Common,
         };
 

@@ -20,6 +20,14 @@ namespace ForgeOfMagic.Board
         public Button          cardButton;
         public GameObject      minionFrameShadow;
 
+        [Header("Rarity Frames")]
+        public Image  rarityFrame;
+        public Sprite commonFrame;
+        public Sprite rareFrame;
+        public Sprite epicFrame;
+        public Sprite legendaryFrame;
+        public Sprite mythicFrame;
+
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
         static readonly Color ColReduced = new Color(1f, 0.6f, 0.68f);  // pudra pembe
@@ -71,9 +79,25 @@ namespace ForgeOfMagic.Board
             if (artImage != null && !string.IsNullOrEmpty(card.image_url))
                 ImageLoader.Instance?.LoadImage(card.image_url, artImage);
 
+            ApplyRarityFrame(card.Rarity);
+
             _originalSiblingIndex = transform.GetSiblingIndex();
             AnimateScale(Vector3.one);
             cardButton?.onClick.AddListener(OnClicked);
+        }
+
+        void ApplyRarityFrame(Rarity rarity)
+        {
+            if (rarityFrame == null) return;
+            var sprite = rarity switch
+            {
+                Rarity.Rare      => rareFrame,
+                Rarity.Epic      => epicFrame,
+                Rarity.Legendary => legendaryFrame,
+                Rarity.Mythic    => mythicFrame,
+                _                => commonFrame,
+            };
+            if (sprite != null) rarityFrame.sprite = sprite;
         }
 
         public static void ClearCurrentSelected()

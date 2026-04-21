@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
+using ForgeOfMagic.Cards;
 using ForgeOfMagic.Core;
 using ForgeOfMagic.Network;
 
@@ -31,6 +32,14 @@ namespace ForgeOfMagic.Board
 
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
+
+        [Header("Rarity Frames")]
+        public Image  rarityFrame;
+        public Sprite commonFrame;
+        public Sprite rareFrame;
+        public Sprite epicFrame;
+        public Sprite legendaryFrame;
+        public Sprite mythicFrame;
 
         [Header("Ability Icons")]
         public AbilityIconEntry[] abilityIcons;
@@ -113,6 +122,7 @@ namespace ForgeOfMagic.Board
             if (!isOpponent && minion.HasAttacked)
                 StartCoroutine(SleepLoop());
 
+            ApplyRarityFrame(minion.Card.Rarity);
             RefreshAbilityIcons(hiddenByShadow);
         }
 
@@ -335,6 +345,22 @@ namespace ForgeOfMagic.Board
             if (artImage != null && !string.IsNullOrEmpty(_minion.Card.image_url))
                 ImageLoader.Instance?.LoadImage(_minion.Card.image_url, artImage);
             RefreshAbilityIcons(false);
+        }
+
+        // ── Rarity Frame ─────────────────────────────────
+
+        void ApplyRarityFrame(Rarity rarity)
+        {
+            if (rarityFrame == null) return;
+            var sprite = rarity switch
+            {
+                Rarity.Rare      => rareFrame,
+                Rarity.Epic      => epicFrame,
+                Rarity.Legendary => legendaryFrame,
+                Rarity.Mythic    => mythicFrame,
+                _                => commonFrame,
+            };
+            if (sprite != null) rarityFrame.sprite = sprite;
         }
 
         // ── Ability Icons ─────────────────────────────────
