@@ -467,9 +467,14 @@ namespace ForgeOfMagic.Core
                 t.Attack += val; t.Health += val;
                 _log.Add($"Warcry: {t.Card.name} gained +{val}/+{val}.");
             }
-            else if (bc.target == "all_friendly" && others.Count > 0)
+            else if (bc.target == "all_friendly")
             {
                 foreach (var m in others) { m.Attack += val; m.Health += val; }
+                // Elde bekleyen minyon kartlarını da bufla
+                foreach (var c in _player.Hand)
+                {
+                    if (c.CardType == CardType.Minion) { c.attack += val; c.health += val; }
+                }
                 _log.Add($"Warcry: All friendly minions gained +{val}/+{val}.");
             }
         }
