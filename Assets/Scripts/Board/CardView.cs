@@ -20,13 +20,13 @@ namespace ForgeOfMagic.Board
         public Button          cardButton;
         public GameObject      minionFrameShadow;
 
-        [Header("Rarity Frames")]
-        public Image  rarityFrame;
-        public Sprite commonFrame;
-        public Sprite rareFrame;
-        public Sprite epicFrame;
-        public Sprite legendaryFrame;
-        public Sprite mythicFrame;
+        [Header("Rarity Crystal")]
+        public Image  rarityGem;
+        public Sprite commonGem;
+        public Sprite rareGem;
+        public Sprite epicGem;
+        public Sprite legendaryGem;
+        public Sprite mythicGem;
 
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
@@ -79,25 +79,25 @@ namespace ForgeOfMagic.Board
             if (artImage != null && !string.IsNullOrEmpty(card.image_url))
                 ImageLoader.Instance?.LoadImage(card.image_url, artImage);
 
-            ApplyRarityFrame(card.Rarity);
+            ApplyRarityGem(card.Rarity);
 
             _originalSiblingIndex = transform.GetSiblingIndex();
             AnimateScale(Vector3.one);
             cardButton?.onClick.AddListener(OnClicked);
         }
 
-        void ApplyRarityFrame(Rarity rarity)
+        void ApplyRarityGem(Rarity rarity)
         {
-            if (rarityFrame == null) return;
+            if (rarityGem == null) return;
             var sprite = rarity switch
             {
-                Rarity.Rare      => rareFrame,
-                Rarity.Epic      => epicFrame,
-                Rarity.Legendary => legendaryFrame,
-                Rarity.Mythic    => mythicFrame,
-                _                => commonFrame,
+                Rarity.Rare      => rareGem,
+                Rarity.Epic      => epicGem,
+                Rarity.Legendary => legendaryGem,
+                Rarity.Mythic    => mythicGem,
+                _                => commonGem,
             };
-            if (sprite != null) rarityFrame.sprite = sprite;
+            if (sprite != null) rarityGem.sprite = sprite;
         }
 
         public static void ClearCurrentSelected()

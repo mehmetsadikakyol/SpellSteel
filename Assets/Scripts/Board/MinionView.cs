@@ -33,13 +33,13 @@ namespace ForgeOfMagic.Board
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
 
-        [Header("Rarity Frames")]
-        public Image  rarityFrame;
-        public Sprite commonFrame;
-        public Sprite rareFrame;
-        public Sprite epicFrame;
-        public Sprite legendaryFrame;
-        public Sprite mythicFrame;
+        [Header("Rarity Crystal")]
+        public Image  rarityGem;
+        public Sprite commonGem;
+        public Sprite rareGem;
+        public Sprite epicGem;
+        public Sprite legendaryGem;
+        public Sprite mythicGem;
 
         [Header("Ability Icons")]
         public AbilityIconEntry[] abilityIcons;
@@ -122,7 +122,7 @@ namespace ForgeOfMagic.Board
             if (!isOpponent && minion.HasAttacked)
                 StartCoroutine(SleepLoop());
 
-            ApplyRarityFrame(minion.Card.Rarity);
+            ApplyRarityGem(minion.Card.Rarity);
             RefreshAbilityIcons(hiddenByShadow);
         }
 
@@ -347,20 +347,20 @@ namespace ForgeOfMagic.Board
             RefreshAbilityIcons(false);
         }
 
-        // ── Rarity Frame ─────────────────────────────────
+        // ── Rarity Crystal ────────────────────────────────
 
-        void ApplyRarityFrame(Rarity rarity)
+        void ApplyRarityGem(Rarity rarity)
         {
-            if (rarityFrame == null) return;
+            if (rarityGem == null) return;
             var sprite = rarity switch
             {
-                Rarity.Rare      => rareFrame,
-                Rarity.Epic      => epicFrame,
-                Rarity.Legendary => legendaryFrame,
-                Rarity.Mythic    => mythicFrame,
-                _                => commonFrame,
+                Rarity.Rare      => rareGem,
+                Rarity.Epic      => epicGem,
+                Rarity.Legendary => legendaryGem,
+                Rarity.Mythic    => mythicGem,
+                _                => commonGem,
             };
-            if (sprite != null) rarityFrame.sprite = sprite;
+            if (sprite != null) rarityGem.sprite = sprite;
         }
 
         // ── Ability Icons ─────────────────────────────────
