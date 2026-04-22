@@ -44,6 +44,9 @@ namespace ForgeOfMagic.Core
 
         public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null)
         {
+            // Tüm kartların base değerlerini buff uygulanmadan önce kilitle
+            foreach (var c in playerDeck) c.LockBaseValues();
+
             // Player deck: 2 copies shuffled
             var deck = Shuffle(playerDeck.Concat(playerDeck).ToList());
             foreach (var c in deck) _player.Deck.Enqueue(c);

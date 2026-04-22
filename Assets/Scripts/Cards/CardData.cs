@@ -31,12 +31,20 @@ namespace ForgeOfMagic.Cards
         public string       image_url;
         public List<Ability> special_abilities = new();
 
-        // ── Base values (el kartı buff karşılaştırması için) ─
-        // Engine hand buff eklenince buradaki base değerler ayrı tutulur;
-        // şimdilik current değerle aynı → el kartları hep beyaz görünür.
+        // ── Base values (buff/nerf renk karşılaştırması için) ─
+        // LockBaseValues() JSON yüklendikten hemen sonra çağrılır;
+        // sonraki buff/nerf işlemleri attack/health'i değiştirir, base'ler sabit kalır.
+        [NonSerialized] int _baseAttack = -1;
+        [NonSerialized] int _baseHealth = -1;
+
+        public void LockBaseValues()
+        {
+            if (_baseAttack < 0) { _baseAttack = attack; _baseHealth = health; }
+        }
+
         public int base_mana_cost => mana_cost;
-        public int base_attack    => attack;
-        public int base_health    => health;
+        public int base_attack    => _baseAttack >= 0 ? _baseAttack : attack;
+        public int base_health    => _baseHealth >= 0 ? _baseHealth : health;
 
         // ── Helpers ──────────────────────────────────────
         public CardType CardType => card_type switch
