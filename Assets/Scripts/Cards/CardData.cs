@@ -13,6 +13,7 @@ namespace ForgeOfMagic.Cards
         public string effect;
         public int    value;
         public string target;
+        public string summon_id;  // summon target'ında çağrılacak kartın ID'si
     }
 
     [Serializable]
@@ -69,6 +70,27 @@ namespace ForgeOfMagic.Cards
             foreach (var a in special_abilities)
                 if (a.type == abilityType) return true;
             return false;
+        }
+
+        // Her deck kartı için bağımsız bir kopya — buff/nerf izolasyonu için
+        public CardData Clone()
+        {
+            var c = new CardData
+            {
+                id         = id,
+                name       = name,
+                description = description,
+                mana_cost  = mana_cost,
+                card_type  = card_type,
+                attack     = attack,
+                health     = health,
+                durability = durability,
+                rarity     = rarity,
+                race       = race,
+                image_url  = image_url,
+                special_abilities = new List<Ability>(special_abilities),
+            };
+            return c;
         }
     }
 

@@ -49,27 +49,36 @@ namespace ForgeOfMagic.Core
             if (api == null) { Debug.LogError("ApiClient not found in scene!"); return; }
 
             List<CardData> loadedCards = null;
+            List<CardData> allCards    = null;
             HeroData       loadedHero  = null;
-            int            pending     = 2;
+            int            pending     = 3;
 
             api.GetCards(startingRace, cards =>
             {
                 loadedCards = cards;
-                if (--pending == 0) StartGame(loadedCards, loadedHero);
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
             },
             err => OnError?.Invoke($"Cards load failed: {err}"));
+
+            // Tüm kartları çek (token summon gibi efektler için registry)
+            api.GetCards(null, cards =>
+            {
+                allCards = cards;
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
+            },
+            err => { allCards = loadedCards; if (--pending == 0) StartGame(loadedCards, allCards, loadedHero); });
 
             api.GetHero(startingHeroId, hero =>
             {
                 loadedHero = hero;
-                if (--pending == 0) StartGame(loadedCards, loadedHero);
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
             },
             err => OnError?.Invoke($"Hero load failed: {err}"));
         }
 
-        void StartGame(List<CardData> deck, HeroData hero)
+        void StartGame(List<CardData> deck, List<CardData> allCards, HeroData hero)
         {
-            _engine = new GameEngine(deck, hero);
+            _engine = new GameEngine(deck, hero, allCards: allCards);
             ClearSelection();
             Publish(_engine.Snapshot());
             Debug.Log("Game started!");

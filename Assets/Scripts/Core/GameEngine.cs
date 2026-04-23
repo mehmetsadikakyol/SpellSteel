@@ -37,18 +37,29 @@ namespace ForgeOfMagic.Core
         readonly List<string>        _combatDeadOpponentIds    = new();
         int                          _playerHealthBeforeOppTurn = 30;
         int                          _playerArmorBeforeOppTurn  = 0;
+        Dictionary<string, CardData> _cardRegistry             = new();
 
         static readonly System.Random _rng = new();
 
         // ── Constructor ──────────────────────────────────
 
-        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null)
+        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null)
         {
-            // Tüm kartların base değerlerini buff uygulanmadan önce kilitle
-            foreach (var c in playerDeck) c.LockBaseValues();
+            // Card registry: summon gibi efektler için ID'den kart araması
+            var sourceList = allCards ?? playerDeck;
+            foreach (var c in sourceList)
+                _cardRegistry[c.id] = c;
 
-            // Player deck: 2 copies shuffled
-            var deck = Shuffle(playerDeck.Concat(playerDeck).ToList());
+            // Her kart için bağımsız clone — player/opponent ve çift kopya birbirini etkilemesin
+            var playerCopies   = playerDeck.ConvertAll(c => c.Clone()).Concat(playerDeck.ConvertAll(c => c.Clone())).ToList();
+            var opponentCopies = playerDeck.ConvertAll(c => c.Clone()).Concat(playerDeck.ConvertAll(c => c.Clone())).ToList();
+
+            // Base değerlerini klonlar üzerinde kilitle
+            foreach (var c in playerCopies)   c.LockBaseValues();
+            foreach (var c in opponentCopies) c.LockBaseValues();
+
+            // Player deck
+            var deck = Shuffle(playerCopies);
             foreach (var c in deck) _player.Deck.Enqueue(c);
             _player.Hero    = playerHero;
             _player.Health  = playerHero.health > 0 ? playerHero.health : 30;
@@ -56,8 +67,8 @@ namespace ForgeOfMagic.Core
             _player.Mana    = 1;
             _player.MaxMana = 1;
 
-            // Opponent deck: same pool shuffled
-            var oppDeck = Shuffle(playerDeck.Concat(playerDeck).ToList());
+            // Opponent deck
+            var oppDeck = Shuffle(opponentCopies);
             foreach (var c in oppDeck) _opponent.Deck.Enqueue(c);
             _opponent.Hero = opponentHero ?? new HeroData
             {
@@ -478,9 +489,11 @@ namespace ForgeOfMagic.Core
             else if (bc.target == "all_friendly_global")
             {
                 foreach (var m in others) { m.Attack += val; m.Health += val; }
+                var buffed = new HashSet<CardData>();
                 foreach (var c in _player.Hand)
                 {
-                    if (c.CardType == CardType.Minion) { c.attack += val; c.health += val; }
+                    if (c.CardType == CardType.Minion && buffed.Add(c))
+                        { c.attack += val; c.health += val; }
                 }
                 _log.Add($"Warcry: All friendly minions gained +{val}/+{val}.");
             }
@@ -554,8 +567,10 @@ namespace ForgeOfMagic.Core
 
         void TriggerDirges(List<BoardMinion> dead, InternalPlayer enemy)
         {
-            string enemySide = enemy == _player ? "player" : "opponent";
-            string heroId    = enemySide + "_hero";
+            string enemySide    = enemy == _player ? "player" : "opponent";
+            string heroId       = enemySide + "_hero";
+            var    friendly     = enemy == _player ? _opponent : _player;
+            string friendlySide = enemy == _player ? "opponent" : "player";
 
             foreach (var dying in dead)
             {
@@ -565,6 +580,20 @@ namespace ForgeOfMagic.Core
                 int val = dirge.value > 0 ? dirge.value : 1;
                 switch (dirge.target)
                 {
+                    case "summon":
+                    {
+                        if (!string.IsNullOrEmpty(dirge.summon_id) &&
+                            _cardRegistry.TryGetValue(dirge.summon_id, out var tokenCard) &&
+                            friendly.Board.Count < 7)
+                        {
+                            var token = new BoardMinion(tokenCard, friendlySide);
+                            token.AttacksThisTurn = 0;
+                            token.HasAttacked     = false;
+                            friendly.Board.Add(token);
+                            _log.Add($"Dirge: {dying.Card.name} summoned {tokenCard.name}.");
+                        }
+                        break;
+                    }
                     case "random_enemy":
                     {
                         var alive = enemy.Board.FindAll(m => m.Health > 0);
