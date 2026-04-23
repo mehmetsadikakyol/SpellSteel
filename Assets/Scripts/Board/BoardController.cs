@@ -430,6 +430,42 @@ namespace ForgeOfMagic.Board
                     ordered[i].anchoredPosition = targets[i];
         }
 
+        IEnumerator ScaleInBounce(RectTransform rt, float duration)
+        {
+            if (rt == null) yield break;
+            rt.localScale = Vector3.zero;
+            float growDur   = duration * 0.65f;
+            float settleDir = duration * 0.35f;
+            float elapsed   = 0f;
+
+            // 0 → 1.2
+            while (elapsed < growDur)
+            {
+                if (rt == null) yield break;
+                elapsed += Time.deltaTime;
+                float t   = Mathf.Clamp01(elapsed / growDur);
+                float eas = 1f - Mathf.Pow(1f - t, 3f);
+                float s   = Mathf.Lerp(0f, 1.2f, eas);
+                rt.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            if (rt != null) rt.localScale = new Vector3(1.2f, 1.2f, 1f);
+
+            // 1.2 → 1.0
+            elapsed = 0f;
+            while (elapsed < settleDir)
+            {
+                if (rt == null) yield break;
+                elapsed += Time.deltaTime;
+                float t   = Mathf.Clamp01(elapsed / settleDir);
+                float eas = 1f - Mathf.Pow(1f - t, 3f);
+                float s   = Mathf.Lerp(1.2f, 1f, eas);
+                rt.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            if (rt != null) rt.localScale = Vector3.one;
+        }
+
         IEnumerator ScaleDownAndDestroy(GameObject go, float duration)
         {
             if (go == null) yield break;
@@ -1327,6 +1363,40 @@ namespace ForgeOfMagic.Board
                             { StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f)); anyDirgeDead = true; }
                         }
                         if (anyDirgeDead) yield return new WaitForSeconds(0.3f);
+                    }
+
+                    // ── Per-attack dirge summons: dirge damage'den bağımsız, summon tipi dirge için ──
+                    var atkDirgeSummons2 = attackEvents[i].AttackDirgeSummons;
+                    if (atkDirgeSummons2 != null && atkDirgeSummons2.Count > 0)
+                    {
+                        foreach (var summon in atkDirgeSummons2)
+                        {
+                            bool isOppSummon   = summon.Owner == "opponent";
+                            Transform            spawnZone   = isOppSummon ? opponentBoardZone : playerBoardZone;
+                            HandLayoutController spawnLayout = isOppSummon ? opponentBoardLayout : playerBoardLayout;
+                            if (minionPrefab == null || spawnZone == null || spawnLayout == null) continue;
+
+                            // Reposition existing minions to make room
+                            var existingRTs = new List<RectTransform>();
+                            foreach (Transform ch in spawnZone)
+                                existingRTs.Add(ch as RectTransform);
+                            int newCount     = existingRTs.Count + 1;
+                            Vector2[] newPos = spawnLayout.CalculatePositions(newCount);
+                            for (int j = 0; j < existingRTs.Count; j++)
+                                if (existingRTs[j] != null && j < newPos.Length)
+                                    existingRTs[j].anchoredPosition = newPos[j];
+
+                            // Spawn summoned minion
+                            var summonGO = Instantiate(minionPrefab, spawnZone);
+                            var summonMV = summonGO.GetComponent<MinionView>();
+                            summonMV?.Setup(summon, isOpponent: isOppSummon);
+                            if (summonMV?.minionFrameShadow != null) summonMV.minionFrameShadow.SetActive(true);
+                            var summonRT = summonGO.GetComponent<RectTransform>();
+                            summonRT.sizeDelta        = new Vector2(spawnLayout.cardWidth, spawnLayout.cardHeight);
+                            summonRT.anchoredPosition = newPos[newCount - 1];
+
+                            yield return StartCoroutine(ScaleInBounce(summonRT, 0.5f));
+                        }
                     }
 
                     // Saldırılar arasında en az 0.5s bekle

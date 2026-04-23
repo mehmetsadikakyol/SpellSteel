@@ -33,6 +33,7 @@ namespace ForgeOfMagic.Core
         readonly List<OpponentEvent> _opponentEvents = new();
         readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
         readonly List<DirgeEvent>    _dirgeEvents              = new();
+        readonly List<BoardMinion>   _dirgeSummons             = new();
         readonly List<string>        _combatDeadPlayerIds      = new();
         readonly List<string>        _combatDeadOpponentIds    = new();
         int                          _playerHealthBeforeOppTurn = 30;
@@ -327,6 +328,7 @@ namespace ForgeOfMagic.Core
                 List<DirgeEvent> perAttackDirgeEvents        = null;
                 List<string>     perAttackDirgeDeadPlayer    = null;
                 List<string>     perAttackDirgeDeadOpponent  = null;
+                List<BoardMinion> perAttackDirgeSummons      = null;
                 int              perAttackPlayerHealthAfterDirge = 0;
                 int              perAttackPlayerArmorAfterDirge  = 0;
                 if (bestTarget != null)
@@ -346,10 +348,12 @@ namespace ForgeOfMagic.Core
                     // Accumulate combat dead BEFORE dirge triggers (deduplicate across multiple attacks)
                     foreach (var m in deadPlayer)   if (!_combatDeadPlayerIds.Contains(m.InstanceId))   _combatDeadPlayerIds.Add(m.InstanceId);
                     foreach (var m in deadOpponent) if (!_combatDeadOpponentIds.Contains(m.InstanceId)) _combatDeadOpponentIds.Add(m.InstanceId);
-                    int dirgeCountBefore = _dirgeEvents.Count;
+                    int dirgeCountBefore  = _dirgeEvents.Count;
+                    int summonCountBefore = _dirgeSummons.Count;
                     TriggerDirges(deadPlayer,   _opponent);
                     TriggerDirges(deadOpponent, _player);
-                    var atkDirgeEvents = _dirgeEvents.GetRange(dirgeCountBefore, _dirgeEvents.Count - dirgeCountBefore);
+                    var atkDirgeEvents  = _dirgeEvents.GetRange(dirgeCountBefore,  _dirgeEvents.Count  - dirgeCountBefore);
+                    var atkDirgeSummons = _dirgeSummons.GetRange(summonCountBefore, _dirgeSummons.Count - summonCountBefore);
                     // Player HP/Armor after dirge — captured immediately so badge animation can apply it
                     int playerHealthAfterDirge = _player.Health;
                     int playerArmorAfterDirge  = _player.Armor;
@@ -365,6 +369,7 @@ namespace ForgeOfMagic.Core
                     perAttackDirgeEvents              = atkDirgeEvents.Count > 0 ? atkDirgeEvents : null;
                     perAttackDirgeDeadPlayer          = atkDirgeDeadPlayer.Count > 0 ? atkDirgeDeadPlayer : null;
                     perAttackDirgeDeadOpponent        = atkDirgeDeadOpponent.Count > 0 ? atkDirgeDeadOpponent : null;
+                    perAttackDirgeSummons             = atkDirgeSummons.Count > 0 ? atkDirgeSummons : null;
                     perAttackPlayerHealthAfterDirge   = playerHealthAfterDirge;
                     perAttackPlayerArmorAfterDirge    = playerArmorAfterDirge;
                 }
@@ -391,6 +396,7 @@ namespace ForgeOfMagic.Core
                     AttackDirgeEvents           = perAttackDirgeEvents,
                     AttackDirgeDeadPlayerIds    = perAttackDirgeDeadPlayer,
                     AttackDirgeDeadOpponentIds  = perAttackDirgeDeadOpponent,
+                    AttackDirgeSummons          = perAttackDirgeSummons,
                     PlayerHealthAfterDirge      = perAttackPlayerHealthAfterDirge,
                     PlayerArmorAfterDirge       = perAttackPlayerArmorAfterDirge,
                 });
@@ -590,6 +596,7 @@ namespace ForgeOfMagic.Core
                             token.AttacksThisTurn = 0;
                             token.HasAttacked     = false;
                             friendly.Board.Add(token);
+                            _dirgeSummons.Add(token);
                             _log.Add($"Dirge: {dying.Card.name} summoned {tokenCard.name}.");
                         }
                         break;
