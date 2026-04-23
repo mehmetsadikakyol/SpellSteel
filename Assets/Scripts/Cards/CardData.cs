@@ -34,17 +34,18 @@ namespace ForgeOfMagic.Cards
         // ── Base values (buff/nerf renk karşılaştırması için) ─
         // LockBaseValues() JSON yüklendikten hemen sonra çağrılır;
         // sonraki buff/nerf işlemleri attack/health'i değiştirir, base'ler sabit kalır.
-        [NonSerialized] int _baseAttack = -1;
-        [NonSerialized] int _baseHealth = -1;
+        [NonSerialized] bool _baseLocked;
+        [NonSerialized] int  _baseAttack;
+        [NonSerialized] int  _baseHealth;
 
         public void LockBaseValues()
         {
-            if (_baseAttack < 0) { _baseAttack = attack; _baseHealth = health; }
+            if (!_baseLocked) { _baseAttack = attack; _baseHealth = health; _baseLocked = true; }
         }
 
         public int base_mana_cost => mana_cost;
-        public int base_attack    => _baseAttack >= 0 ? _baseAttack : attack;
-        public int base_health    => _baseHealth >= 0 ? _baseHealth : health;
+        public int base_attack    => _baseLocked ? _baseAttack : attack;
+        public int base_health    => _baseLocked ? _baseHealth : health;
 
         // ── Helpers ──────────────────────────────────────
         public CardType CardType => card_type switch
