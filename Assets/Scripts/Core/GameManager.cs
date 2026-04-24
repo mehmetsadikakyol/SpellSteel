@@ -58,7 +58,12 @@ namespace ForgeOfMagic.Core
                 loadedCards = cards;
                 if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
             },
-            err => OnError?.Invoke($"Cards load failed: {err}"));
+            err =>
+            {
+                Debug.LogError($"[GameManager] Deck load failed: {err}");
+                OnError?.Invoke($"Cards load failed: {err}");
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
+            });
 
             // Tüm kartları çek (token summon gibi efektler için registry)
             api.GetCards(null, cards =>
@@ -66,18 +71,40 @@ namespace ForgeOfMagic.Core
                 allCards = cards;
                 if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
             },
-            err => { allCards = loadedCards; if (--pending == 0) StartGame(loadedCards, allCards, loadedHero); });
+            err =>
+            {
+                Debug.LogWarning($"[GameManager] AllCards load failed (using deck as fallback): {err}");
+                allCards = loadedCards;
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
+            });
 
             api.GetHero(startingHeroId, hero =>
             {
                 loadedHero = hero;
                 if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
             },
-            err => OnError?.Invoke($"Hero load failed: {err}"));
+            err =>
+            {
+                Debug.LogError($"[GameManager] Hero load failed: {err}");
+                OnError?.Invoke($"Hero load failed: {err}");
+                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
+            });
         }
 
         void StartGame(List<CardData> deck, List<CardData> allCards, HeroData hero)
         {
+            if (deck == null || deck.Count == 0)
+            {
+                Debug.LogError("[GameManager] StartGame aborted — deck is null or empty. Check server and Unity Console for ApiClient errors.");
+                OnError?.Invoke("Failed to load card deck from server.");
+                return;
+            }
+            if (hero == null)
+            {
+                Debug.LogError("[GameManager] StartGame aborted — hero is null. Check server connection.");
+                OnError?.Invoke("Failed to load hero from server.");
+                return;
+            }
             _engine = new GameEngine(deck, hero, allCards: allCards);
             ClearSelection();
             Publish(_engine.Snapshot());
