@@ -25,7 +25,7 @@ namespace ForgeOfMagic.Core
         // ── Config ───────────────────────────────────────
         [Header("Starting Config")]
         public string startingRace   = "human";
-        public string startingHeroId = "hero_paladin_001";
+        public string startingHeroId = "hero_human_001";
 
         // ── Lifecycle ────────────────────────────────────
 
