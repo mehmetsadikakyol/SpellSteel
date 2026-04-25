@@ -67,7 +67,13 @@ namespace ForgeOfMagic.Board
             _card      = card;
             _handIndex = handIndex;
 
-            if (nameText)     nameText.text     = card.name;
+            if (nameText)
+            {
+                nameText.enableAutoSizing = true;
+                nameText.fontSizeMin      = 9;
+                nameText.fontSizeMax      = 16;
+                nameText.text             = card.name;
+            }
             if (descText)     descText.text     = card.description ?? "";
             ApplyStat(manaCostText, card.mana_cost, card.base_mana_cost);
 
