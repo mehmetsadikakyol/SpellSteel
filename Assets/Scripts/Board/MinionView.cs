@@ -60,6 +60,9 @@ namespace ForgeOfMagic.Board
         GameObject            _cardPreview;
         bool                  _suppressNextClick;
 
+        // Aynı anda yalnızca bir preview açık olabilir — başkası açarsa eskisi kapanır
+        static MinionView     _activePreviewOwner;
+
         public string MinionId  => _minion?.InstanceId;
         public int    Attack    => _minion?.Attack ?? 0;
         public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
@@ -181,7 +184,12 @@ namespace ForgeOfMagic.Board
 
         void ShowCardPreview()
         {
+            // Başka bir MinionView'ın açık preview'ını kapat
+            if (_activePreviewOwner != null && _activePreviewOwner != this)
+                _activePreviewOwner.HideCardPreview();
+
             if (_minion == null || _cardPreview != null) return;
+            _activePreviewOwner = this;
             var bc = BoardController.Instance;
             if (bc == null || bc.cardPrefab == null) return;
             var canvas = bc.GetComponentInParent<Canvas>();
@@ -216,6 +224,7 @@ namespace ForgeOfMagic.Board
         void HideCardPreview()
         {
             if (_cardPreview != null) { Destroy(_cardPreview); _cardPreview = null; }
+            if (_activePreviewOwner == this) _activePreviewOwner = null;
             BoardController.Instance?.SetFullScreenDim(0f);
         }
 
