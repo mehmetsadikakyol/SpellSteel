@@ -165,6 +165,8 @@ namespace ForgeOfMagic.Board
         public void OnPointerDown(PointerEventData eventData)
         {
             _suppressNextClick = false;
+            // Shadow minyonların kartı gösterilmez (kendi veya rakip fark etmez)
+            if (_minion != null && _minion.Shadow) return;
             if (_longPressCoroutine != null) StopCoroutine(_longPressCoroutine);
             _longPressCoroutine = StartCoroutine(LongPressRoutine());
         }

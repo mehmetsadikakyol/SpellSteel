@@ -296,13 +296,19 @@ namespace ForgeOfMagic.Core
             _opponentBoardBeforeAttacks.Clear();
             _opponentBoardBeforeAttacks.AddRange(_opponent.Board.ConvertAll(m => m.Clone()));
 
-            // Attack with all eligible minions
-            var attackers = new List<BoardMinion>(_opponent.Board);
-            Debug.Log($"[OppTurn] Attack phase start. Attackers snapshot: [{string.Join(", ", attackers.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
-            foreach (var minion in attackers)
+            // Attack with all eligible minions — frenzy minions may attack twice
+            Debug.Log($"[OppTurn] Attack phase start. Board: [{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
+            bool anyAttackedThisPass;
+            do
             {
+                anyAttackedThisPass = false;
+                var eligible = _opponent.Board.FindAll(m =>
+                    m.AttacksThisTurn < m.MaxAttacks && !m.IsFrozen && m.Attack > 0);
+                foreach (var minion in eligible)
+                {
                 if (!_opponent.Board.Contains(minion)) { Debug.Log($"[OppTurn] SKIP {minion.Card.name}({minion.InstanceId}) — already dead (not on board)"); continue; }
                 if (minion.AttacksThisTurn >= minion.MaxAttacks || minion.IsFrozen || minion.Attack <= 0) continue;
+                anyAttackedThisPass = true;
 
                 // Attacking removes shadow from attacker
                 minion.Shadow = false;
@@ -406,7 +412,8 @@ namespace ForgeOfMagic.Core
                 minion.HasAttacked = minion.AttacksThisTurn >= minion.MaxAttacks;
                 CheckWin();
                 if (_status != "active") return;
-            }
+                } // foreach minion
+            } while (anyAttackedThisPass && _status == "active");
         }
 
         void PlayOpponentCard(int index)
