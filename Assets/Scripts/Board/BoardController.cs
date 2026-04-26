@@ -333,12 +333,14 @@ namespace ForgeOfMagic.Board
             // 2) Engine'i tetikle (lifesteal burada hesaplanır)
             onAttack?.Invoke();
 
-            // 3) Lifesteal heal badge (varsa)
-            int lifestealHeal = GameManager.Instance?.CurrentSnapshot?.PlayerLifestealHeal ?? 0;
-            if (lifestealHeal > 0)
+            // 3) Lifesteal heal badge (varsa) — animasyon tamamen bitince devam et
+            int lifestealHeal = GameManager.Instance?.CurrentSnapshot?.AttackerLifestealHeal ?? 0;
+            if (lifestealHeal > 0 && attackerMV?.healBadge != null)
             {
+                attackerMV.healBadge.gameObject.SetActive(true);
+                attackerMV.healBadge.StopAllCoroutines();
+                yield return StartCoroutine(attackerMV.healBadge.ShowHeal(lifestealHeal));
                 yield return new WaitForSeconds(0.15f);
-                playerHeroView?.ShowHeal(lifestealHeal);
             }
 
             // 4) Karşı hasar

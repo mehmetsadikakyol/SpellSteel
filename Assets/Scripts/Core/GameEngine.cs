@@ -34,7 +34,7 @@ namespace ForgeOfMagic.Core
         readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
         readonly List<DirgeEvent>    _dirgeEvents              = new();
         readonly List<BoardMinion>   _dirgeSummons             = new();
-        int                          _playerLifestealHeal      = 0;
+        int                          _attackerLifestealHeal     = 0;
         readonly Dictionary<string, int> _regenHeals           = new();
         readonly List<string>        _combatDeadPlayerIds      = new();
         readonly List<string>        _combatDeadOpponentIds    = new();
@@ -124,7 +124,8 @@ namespace ForgeOfMagic.Core
             DirgeEvents                       = new List<DirgeEvent>(_dirgeEvents),
             CombatDeadPlayerIds               = new List<string>(_combatDeadPlayerIds),
             CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
-            PlayerLifestealHeal               = _playerLifestealHeal,
+            AttackerLifestealHeal             = _attackerLifestealHeal,
+            RegenHeals                        = new Dictionary<string, int>(_regenHeals),
         };
 
         public bool CanPlayCard(int index)
@@ -176,7 +177,7 @@ namespace ForgeOfMagic.Core
             _dirgeEvents.Clear();
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
-            _playerLifestealHeal = 0;
+            _attackerLifestealHeal = 0;
             if (!CanAttack(attackerInstanceId)) return Snapshot();
 
             var attacker       = _player.Board.Find(m => m.InstanceId == attackerInstanceId);
@@ -195,8 +196,9 @@ namespace ForgeOfMagic.Core
 
             if (targetId == "hero")
             {
+                int effectiveDmg = Math.Min(attacker.Attack, _opponent.Health + _opponent.Armor);
                 DealDamageToHero(_opponent, attacker.Attack);
-                ApplyLifesteal(attacker, _player, attacker.Attack);
+                ApplyLifesteal(attacker, _player, effectiveDmg);
                 _log.Add($"{attacker.Card.name} attacked the enemy hero for {attacker.Attack}.");
             }
             else
@@ -216,9 +218,10 @@ namespace ForgeOfMagic.Core
                     return Snapshot();
                 }
 
+                int effectiveDmg = Math.Min(attacker.Attack, target.Health);
                 DealDamageToMinion(target,   attacker.Attack);
                 DealDamageToMinion(attacker, target.Attack);
-                ApplyLifesteal(attacker, _player, attacker.Attack);
+                ApplyLifesteal(attacker, _player, effectiveDmg);
                 _log.Add($"{attacker.Card.name} fought {target.Card.name}.");
 
                 var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
@@ -254,6 +257,7 @@ namespace ForgeOfMagic.Core
 
             foreach (var m in _player.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
+            _regenHeals.Clear();
             TriggerRegen(_player);
             DrawCard(_player);
             _log.Add($"Turn {_turn} — Mana: {_player.Mana}/{_player.MaxMana}");
@@ -349,9 +353,10 @@ namespace ForgeOfMagic.Core
                 {
                     targetId = bestTarget.InstanceId;
                     Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → MINION {bestTarget.Card.name}({bestTarget.InstanceId}) ATK={bestTarget.Attack} HP={bestTarget.Health} score={bestScore}");
+                    int effectiveDmg = Math.Min(minion.Attack, bestTarget.Health);
                     DealDamageToMinion(bestTarget, minion.Attack);
                     DealDamageToMinion(minion,     bestTarget.Attack);
-                    ApplyLifesteal(minion, _opponent, minion.Attack);
+                    ApplyLifesteal(minion, _opponent, effectiveDmg);
                     targetHealthAfter = bestTarget.Health;
                     Debug.Log($"[OppTurn]   after dmg → attacker HP={minion.Health}  target HP={bestTarget.Health}");
                     _log.Add($"{minion.Card.name} attacked your {bestTarget.Card.name}.");
@@ -392,8 +397,9 @@ namespace ForgeOfMagic.Core
                 {
                     targetId = "hero";
                     Debug.Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} → HERO (no minion targets)");
+                    int effectiveDmg = Math.Min(minion.Attack, _player.Health + _player.Armor);
                     DealDamageToHero(_player, minion.Attack);
-                    ApplyLifesteal(minion, _opponent, minion.Attack);
+                    ApplyLifesteal(minion, _opponent, effectiveDmg);
                     _log.Add($"{minion.Card.name} attacked your hero for {minion.Attack}.");
                 }
 
@@ -569,20 +575,21 @@ namespace ForgeOfMagic.Core
             m.Health += amount;
         }
 
-        // Lifesteal: saldırı yapan minyon sahibinin hero'sunu iyileştirir
+        // Lifesteal: saldıran minyon, verdiği hasarın yarısını (veya sabit miktarı) kendine iyileştirir.
+        // Cap yok — base health'in üstüne çıkabilir.
         void ApplyLifesteal(BoardMinion attacker, InternalPlayer owner, int damageDealt)
         {
-            var ab = attacker.Card.special_abilities.Find(a => a.type == "lifesteal");
+            var ab = attacker.Card.special_abilities?.Find(a => a.type == "lifesteal");
             if (ab == null) return;
             // value > 0 → sabit miktar, value == 0 → hasarın yarısı
             int heal = ab.value > 0 ? ab.value : damageDealt / 2;
-            HealHero(owner, heal);
-            if (owner == _player) _playerLifestealHeal += heal;
-            string side = owner == _player ? "Your hero" : "Enemy hero";
-            _log.Add($"Lifesteal: {attacker.Card.name} restored {heal} HP to {side}.");
+            HealMinion(attacker, heal);  // kendi canını doldur, cap yok
+            if (owner == _player) _attackerLifestealHeal += heal;
+            _log.Add($"Lifesteal: {attacker.Card.name} restored {heal} HP to itself.");
         }
 
-        // Regen: tur başında tetiklenir, p'ye ait tüm regen minyonlarını işler
+        // Regen: tur başında tetiklenir, p'ye ait tüm regen minyonlarını işler.
+        // Regen base health cap'ini geçemez.
         void TriggerRegen(InternalPlayer p)
         {
             foreach (var minion in p.Board.ToList())
@@ -593,26 +600,35 @@ namespace ForgeOfMagic.Core
                 switch (ab.target)
                 {
                     case "self":
-                        HealMinion(minion, val);
-                        _regenHeals[minion.InstanceId] = val;
-                        _log.Add($"Regen: {minion.Card.name} restored {val} HP to itself.");
+                    {
+                        int cap    = minion.Card.base_health;
+                        int actual = Math.Min(val, cap - minion.Health);
+                        if (actual > 0) { HealMinion(minion, actual); _regenHeals[minion.InstanceId] = actual; }
+                        if (actual > 0) _log.Add($"Regen: {minion.Card.name} restored {actual} HP to itself.");
                         break;
+                    }
                     case "random_friendly":
                         if (p.Board.Count > 0)
                         {
-                            var t = p.Board[_rng.Next(p.Board.Count)];
-                            HealMinion(t, val);
-                            _regenHeals[t.InstanceId] = val;
-                            _log.Add($"Regen: {minion.Card.name} restored {val} HP to {t.Card.name}.");
+                            var t   = p.Board[_rng.Next(p.Board.Count)];
+                            int cap = t.Card.base_health;
+                            int actual = Math.Min(val, cap - t.Health);
+                            if (actual > 0) { HealMinion(t, actual); _regenHeals[t.InstanceId] = actual; }
+                            if (actual > 0) _log.Add($"Regen: {minion.Card.name} restored {actual} HP to {t.Card.name}.");
                         }
                         break;
                     case "all_friendly":
                         foreach (var m in p.Board)
                         {
-                            HealMinion(m, val);
-                            _regenHeals[m.InstanceId] = (_regenHeals.ContainsKey(m.InstanceId) ? _regenHeals[m.InstanceId] : 0) + val;
+                            int cap    = m.Card.base_health;
+                            int actual = Math.Min(val, cap - m.Health);
+                            if (actual > 0)
+                            {
+                                HealMinion(m, actual);
+                                _regenHeals[m.InstanceId] = (_regenHeals.ContainsKey(m.InstanceId) ? _regenHeals[m.InstanceId] : 0) + actual;
+                            }
                         }
-                        _log.Add($"Regen: {minion.Card.name} restored {val} HP to all friendly minions.");
+                        _log.Add($"Regen: {minion.Card.name} restored HP to all friendly minions.");
                         break;
                     case "hero":
                         HealHero(p, val);
