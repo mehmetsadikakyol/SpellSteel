@@ -28,6 +28,7 @@ namespace ForgeOfMagic.Board
         public Image                tauntBorder;
         public Button               minionButton;
         public DamageBadgeController damageBadge;
+        public DamageBadgeController healBadge;
         public GameObject           minionFrameShadow;
 
         [Header("Sleep")]
@@ -245,6 +246,14 @@ namespace ForgeOfMagic.Board
             damageBadge.StartCoroutine(damageBadge.Show(amount));
         }
 
+        public void ShowHeal(int amount)
+        {
+            if (healBadge == null || amount <= 0) return;
+            healBadge.gameObject.SetActive(true);
+            healBadge.StopAllCoroutines();
+            healBadge.StartCoroutine(healBadge.ShowHeal(amount));
+        }
+
         public void ForceDeselect()
         {
             if (!_isSelected) return;
@@ -400,10 +409,12 @@ namespace ForgeOfMagic.Board
                 if (_minion.Shadow)                  slots.Add(("shadow", "Shadow"));
                 if (_minion.Taunt)                   slots.Add(("guard",  "Guard"));
                 if (_minion.DivineShield)            slots.Add(("aegis",  "Aegis"));
-                if (_minion.Card.HasAbility("dirge"))  slots.Add(("dirge",  "Dirge"));
-                if (_minion.Frenzy)                   slots.Add(("frenzy", "Frenzy"));
-                if (_minion.Card.HasAbility("rush"))   slots.Add(("rush",   "Rush"));
-                if (_minion.Card.HasAbility("warcry")) slots.Add(("warcry", "Warcry"));
+                if (_minion.Card.HasAbility("dirge"))     slots.Add(("dirge",     "Dirge"));
+                if (_minion.Frenzy)                      slots.Add(("frenzy",    "Frenzy"));
+                if (_minion.Card.HasAbility("rush"))      slots.Add(("rush",      "Rush"));
+                if (_minion.Card.HasAbility("warcry"))    slots.Add(("warcry",    "Warcry"));
+                if (_minion.Card.HasAbility("lifesteal")) slots.Add(("lifesteal", "Lifesteal"));
+                if (_minion.Card.HasAbility("regen"))     slots.Add(("regen",     "Regen"));
             }
 
             float sz  = abilityIconSize;

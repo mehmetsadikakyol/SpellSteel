@@ -77,5 +77,9 @@ namespace ForgeOfMagic.Core
         // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için
         public List<string>         CombatDeadPlayerIds            { get; set; }
         public List<string>         CombatDeadOpponentIds          { get; set; }
+        // Player'ın bu saldırıda lifesteal ile kazandığı can — heal badge animasyonu için
+        public int                  PlayerLifestealHeal            { get; set; }
+        // Tur başı regen ile iyileşen minyonlar: instanceId → healAmount
+        public Dictionary<string, int> RegenHeals                 { get; set; }
     }
 }

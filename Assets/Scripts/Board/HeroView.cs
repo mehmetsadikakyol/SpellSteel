@@ -16,6 +16,7 @@ namespace ForgeOfMagic.Board
         public Image                 portraitImage;  // gerçek görsel (Portrait'in child'ı)
         public Button                heroButton;
         public DamageBadgeController damageBadge;
+        public DamageBadgeController healBadge;
 
         string                _lastImageUrl;
         SaberGlowController   _saberGlow;
@@ -54,6 +55,14 @@ namespace ForgeOfMagic.Board
             damageBadge.gameObject.SetActive(true);
             damageBadge.StopAllCoroutines();
             damageBadge.StartCoroutine(damageBadge.Show(amount));
+        }
+
+        public void ShowHeal(int amount)
+        {
+            if (healBadge == null || amount <= 0) return;
+            healBadge.gameObject.SetActive(true);
+            healBadge.StopAllCoroutines();
+            healBadge.StartCoroutine(healBadge.ShowHeal(amount));
         }
 
         public void SetAttackTarget(bool isTarget)

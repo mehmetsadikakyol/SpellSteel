@@ -10,7 +10,11 @@ namespace ForgeOfMagic.Board
 
         public IEnumerator Show(int damage)
         {
-            if (damageText) damageText.text = $"-{damage}";
+            if (damageText)
+            {
+                damageText.text  = $"-{damage}";
+                damageText.color = Color.white;
+            }
 
             // Sibling order'ın en üstüne çık — parent içinde en son = en üstte render
             transform.SetAsLastSibling();
@@ -46,6 +50,56 @@ namespace ForgeOfMagic.Board
             yield return new WaitForSeconds(1.2f);
 
             // Scale down: ~4 frame
+            elapsed = 0f;
+            float scaleDownDur = 0.07f;
+            while (elapsed < scaleDownDur)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / scaleDownDur);
+                rt.localScale = Vector3.one * Mathf.Lerp(1f, 0f, t * t);
+                yield return null;
+            }
+
+            rt.localScale = Vector3.zero;
+            gameObject.SetActive(false);
+        }
+
+        public IEnumerator ShowHeal(int amount)
+        {
+            if (damageText)
+            {
+                damageText.text  = $"+{amount}";
+                damageText.color = new Color(0.2f, 1f, 0.4f); // yeşil
+            }
+
+            transform.SetAsLastSibling();
+            var rt = GetComponent<RectTransform>();
+
+            float elapsed    = 0f;
+            float scaleUpDur = 0.07f;
+            while (elapsed < scaleUpDur)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / scaleUpDur);
+                float ease = 1f - Mathf.Pow(1f - t, 2f);
+                rt.localScale = Vector3.one * Mathf.Lerp(0f, 1.2f, ease);
+                yield return null;
+            }
+            rt.localScale = Vector3.one * 1.2f;
+
+            elapsed = 0f;
+            float settleDur = 0.04f;
+            while (elapsed < settleDur)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / settleDur);
+                rt.localScale = Vector3.one * Mathf.Lerp(1.2f, 1f, t);
+                yield return null;
+            }
+            rt.localScale = Vector3.one;
+
+            yield return new WaitForSeconds(1.2f);
+
             elapsed = 0f;
             float scaleDownDur = 0.07f;
             while (elapsed < scaleDownDur)

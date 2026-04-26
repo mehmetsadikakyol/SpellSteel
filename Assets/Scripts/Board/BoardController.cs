@@ -326,11 +326,27 @@ namespace ForgeOfMagic.Board
             attackerMV?.ForceDeselect();
             int atkDamage     = attackerMV?.Attack ?? 0;
             int counterDamage = targetMinionView?.Attack ?? 0;
-            // Badge'ler onAttack'ten ÖNCE
+            // 1) Hedef hasarı göster
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
-            if (counterDamage > 0) attackerMV?.ShowDamage(counterDamage);
+
+            // 2) Engine'i tetikle (lifesteal burada hesaplanır)
             onAttack?.Invoke();
+
+            // 3) Lifesteal heal badge (varsa)
+            int lifestealHeal = GameManager.Instance?.CurrentSnapshot?.PlayerLifestealHeal ?? 0;
+            if (lifestealHeal > 0)
+            {
+                yield return new WaitForSeconds(0.15f);
+                playerHeroView?.ShowHeal(lifestealHeal);
+            }
+
+            // 4) Karşı hasar
+            if (counterDamage > 0)
+            {
+                yield return new WaitForSeconds(0.15f);
+                attackerMV?.ShowDamage(counterDamage);
+            }
 
             // Phase 3: Yerine dön
             float p3 = 0.45f; elapsed = 0f;
@@ -711,7 +727,10 @@ namespace ForgeOfMagic.Board
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
                 else if (!hasOpponentTurnAnim)
+                {
                     RefreshPlayerBoard(snap);
+                    if (isNewTurn) ShowRegenBadges(snap);
+                }
                 // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
                 // böylece opponent saldırısından önce minyon ekrandan kaybolmaz
             }
@@ -1415,6 +1434,7 @@ namespace ForgeOfMagic.Board
                 yield return slidePlayer;
                 RefreshOpponentBoard(snap);
                 RefreshPlayerBoard(snap);
+                ShowRegenBadges(snap);
             }
 
             // ── 6. Sıra player'a geçti: mana ve kart çekme ──
@@ -1815,6 +1835,18 @@ namespace ForgeOfMagic.Board
                 gos.Add(go);
             }
             playerBoardLayout?.ArrangeCards(gos);
+        }
+
+        void ShowRegenBadges(GameSnapshot snap)
+        {
+            if (snap?.RegenHeals == null || snap.RegenHeals.Count == 0) return;
+            foreach (Transform child in playerBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view == null) continue;
+                if (snap.RegenHeals.TryGetValue(view.MinionId, out int healAmount))
+                    view.ShowHeal(healAmount);
+            }
         }
 
         void EnablePlayerBoardShadows()
