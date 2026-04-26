@@ -284,14 +284,17 @@ namespace ForgeOfMagic.Board
             }
 
             float   pullDist      = playerBoardLayout != null ? playerBoardLayout.cardHeight : 256f;
-            Vector3 originLocal   = attacker.localPosition;
+            // originLocal: seçim offseti olmadan gerçek layout pozisyonu (Phase 3 buraya döner)
+            var     attackerMV0   = attacker.GetComponent<MinionView>();
+            Vector3 originLocal   = attackerMV0 != null ? attackerMV0.OriginalLocalPos : attacker.localPosition;
+            Vector3 phase1Start   = attacker.localPosition;   // mevcut konum (seçim offseti dahil)
             Vector3 targetLocal   = WorldToLocalPosition(attacker, targetWorld);
             Vector3 dir           = targetLocal - originLocal;
             float   mag           = dir.magnitude;
             Vector3 normDir       = mag > 0.001f ? dir / mag : Vector3.up;
             Vector3 pullBackLocal = originLocal - normDir * pullDist;
 
-            // Phase 1: Geri çekilme + scale 1.6→1
+            // Phase 1: Mevcut konumdan geri çekilme + scale 1.6→1
             float p1 = 0.2f, elapsed = 0f;
             while (elapsed < p1)
             {
@@ -299,7 +302,7 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / p1);
                 float ease = t < 0.5f ? 2*t*t : -1 + (4 - 2*t)*t;
-                attacker.localPosition = Vector3.LerpUnclamped(originLocal, pullBackLocal, ease);
+                attacker.localPosition = Vector3.LerpUnclamped(phase1Start, pullBackLocal, ease);
                 float s = Mathf.Lerp(1.6f, 1f, ease);
                 attacker.localScale = new Vector3(s, s, 1f);
                 yield return null;

@@ -53,11 +53,13 @@ namespace ForgeOfMagic.Board
         SaberGlowController   _saberGlow;
         SaberSimpleController _saberSimple;
         int                   _originalSiblingIndex;
-        Vector2               _originalPosition;
+        Vector3               _originalLocalPos;
+        public Vector3        OriginalLocalPos => _originalLocalPos;
         bool                  _isSelected;
         Canvas                _overrideCanvas;
         GraphicRaycaster      _overrideRaycaster;
         Coroutine             _longPressCoroutine;
+        Coroutine             _scaleCoroutine;
         GameObject            _cardPreview;
         bool                  _suppressNextClick;
 
@@ -258,8 +260,9 @@ namespace ForgeOfMagic.Board
         {
             if (!_isSelected) return;
             _isSelected = false;
-            StopCoroutine("ScaleRoutine");
+            if (_scaleCoroutine != null) { StopCoroutine(_scaleCoroutine); _scaleCoroutine = null; }
             GetComponent<RectTransform>().localScale = Vector3.one;
+            // Pozisyon: Phase 3 zaten originLocal'e (layout pozisyonu) döner, burada sıfırlamaya gerek yok
         }
 
         public void SetSelected(bool selected)
@@ -271,7 +274,7 @@ namespace ForgeOfMagic.Board
             if (selected)
             {
                 _originalSiblingIndex = transform.GetSiblingIndex();
-                _originalPosition     = rt.anchoredPosition;
+                _originalLocalPos     = rt.localPosition;
 
                 // Canvas override ile her şeyin üstüne çık
                 if (_overrideCanvas == null)
@@ -282,7 +285,7 @@ namespace ForgeOfMagic.Board
                 _overrideCanvas.overrideSorting = true;
                 _overrideCanvas.sortingOrder    = 200;
 
-                AnimateScaleAndMove(new Vector3(1.6f, 1.6f, 1f), _originalPosition + Vector2.down * 100f);
+                AnimateScaleAndMove(new Vector3(1.6f, 1.6f, 1f), _originalLocalPos + Vector3.down * 100f);
             }
             else
             {
@@ -290,21 +293,21 @@ namespace ForgeOfMagic.Board
                 if (_overrideCanvas != null)
                     _overrideCanvas.overrideSorting = false;
 
-                AnimateScaleAndMove(Vector3.one, _originalPosition);
+                AnimateScaleAndMove(Vector3.one, _originalLocalPos);
             }
         }
 
-        void AnimateScaleAndMove(Vector3 targetScale, Vector2 targetPos)
+        void AnimateScaleAndMove(Vector3 targetScale, Vector3 targetLocalPos)
         {
-            StopCoroutine("ScaleRoutine");
-            StartCoroutine(ScaleRoutine(targetScale, targetPos));
+            if (_scaleCoroutine != null) StopCoroutine(_scaleCoroutine);
+            _scaleCoroutine = StartCoroutine(ScaleRoutine(targetScale, targetLocalPos));
         }
 
-        IEnumerator ScaleRoutine(Vector3 targetScale, Vector2 targetPos)
+        IEnumerator ScaleRoutine(Vector3 targetScale, Vector3 targetLocalPos)
         {
-            var     rt       = GetComponent<RectTransform>();
+            var     rt        = GetComponent<RectTransform>();
             Vector3 fromScale = rt.localScale;
-            Vector2 fromPos   = rt.anchoredPosition;
+            Vector3 fromPos   = rt.localPosition;
             float   elapsed   = 0f;
             float   duration  = 0.35f;
 
@@ -313,13 +316,13 @@ namespace ForgeOfMagic.Board
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / duration);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
-                rt.localScale       = Vector3.LerpUnclamped(fromScale, targetScale, ease);
-                rt.anchoredPosition = Vector2.LerpUnclamped(fromPos, targetPos, ease);
+                rt.localScale    = Vector3.LerpUnclamped(fromScale, targetScale, ease);
+                rt.localPosition = Vector3.LerpUnclamped(fromPos, targetLocalPos, ease);
                 yield return null;
             }
 
-            rt.localScale       = targetScale;
-            rt.anchoredPosition = targetPos;
+            rt.localScale    = targetScale;
+            rt.localPosition = targetLocalPos;
         }
 
         // Shadow görsel: frame'i koyu mora boyar; shadow kalktığında beyaza döner
