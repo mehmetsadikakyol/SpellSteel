@@ -734,7 +734,7 @@ namespace ForgeOfMagic.Board
                 else if (!hasOpponentTurnAnim)
                 {
                     RefreshPlayerBoard(snap);
-                    if (isNewTurn) ShowRegenBadges(snap);
+                    if (isNewTurn) StartCoroutine(ShowRegenBadges(snap));
                 }
                 // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
                 // böylece opponent saldırısından önce minyon ekrandan kaybolmaz
@@ -949,6 +949,25 @@ namespace ForgeOfMagic.Board
             // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
             if (attackEvents.Count > 0 && playerHeroView != null)
                 playerHeroView.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
+
+            // ── 0. Opponent regen: badge → health güncelle → bekle ──
+            if (snap.OpponentRegenHeals != null && snap.OpponentRegenHeals.Count > 0)
+            {
+                // Opponent board şu an önceki turn'ün health değerlerini gösteriyor (pre-regen) — doğru
+                yield return StartCoroutine(ShowOpponentRegenBadges(snap));
+                // Badge bitti → post-regen health'e güncelle
+                foreach (Transform child in opponentBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv == null) continue;
+                    if (snap.OpponentRegenHeals.ContainsKey(mv.MinionId))
+                    {
+                        var m = snap.Opponent.Board.Find(b => b.InstanceId == mv.MinionId);
+                        if (m != null) mv.UpdateHealth(m.Health);
+                    }
+                }
+                yield return new WaitForSeconds(0.5f);
+            }
 
             // ── 1. Kart çekme animasyonu ──────────────────
             if (didDraw && opponentDeckPileRect != null && cardBackSprite != null)
@@ -1439,11 +1458,40 @@ namespace ForgeOfMagic.Board
                 yield return slidePlayer;
                 RefreshOpponentBoard(snap);
                 RefreshPlayerBoard(snap);
-                ShowRegenBadges(snap);
             }
 
             // ── 6. Sıra player'a geçti: mana ve kart çekme ──
             manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
+
+            // Player regen: önce health'i pre-regen'e çek → badge animasyonu → post-regen'e güncelle → bekle
+            if (snap.RegenHeals != null && snap.RegenHeals.Count > 0)
+            {
+                // Health counter'ları pre-regen değerine çek
+                foreach (Transform child in playerBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv == null) continue;
+                    if (snap.RegenHeals.TryGetValue(mv.MinionId, out int healed))
+                    {
+                        var m = snap.Player.Board.Find(b => b.InstanceId == mv.MinionId);
+                        if (m != null) mv.UpdateHealth(m.Health - healed);
+                    }
+                }
+                // Badge animasyonu
+                yield return StartCoroutine(ShowRegenBadges(snap));
+                // Animasyon bitti → doğru değere güncelle
+                foreach (Transform child in playerBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv == null) continue;
+                    if (snap.RegenHeals.ContainsKey(mv.MinionId))
+                    {
+                        var m = snap.Player.Board.Find(b => b.InstanceId == mv.MinionId);
+                        if (m != null) mv.UpdateHealth(m.Health);
+                    }
+                }
+                yield return new WaitForSeconds(0.5f);
+            }
 
             if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
@@ -1842,14 +1890,28 @@ namespace ForgeOfMagic.Board
             playerBoardLayout?.ArrangeCards(gos);
         }
 
-        void ShowRegenBadges(GameSnapshot snap)
+        IEnumerator ShowRegenBadges(GameSnapshot snap)
         {
-            if (snap?.RegenHeals == null || snap.RegenHeals.Count == 0) return;
+            if (snap?.RegenHeals == null || snap.RegenHeals.Count == 0) yield break;
+            yield return null;
             foreach (Transform child in playerBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
                 if (snap.RegenHeals.TryGetValue(view.MinionId, out int healAmount))
+                    view.ShowHeal(healAmount);
+            }
+        }
+
+        IEnumerator ShowOpponentRegenBadges(GameSnapshot snap)
+        {
+            if (snap?.OpponentRegenHeals == null || snap.OpponentRegenHeals.Count == 0) yield break;
+            yield return null;
+            foreach (Transform child in opponentBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view == null) continue;
+                if (snap.OpponentRegenHeals.TryGetValue(view.MinionId, out int healAmount))
                     view.ShowHeal(healAmount);
             }
         }

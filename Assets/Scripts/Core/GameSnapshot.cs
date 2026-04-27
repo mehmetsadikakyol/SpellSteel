@@ -81,5 +81,6 @@ namespace ForgeOfMagic.Core
         public int                  AttackerLifestealHeal          { get; set; }
         // Tur başı regen ile iyileşen minyonlar: instanceId → healAmount
         public Dictionary<string, int> RegenHeals                 { get; set; }
+        public Dictionary<string, int> OpponentRegenHeals         { get; set; }
     }
 }

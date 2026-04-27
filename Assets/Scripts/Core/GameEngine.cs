@@ -36,6 +36,7 @@ namespace ForgeOfMagic.Core
         readonly List<BoardMinion>   _dirgeSummons             = new();
         int                          _attackerLifestealHeal     = 0;
         readonly Dictionary<string, int> _regenHeals           = new();
+        readonly Dictionary<string, int> _opponentRegenHeals   = new();
         readonly List<string>        _combatDeadPlayerIds      = new();
         readonly List<string>        _combatDeadOpponentIds    = new();
         int                          _playerHealthBeforeOppTurn = 30;
@@ -126,6 +127,7 @@ namespace ForgeOfMagic.Core
             CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
             AttackerLifestealHeal             = _attackerLifestealHeal,
             RegenHeals                        = new Dictionary<string, int>(_regenHeals),
+            OpponentRegenHeals                = new Dictionary<string, int>(_opponentRegenHeals),
         };
 
         public bool CanPlayCard(int index)
@@ -257,6 +259,7 @@ namespace ForgeOfMagic.Core
 
             foreach (var m in _player.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
+            // Player regen turn player'a geçince, kart çekiminden önce tetiklenir
             _regenHeals.Clear();
             TriggerRegen(_player);
             DrawCard(_player);
@@ -281,6 +284,7 @@ namespace ForgeOfMagic.Core
             _opponent.Mana    = _opponent.MaxMana;
             foreach (var m in _opponent.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
+            _opponentRegenHeals.Clear();
             TriggerRegen(_opponent);
             DrawCard(_opponent);
 
@@ -592,6 +596,7 @@ namespace ForgeOfMagic.Core
         // Regen base health cap'ini geçemez.
         void TriggerRegen(InternalPlayer p)
         {
+            var heals = (p == _player) ? _regenHeals : _opponentRegenHeals;
             foreach (var minion in p.Board.ToList())
             {
                 var ab = minion.Card.special_abilities.Find(a => a.type == "regen");
@@ -603,7 +608,7 @@ namespace ForgeOfMagic.Core
                     {
                         int cap    = minion.Card.base_health;
                         int actual = Math.Min(val, cap - minion.Health);
-                        if (actual > 0) { HealMinion(minion, actual); _regenHeals[minion.InstanceId] = actual; }
+                        if (actual > 0) { HealMinion(minion, actual); heals[minion.InstanceId] = actual; }
                         if (actual > 0) _log.Add($"Regen: {minion.Card.name} restored {actual} HP to itself.");
                         break;
                     }
@@ -613,7 +618,7 @@ namespace ForgeOfMagic.Core
                             var t   = p.Board[_rng.Next(p.Board.Count)];
                             int cap = t.Card.base_health;
                             int actual = Math.Min(val, cap - t.Health);
-                            if (actual > 0) { HealMinion(t, actual); _regenHeals[t.InstanceId] = actual; }
+                            if (actual > 0) { HealMinion(t, actual); heals[t.InstanceId] = actual; }
                             if (actual > 0) _log.Add($"Regen: {minion.Card.name} restored {actual} HP to {t.Card.name}.");
                         }
                         break;
@@ -625,7 +630,7 @@ namespace ForgeOfMagic.Core
                             if (actual > 0)
                             {
                                 HealMinion(m, actual);
-                                _regenHeals[m.InstanceId] = (_regenHeals.ContainsKey(m.InstanceId) ? _regenHeals[m.InstanceId] : 0) + actual;
+                                heals[m.InstanceId] = (heals.ContainsKey(m.InstanceId) ? heals[m.InstanceId] : 0) + actual;
                             }
                         }
                         _log.Add($"Regen: {minion.Card.name} restored HP to all friendly minions.");
