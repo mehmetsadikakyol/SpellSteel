@@ -54,9 +54,9 @@ namespace ForgeOfMagic.Core
             foreach (var c in sourceList)
                 _cardRegistry[c.id] = c;
 
-            // Her kart için bağımsız clone — player/opponent ve çift kopya birbirini etkilemesin
-            var playerCopies   = playerDeck.ConvertAll(c => c.Clone()).Concat(playerDeck.ConvertAll(c => c.Clone())).ToList();
-            var opponentCopies = playerDeck.ConvertAll(c => c.Clone()).Concat(playerDeck.ConvertAll(c => c.Clone())).ToList();
+            // Her kart için bağımsız clone — player/opponent birbirini etkilemesin
+            var playerCopies   = playerDeck.ConvertAll(c => c.Clone());
+            var opponentCopies = playerDeck.ConvertAll(c => c.Clone());
 
             // Base değerlerini klonlar üzerinde kilitle
             foreach (var c in playerCopies)   c.LockBaseValues();
