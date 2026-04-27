@@ -613,15 +613,18 @@ namespace ForgeOfMagic.Core
                         break;
                     }
                     case "random_friendly":
-                        if (p.Board.Count > 0)
+                    {
+                        var wounded = p.Board.FindAll(m => m.Health < m.Card.base_health);
+                        if (wounded.Count > 0)
                         {
-                            var t   = p.Board[_rng.Next(p.Board.Count)];
-                            int cap = t.Card.base_health;
+                            var t      = wounded[_rng.Next(wounded.Count)];
+                            int cap    = t.Card.base_health;
                             int actual = Math.Min(val, cap - t.Health);
                             if (actual > 0) { HealMinion(t, actual); heals[t.InstanceId] = actual; }
                             if (actual > 0) _log.Add($"Regen: {minion.Card.name} restored {actual} HP to {t.Card.name}.");
                         }
                         break;
+                    }
                     case "all_friendly":
                         foreach (var m in p.Board)
                         {
