@@ -66,9 +66,10 @@ namespace ForgeOfMagic.Board
         // Aynı anda yalnızca bir preview açık olabilir — başkası açarsa eskisi kapanır
         static MinionView     _activePreviewOwner;
 
-        public string MinionId  => _minion?.InstanceId;
-        public int    Attack    => _minion?.Attack ?? 0;
-        public bool   CanAttack => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
+        public string MinionId        => _minion?.InstanceId;
+        public int    Attack          => _minion?.Attack ?? 0;
+        public bool   IsOpponentShadow => _isOpponent && (_minion?.Shadow == true);
+        public bool   CanAttack       => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
 
         void Awake()
         {
@@ -136,6 +137,19 @@ namespace ForgeOfMagic.Board
         {
             if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
+
+            var selCard = GameManager.Instance?.GetSelectedHandCard();
+
+            // Friendly spell seçiliyse büyüyü uygula
+            if (selCard?.IsFriendlySpell == true)
+            {
+                GameManager.Instance.PlaySelectedCard();
+                return;
+            }
+
+            // Herhangi bir spell seçiliyse minyon seçimine izin verme
+            if (selCard?.CardType == CardType.Spell) return;
+
             GameManager.Instance?.SelectBoardMinion(_minion.InstanceId);
         }
 
@@ -143,6 +157,18 @@ namespace ForgeOfMagic.Board
         {
             if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
+
+            // Damage spell seçiliyse: sadece minyonları hedef alan spell'lerde çalışır
+            var selCard = GameManager.Instance?.GetSelectedHandCard();
+            if (selCard?.SpellHitsEnemyMinions == true)
+            {
+                if (!IsOpponentShadow)
+                    GameManager.Instance.PlaySelectedCard();
+                return;
+            }
+            // Sadece hero hedef alan spell seçiliyse minyon tıklaması bir şey yapmaz
+            if (selCard?.IsDamageSpell == true) return;
+
             if (GameManager.Instance?.HasMinionSelection() != true) return;
             if (!GameManager.Instance.GetValidAttackTargetIds().Contains(_minion.InstanceId)) return;
 

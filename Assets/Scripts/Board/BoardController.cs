@@ -112,6 +112,7 @@ namespace ForgeOfMagic.Board
                 GameManager.Instance.EndTurn();
             });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
+            playerHeroView?.heroButton?.onClick.AddListener(OnPlayerHeroClicked);
             if (playerBoardDropZone != null)
             {
                 var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
@@ -134,6 +135,17 @@ namespace ForgeOfMagic.Board
         void OnOpponentHeroClicked()
         {
             if (IsInputLocked) return;
+
+            // Sadece heroya çarpan spell seçiliyse büyüyü uygula
+            var selCard = GameManager.Instance?.GetSelectedHandCard();
+            if (selCard?.SpellHitsEnemyHero == true)
+            {
+                GameManager.Instance.PlaySelectedCard();
+                return;
+            }
+            // Sadece minyonları hedef alan spell seçiliyse hero tıklaması bir şey yapmaz
+            if (selCard?.IsDamageSpell == true) return;
+
             if (GameManager.Instance?.HasMinionSelection() == true)
             {
                 if (!GameManager.Instance.GetValidAttackTargetIds().Contains("hero")) return;
@@ -150,6 +162,18 @@ namespace ForgeOfMagic.Board
                 }
             }
             GameManager.Instance?.AttackTarget("hero");
+        }
+
+        void OnPlayerHeroClicked()
+        {
+            if (IsInputLocked) return;
+
+            // Friendly spell seçiliyse büyüyü uygula
+            var selCard = GameManager.Instance?.GetSelectedHandCard();
+            if (selCard?.IsFriendlySpell == true)
+            {
+                GameManager.Instance.PlaySelectedCard();
+            }
         }
 
         void OnPlayerBoardDropZoneClicked()
@@ -593,10 +617,13 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null) return;
 
-            bool minionAttacking = gm.HasMinionSelection();
-            bool hasHand         = gm.HasHandSelection();
-            var  selCard         = gm.GetSelectedHandCard();
-            bool handMinionReady = hasHand && selCard?.CardType == CardType.Minion;
+            bool minionAttacking      = gm.HasMinionSelection();
+            bool hasHand              = gm.HasHandSelection();
+            var  selCard              = gm.GetSelectedHandCard();
+            bool handMinionReady      = hasHand && selCard?.CardType == CardType.Minion;
+            bool handFriendlySpell    = hasHand && (selCard?.IsFriendlySpell     == true);
+            bool handHitsEnemyHero    = hasHand && (selCard?.SpellHitsEnemyHero  == true);
+            bool handHitsEnemyMinions = hasHand && (selCard?.SpellHitsEnemyMinions == true);
 
             // Player tarafını karart: minyon saldırı seçimi varsa
             if (playerSideDimOverlay != null)
@@ -633,7 +660,7 @@ namespace ForgeOfMagic.Board
 
             bool isPlayerTurn = GameManager.Instance?.CurrentSnapshot?.Status == "active";
 
-            // Player minionları: seçili → Electric, saldırabilir (sadece sıra bizdeyse) → Neon, diğer → kapalı
+            // Player minionları: seçili → Electric, saldırabilir → Neon, friendly spell hedef → Neon, diğer → kapalı
             foreach (Transform child in playerBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
@@ -642,23 +669,31 @@ namespace ForgeOfMagic.Board
                 view.SetSelected(isSelected);
                 if (isSelected)
                     view.SetGlowActive(true, SaberPreset.Electric);
+                else if (handFriendlySpell)
+                    view.SetGlowActive(true, SaberPreset.Neon);
                 else if (isPlayerTurn && !minionAttacking && view.CanAttack)
                     view.SetGlowActive(true, SaberPreset.Neon);
                 else
                     view.SetGlowActive(false, SaberPreset.Neon);
             }
 
-            // Saldırılabilir opponent minyonları → Burning
+            // Player hero: friendly spell seçiliyse yeşil tint + saber
+            playerHeroView?.SetFriendlySpellTarget(handFriendlySpell);
+
+            // Saldırılabilir opponent minyonları → Burning (minion saldırısı veya AoE spell)
             var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();
             foreach (Transform child in opponentBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
-                view.SetGlowActive(targetIds.Contains(view.MinionId), SaberPreset.Burning);
+                bool isSpellTarget = handHitsEnemyMinions && !view.IsOpponentShadow;
+                view.SetGlowActive(targetIds.Contains(view.MinionId) || isSpellTarget, SaberPreset.Burning);
             }
 
-            // Opponent hero → Burning
-            opponentHeroView?.SetGlowActive(minionAttacking && targetIds.Contains("hero"), SaberPreset.Burning);
+            // Opponent hero → Burning (minion saldırısı veya hero'ya çarpan spell)
+            opponentHeroView?.SetGlowActive(
+                (minionAttacking && targetIds.Contains("hero")) || handHitsEnemyHero,
+                SaberPreset.Burning);
         }
 
         // ── Refresh ──────────────────────────────────────

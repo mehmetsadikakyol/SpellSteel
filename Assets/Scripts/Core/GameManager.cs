@@ -125,6 +125,9 @@ namespace ForgeOfMagic.Core
         {
             if (_engine == null) return;
 
+            // Elde spell seçiliyse minyon seçimine izin verme
+            if (_selectedHandIndex != null && GetSelectedHandCard()?.CardType == Cards.CardType.Spell) return;
+
             if (_selectedMinionId == instanceId)
             {
                 ClearSelection(); return;

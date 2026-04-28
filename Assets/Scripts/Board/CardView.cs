@@ -155,7 +155,7 @@ namespace ForgeOfMagic.Board
             _currentSelected = this;
             minionFrameShadow?.SetActive(false);
 
-            if (_card.CardType == CardType.Minion && _saberSimple != null)
+            if ((_card.CardType == CardType.Minion || _card.CardType == CardType.Spell) && _saberSimple != null)
             {
                 _saberSimple.ApplyMinionSelectedPreset();
                 _saberSimple.glowRadius    = 0.035f;

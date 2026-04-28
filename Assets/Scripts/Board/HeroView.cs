@@ -73,6 +73,21 @@ namespace ForgeOfMagic.Board
                     : Color.white;
         }
 
+        // Friendly spell hedefi: saber glow
+        public void SetFriendlySpellTarget(bool isTarget)
+        {
+            if (_saberSimple != null)
+            {
+                if (isTarget) _saberSimple.ApplyReadyToAttackPreset();
+                _saberSimple.SetActive(isTarget);
+            }
+            else if (_saberGlow != null)
+            {
+                if (isTarget) _saberGlow.SetPreset(SaberPreset.Neon);
+                _saberGlow.SetActive(isTarget);
+            }
+        }
+
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Burning)
         {
             if (_saberSimple != null)
