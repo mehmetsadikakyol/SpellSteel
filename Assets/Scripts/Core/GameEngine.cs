@@ -469,12 +469,7 @@ namespace ForgeOfMagic.Core
                     Name      = card.name,
                     ImageUrl  = card.image_url,
                 });
-                var ab = card.special_abilities.FirstOrDefault();
-                if (ab != null && ab.value > 0 && ab.target?.Contains("hero") == true)
-                {
-                    DealDamageToHero(_player, ab.value);
-                    _log.Add($"You took {ab.value} damage from {card.name}.");
-                }
+                ApplySpell(card, _opponent);
             }
 
             CheckWin();
@@ -534,16 +529,81 @@ namespace ForgeOfMagic.Core
 
         void ApplySpell(CardData card, InternalPlayer caster)
         {
-            var ab = card.special_abilities.FirstOrDefault();
-            if (ab == null || ab.value <= 0) return;
+            var enemy        = caster == _player ? _opponent : _player;
+            string enemyTag  = caster == _player ? "OPPONENT" : "PLAYER";
+            bool needsWinCheck = false;
 
-            if (ab.target?.Contains("hero") == true)
+            foreach (var ab in card.special_abilities)
             {
-                int missing = 30 - caster.Health;
-                int actual  = Math.Min(ab.value, missing);
-                caster.Health += actual;
-                if (actual > 0) _log.Add($"Restored {actual} HP to your hero.");
+                int val = ab.value > 0 ? ab.value : 1;
+                switch (ab.type)
+                {
+                    case "damage":
+                        if (ab.target == "enemy_hero")
+                        {
+                            DealDamageToHero(enemy, val);
+                            _log.Add($"{card.name}: Dealt {val} damage to the enemy hero.");
+                            needsWinCheck = true;
+                        }
+                        else if (ab.target == "all_enemies")
+                        {
+                            foreach (var m in enemy.Board.ToList()) DealDamageToMinion(m, val);
+                            var dead = enemy.Board.FindAll(m => m.Health <= 0).ConvertAll(m => m.InstanceId);
+                            (caster == _player ? _combatDeadOpponentIds : _combatDeadPlayerIds)
+                                .AddRange(dead.Where(id => !(caster == _player ? _combatDeadOpponentIds : _combatDeadPlayerIds).Contains(id)));
+                            LogAndRemoveDead(enemy.Board, enemyTag);
+                            _log.Add($"{card.name}: Dealt {val} damage to all enemy minions.");
+                            needsWinCheck = true;
+                        }
+                        else if (ab.target == "all_enemies_and_hero")
+                        {
+                            foreach (var m in enemy.Board.ToList()) DealDamageToMinion(m, val);
+                            DealDamageToHero(enemy, val);
+                            var dead = enemy.Board.FindAll(m => m.Health <= 0).ConvertAll(m => m.InstanceId);
+                            (caster == _player ? _combatDeadOpponentIds : _combatDeadPlayerIds)
+                                .AddRange(dead.Where(id => !(caster == _player ? _combatDeadOpponentIds : _combatDeadPlayerIds).Contains(id)));
+                            LogAndRemoveDead(enemy.Board, enemyTag);
+                            _log.Add($"{card.name}: Dealt {val} damage to all enemies.");
+                            needsWinCheck = true;
+                        }
+                        break;
+
+                    case "heal":
+                        if (ab.target == "hero")
+                        {
+                            HealHero(caster, val);
+                            _log.Add($"{card.name}: Restored {val} HP to hero.");
+                        }
+                        else if (ab.target == "all_friendly")
+                        {
+                            foreach (var m in caster.Board)
+                            {
+                                int cap    = m.Card.base_health;
+                                int actual = Math.Min(val, cap - m.Health);
+                                if (actual > 0) HealMinion(m, actual);
+                            }
+                            _log.Add($"{card.name}: Restored {val} HP to all friendly minions.");
+                        }
+                        break;
+
+                    case "buff":
+                        foreach (var m in caster.Board) { m.Attack += val; m.Health += val; }
+                        _log.Add($"{card.name}: All friendly minions gained +{val}/+{val}.");
+                        break;
+
+                    case "buff_attack":
+                        foreach (var m in caster.Board) m.Attack += val;
+                        _log.Add($"{card.name}: All friendly minions gained +{val} Attack.");
+                        break;
+
+                    case "draw":
+                        for (int i = 0; i < val; i++) DrawCard(caster);
+                        _log.Add($"{card.name}: Drew {val} card(s).");
+                        break;
+                }
             }
+
+            if (needsWinCheck) CheckWin();
         }
 
         void DealDamageToMinion(BoardMinion m, int dmg)
