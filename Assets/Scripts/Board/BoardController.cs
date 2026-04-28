@@ -838,78 +838,101 @@ namespace ForgeOfMagic.Board
 
         // ── Spell Cast Animation ─────────────────────────
 
-        static Vector3 QuadBezier(Vector3 p0, Vector3 p1, Vector3 p2, float t)
+        // Player büyü oynatma: elden hedef noktasına kart uçuşu → fade out → buyu uygula → badge → bekle
+        IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld)
         {
-            float u = 1f - t;
-            return u * u * p0 + 2f * u * t * p1 + t * t * p2;
-        }
+            var gm = GameManager.Instance;
+            if (gm == null) yield break;
 
-        // Büyü kartı uçuşu: start → Bezier arc → target → fade out
-        IEnumerator SpellProjectileAnim(Sprite artSprite, Vector3 startWorld, Vector3 targetWorld)
-        {
-            var canvas = GetComponentInParent<Canvas>();
-            if (canvas == null) yield break;
+            int     handIndex  = gm.GetSelectedHandIndexValue();
+            Vector3 startWorld = CardView.GetCurrentSelectedWorldCenter();
+            var     canvas     = GetComponentInParent<Canvas>();
 
-            // Uçan kart görseli
-            var flyGO  = new GameObject("SpellProjectile");
-            flyGO.transform.SetParent(canvas.transform, false);
+            // Oynanan kartı elden gizle, kalanları kaydırmaya hazırla
+            var remainingHand = new List<RectTransform>();
+            var handOldPos    = new List<Vector2>();
+            if (playerHandZone != null)
+            {
+                for (int i = 0; i < playerHandZone.childCount; i++)
+                {
+                    var child = playerHandZone.GetChild(i) as RectTransform;
+                    if (child == null) continue;
+                    var cv = child.GetComponent<CardView>();
+                    if (cv != null && cv.HandIndex == handIndex)
+                    {
+                        child.gameObject.SetActive(false);
+                        continue;
+                    }
+                    remainingHand.Add(child);
+                    handOldPos.Add(child.anchoredPosition);
+                }
+                remainingHand.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+                handOldPos = remainingHand.ConvertAll(r => r.anchoredPosition);
+            }
+            Vector2[] handTargets = remainingHand.Count > 0 && handLayout != null
+                ? handLayout.CalculatePositions(remainingHand.Count)
+                : new Vector2[0];
+
+            // Uçan kart: cardPrefab ile tam kart görünümü (minyon animasyonuyla aynı)
+            var flyGO   = canvas != null ? Instantiate(cardPrefab, canvas.transform) : null;
+            if (flyGO == null) { gm.PlaySelectedCard(); yield break; }
+
             flyGO.transform.SetAsLastSibling();
-            var flyImg = flyGO.AddComponent<Image>();
-            if (artSprite != null) flyImg.sprite = artSprite;
-            else flyImg.color = new Color(0.5f, 0.3f, 1f, 1f); // mor fallback
+            var flyView = flyGO.GetComponent<CardView>();
+            if (flyView != null)
+            {
+                flyView.Setup(card, -1);
+                flyView.StopAllCoroutines();
+                flyView.cardButton?.onClick.RemoveAllListeners();
+            }
             var flyRT = flyGO.GetComponent<RectTransform>();
-            flyRT.sizeDelta = new Vector2(80f, 80f);
+            if (handLayout != null)
+                flyRT.sizeDelta = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            flyRT.pivot      = new Vector2(0.5f, 0.5f);
+            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
+            flyGO.transform.position = startWorld;
 
-            // Bezier kontrol noktası: iki nokta arasının üstü
-            Vector3 mid     = (startWorld + targetWorld) * 0.5f;
-            float arcHeight = Mathf.Max(250f, Vector3.Distance(startWorld, targetWorld) * 0.45f);
-            Vector3 ctrl    = new Vector3(mid.x, mid.y + arcHeight, mid.z);
+            // Kontrol noktası: minyon animasyonuyla birebir aynı formül
+            Vector3 controlPoint = (startWorld + targetWorld) / 2f + Vector3.up * 10f;
 
-            float duration = 0.4f;
-            float elapsed  = 0f;
-            while (elapsed < duration)
+            float moveDuration = 0.5f;
+            float elapsed      = 0f;
+            while (elapsed < moveDuration)
             {
                 elapsed += Time.deltaTime;
-                float t   = Mathf.Clamp01(elapsed / duration);
-                float ease = t < 0.5f ? 2f * t * t : -1f + (4f - 2f * t) * t; // ease in-out quad
-                flyGO.transform.position = QuadBezier(startWorld, ctrl, targetWorld, ease);
-                flyRT.localScale = Vector3.one * Mathf.Lerp(1.2f, 0.6f, ease);
+                float t    = Mathf.Clamp01(elapsed / moveDuration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f); // ease out cubic
+
+                float u = ease;
+                flyGO.transform.position = (1 - u) * (1 - u) * startWorld
+                                         + 2 * (1 - u) * u * controlPoint
+                                         + u * u * targetWorld;
+                flyRT.localScale = new Vector3(Mathf.Lerp(1.8f, 1f, ease), Mathf.Lerp(1.8f, 1f, ease), 1f);
+
+                // El kartlarını kaydır
+                for (int i = 0; i < remainingHand.Count && i < handTargets.Length; i++)
+                    if (remainingHand[i] != null)
+                        remainingHand[i].anchoredPosition = Vector2.LerpUnclamped(handOldPos[i], handTargets[i], ease);
+
                 yield return null;
             }
             flyGO.transform.position = targetWorld;
 
+            // Büyüyü uygula (Refresh → hand yeniden kurulur)
+            gm.PlaySelectedCard();
+
             // Fade out
-            float fadeDur = 0.15f;
+            float fadeDur = 0.25f;
             elapsed = 0f;
-            var col = flyImg.color;
             while (elapsed < fadeDur)
             {
                 elapsed += Time.deltaTime;
-                float alpha = Mathf.Lerp(1f, 0f, elapsed / fadeDur);
-                flyImg.color = new Color(col.r, col.g, col.b, alpha);
+                SetChildrenAlpha(flyGO, Mathf.Lerp(1f, 0f, elapsed / fadeDur));
                 yield return null;
             }
             Destroy(flyGO);
-        }
 
-        // Player büyü oynatma: animasyon → buyu uygula → badge → bekle
-        IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld)
-        {
-            var gm       = GameManager.Instance;
-            if (gm == null) yield break;
-
-            Vector3 startWorld = CardView.GetCurrentSelectedWorldCenter();
-            Sprite  artSprite  = CardView.GetCurrentSelectedArtSprite();
-
-            // Kart görselini elden gizle
-            CardView.ClearCurrentSelected();
-
-            yield return StartCoroutine(SpellProjectileAnim(artSprite, startWorld, targetWorld));
-
-            // Büyüyü uygula — Publish → Refresh tetiklenir (senkron), hand yeniden oluşur
-            gm.PlaySelectedCard();
-
-            // Badge: büyü etkisini minyonlara/heroya yansıt (player caster)
+            // Badge'ler
             yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true));
 
             yield return new WaitForSeconds(0.5f);
@@ -1434,22 +1457,66 @@ namespace ForgeOfMagic.Board
                         spellTarget = zoneRT != null ? zoneRT.position : Vector3.zero;
                     }
 
-                    // Uçan kart: opponent elinden
-                    Vector3 startPos = Vector3.zero;
+                    // Uçan kart: cardBack sprite, opponent elinden
+                    Vector3 startPos  = Vector3.zero;
+                    GameObject hiddenOppCard = null;
                     if (opponentHandZone != null && opponentHandZone.childCount > 0)
                     {
-                        var mid = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
-                        startPos = mid.position;
-                        mid.gameObject.SetActive(false);
-                        yield return null; // layout frame
-                        mid.gameObject.SetActive(true);
+                        var midCard = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
+                        startPos      = midCard.position;
+                        hiddenOppCard = midCard.gameObject;
+                        hiddenOppCard.SetActive(false);
                     }
                     else
                     {
                         startPos = ((RectTransform)opponentBoardZone).position + Vector3.up * 200f;
                     }
 
-                    yield return StartCoroutine(SpellProjectileAnim(null, startPos, spellTarget));
+                    // Uçan kart: canvas'a bağlı Image (cardBack veya mor)
+                    GameObject oppFlyGO = null;
+                    if (canvas != null && cardBackSprite != null)
+                    {
+                        oppFlyGO = new GameObject("OppSpellFly");
+                        oppFlyGO.transform.SetParent(canvas.transform, false);
+                        oppFlyGO.transform.SetAsLastSibling();
+                        var img = oppFlyGO.AddComponent<Image>();
+                        img.sprite = cardBackSprite;
+                        var frt = oppFlyGO.GetComponent<RectTransform>();
+                        frt.sizeDelta    = new Vector2(80f, 110f);
+                        frt.pivot        = new Vector2(0.5f, 0.5f);
+                        frt.localScale   = Vector3.one;
+                        oppFlyGO.transform.position = startPos;
+                    }
+
+                    Vector3 oppCtrl = (startPos + spellTarget) / 2f + Vector3.up * 10f;
+                    float oppDur = 0.5f, oppEl = 0f;
+                    while (oppEl < oppDur)
+                    {
+                        oppEl += Time.deltaTime;
+                        float t    = Mathf.Clamp01(oppEl / oppDur);
+                        float ease = 1f - Mathf.Pow(1f - t, 3f);
+                        float u    = ease;
+                        Vector3 pos = (1 - u) * (1 - u) * startPos
+                                    + 2 * (1 - u) * u * oppCtrl
+                                    + u * u * spellTarget;
+                        if (oppFlyGO != null) oppFlyGO.transform.position = pos;
+                        yield return null;
+                    }
+
+                    // Fade out
+                    if (oppFlyGO != null)
+                    {
+                        var img = oppFlyGO.GetComponent<Image>();
+                        float fd = 0.25f, fe = 0f;
+                        while (fe < fd)
+                        {
+                            fe += Time.deltaTime;
+                            if (img != null) img.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, 0f, fe / fd));
+                            yield return null;
+                        }
+                        Destroy(oppFlyGO);
+                    }
+                    if (hiddenOppCard != null) hiddenOppCard.SetActive(true);
 
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
