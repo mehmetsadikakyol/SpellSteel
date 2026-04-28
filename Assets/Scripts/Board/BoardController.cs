@@ -136,14 +136,14 @@ namespace ForgeOfMagic.Board
         {
             if (IsInputLocked) return;
 
-            // Sadece heroya çarpan spell seçiliyse büyüyü uygula
             var selCard = GameManager.Instance?.GetSelectedHandCard();
             if (selCard?.SpellHitsEnemyHero == true)
             {
-                GameManager.Instance.PlaySelectedCard();
+                var rt = opponentHeroView?.GetComponent<RectTransform>();
+                Vector3 t = rt != null ? rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0)) : Vector3.zero;
+                EnqueueAnim(CastPlayerSpell(selCard, t));
                 return;
             }
-            // Sadece minyonları hedef alan spell seçiliyse hero tıklaması bir şey yapmaz
             if (selCard?.IsDamageSpell == true) return;
 
             if (GameManager.Instance?.HasMinionSelection() == true)
@@ -168,12 +168,20 @@ namespace ForgeOfMagic.Board
         {
             if (IsInputLocked) return;
 
-            // Friendly spell seçiliyse büyüyü uygula
             var selCard = GameManager.Instance?.GetSelectedHandCard();
             if (selCard?.IsFriendlySpell == true)
             {
-                GameManager.Instance.PlaySelectedCard();
+                var rt = playerHeroView?.GetComponent<RectTransform>();
+                Vector3 t = rt != null ? rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0)) : Vector3.zero;
+                EnqueueAnim(CastPlayerSpell(selCard, t));
             }
+        }
+
+        // Spell cast animasyonunu BoardController üzerinden tetikler (MinionView'dan çağrılır)
+        public void TriggerPlayerSpellCast(CardData card, Vector3 targetWorld)
+        {
+            if (IsInputLocked) return;
+            EnqueueAnim(CastPlayerSpell(card, targetWorld));
         }
 
         void OnPlayerBoardDropZoneClicked()
@@ -733,10 +741,13 @@ namespace ForgeOfMagic.Board
             var minionEvents = (isNewTurn && snap.OpponentEvents != null)
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "minion")
                 : new List<OpponentEvent>();
+            var spellEvents = (isNewTurn && snap.OpponentEvents != null)
+                ? snap.OpponentEvents.FindAll(e => e.EventType == "spell")
+                : new List<OpponentEvent>();
             var attackEvents = (isNewTurn && snap.OpponentEvents != null)
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "attack")
                 : new List<OpponentEvent>();
-            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || attackEvents.Count > 0);
+            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0);
 
             // Mana: player sırası ve opponent animasyonu yoksa hemen güncelle.
             // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda güncellenir.
@@ -779,7 +790,7 @@ namespace ForgeOfMagic.Board
             bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
 
             if (hasOpponentTurnAnim)
-                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, attackEvents, playerDrewAfterOpponent));
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent));
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
@@ -823,6 +834,141 @@ namespace ForgeOfMagic.Board
             SetAnimLocked(false);
             if (GameManager.Instance?.CurrentSnapshot?.Status == "active") EnableEndTurnButton();
             UpdateGlows(); // refresh glow state after animations settle
+        }
+
+        // ── Spell Cast Animation ─────────────────────────
+
+        static Vector3 QuadBezier(Vector3 p0, Vector3 p1, Vector3 p2, float t)
+        {
+            float u = 1f - t;
+            return u * u * p0 + 2f * u * t * p1 + t * t * p2;
+        }
+
+        // Büyü kartı uçuşu: start → Bezier arc → target → fade out
+        IEnumerator SpellProjectileAnim(Sprite artSprite, Vector3 startWorld, Vector3 targetWorld)
+        {
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) yield break;
+
+            // Uçan kart görseli
+            var flyGO  = new GameObject("SpellProjectile");
+            flyGO.transform.SetParent(canvas.transform, false);
+            flyGO.transform.SetAsLastSibling();
+            var flyImg = flyGO.AddComponent<Image>();
+            if (artSprite != null) flyImg.sprite = artSprite;
+            else flyImg.color = new Color(0.5f, 0.3f, 1f, 1f); // mor fallback
+            var flyRT = flyGO.GetComponent<RectTransform>();
+            flyRT.sizeDelta = new Vector2(80f, 80f);
+
+            // Bezier kontrol noktası: iki nokta arasının üstü
+            Vector3 mid     = (startWorld + targetWorld) * 0.5f;
+            float arcHeight = Mathf.Max(250f, Vector3.Distance(startWorld, targetWorld) * 0.45f);
+            Vector3 ctrl    = new Vector3(mid.x, mid.y + arcHeight, mid.z);
+
+            float duration = 0.4f;
+            float elapsed  = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t   = Mathf.Clamp01(elapsed / duration);
+                float ease = t < 0.5f ? 2f * t * t : -1f + (4f - 2f * t) * t; // ease in-out quad
+                flyGO.transform.position = QuadBezier(startWorld, ctrl, targetWorld, ease);
+                flyRT.localScale = Vector3.one * Mathf.Lerp(1.2f, 0.6f, ease);
+                yield return null;
+            }
+            flyGO.transform.position = targetWorld;
+
+            // Fade out
+            float fadeDur = 0.15f;
+            elapsed = 0f;
+            var col = flyImg.color;
+            while (elapsed < fadeDur)
+            {
+                elapsed += Time.deltaTime;
+                float alpha = Mathf.Lerp(1f, 0f, elapsed / fadeDur);
+                flyImg.color = new Color(col.r, col.g, col.b, alpha);
+                yield return null;
+            }
+            Destroy(flyGO);
+        }
+
+        // Player büyü oynatma: animasyon → buyu uygula → badge → bekle
+        IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld)
+        {
+            var gm       = GameManager.Instance;
+            if (gm == null) yield break;
+
+            Vector3 startWorld = CardView.GetCurrentSelectedWorldCenter();
+            Sprite  artSprite  = CardView.GetCurrentSelectedArtSprite();
+
+            // Kart görselini elden gizle
+            CardView.ClearCurrentSelected();
+
+            yield return StartCoroutine(SpellProjectileAnim(artSprite, startWorld, targetWorld));
+
+            // Büyüyü uygula — Publish → Refresh tetiklenir (senkron), hand yeniden oluşur
+            gm.PlaySelectedCard();
+
+            // Badge: büyü etkisini minyonlara/heroya yansıt (player caster)
+            yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true));
+
+            yield return new WaitForSeconds(0.5f);
+        }
+
+        // Verilen spell kartına göre ilgili badge'leri göster
+        IEnumerator ShowSpellBadges(CardData card, bool playerIsCasting)
+        {
+            bool any = false;
+            foreach (var ab in card.special_abilities)
+            {
+                int val = ab.value > 0 ? ab.value : 1;
+                switch (ab.type)
+                {
+                    case "damage":
+                        any = true;
+                        // Hedef: enemy_hero veya all_enemies_and_hero → karşı hero
+                        if (ab.target == "enemy_hero" || ab.target == "all_enemies_and_hero")
+                        {
+                            var heroView = playerIsCasting ? opponentHeroView : playerHeroView;
+                            heroView?.ShowDamage(val);
+                        }
+                        // Hedef: all_enemies veya all_enemies_and_hero → karşı minyonlar
+                        if (ab.target == "all_enemies" || ab.target == "all_enemies_and_hero")
+                        {
+                            var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
+                            foreach (Transform child in zone)
+                                child.GetComponent<MinionView>()?.ShowDamage(val);
+                        }
+                        break;
+
+                    case "heal":
+                        any = true;
+                        if (ab.target == "hero")
+                        {
+                            var heroView = playerIsCasting ? playerHeroView : opponentHeroView;
+                            heroView?.ShowHeal(val);
+                        }
+                        if (ab.target == "all_friendly")
+                        {
+                            var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
+                            foreach (Transform child in zone)
+                                child.GetComponent<MinionView>()?.ShowHeal(val);
+                        }
+                        break;
+
+                    case "buff":
+                    case "buff_attack":
+                        any = true;
+                        {
+                            var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
+                            foreach (Transform child in zone)
+                                child.GetComponent<MinionView>()?.ShowStatChange(val);
+                        }
+                        break;
+                }
+            }
+            if (any) yield return new WaitForSeconds(0.05f); // badges başlamak için 1 frame
+            else yield return null;
         }
 
         // ── Play Minion Card Animation ────────────────────
@@ -971,6 +1117,7 @@ namespace ForgeOfMagic.Board
 
         IEnumerator PlayOpponentTurnAnimations(GameSnapshot snap, int prevBoardCount,
                                                bool didDraw, List<OpponentEvent> minionEvents,
+                                               List<OpponentEvent> spellEvents,
                                                List<OpponentEvent> attackEvents,
                                                bool playerDrew = false)
         {
@@ -1259,10 +1406,62 @@ namespace ForgeOfMagic.Board
                     RefreshOpponentBoard(snap);
             }
 
+            // ── 2b. Opponent spell animasyonları ─────────
+            if (spellEvents.Count > 0)
+            {
+                if (minionEvents.Count > 0 || didDraw) yield return new WaitForSeconds(0.5f);
+
+                foreach (var ev in spellEvents)
+                {
+                    if (ev.SpellCard == null) { yield return null; continue; }
+
+                    // Hedef world pozisyonu: büyünün hedefine göre belirle
+                    Vector3 spellTarget = Vector3.zero;
+                    bool hitsPlayerSide = ev.SpellCard.special_abilities.Exists(a =>
+                        a.type == "damage" && (a.target == "enemy_hero" || a.target == "all_enemies" || a.target == "all_enemies_and_hero"));
+                    if (hitsPlayerSide)
+                    {
+                        // Player hero'ya doğru
+                        var heroRT = playerHeroView?.GetComponent<RectTransform>();
+                        spellTarget = heroRT != null
+                            ? heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.center.y, 0))
+                            : Vector3.zero;
+                    }
+                    else
+                    {
+                        // Kendi tarafına doğru (buff/heal)
+                        var zoneRT = (RectTransform)opponentBoardZone;
+                        spellTarget = zoneRT != null ? zoneRT.position : Vector3.zero;
+                    }
+
+                    // Uçan kart: opponent elinden
+                    Vector3 startPos = Vector3.zero;
+                    if (opponentHandZone != null && opponentHandZone.childCount > 0)
+                    {
+                        var mid = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
+                        startPos = mid.position;
+                        mid.gameObject.SetActive(false);
+                        yield return null; // layout frame
+                        mid.gameObject.SetActive(true);
+                    }
+                    else
+                    {
+                        startPos = ((RectTransform)opponentBoardZone).position + Vector3.up * 200f;
+                    }
+
+                    yield return StartCoroutine(SpellProjectileAnim(null, startPos, spellTarget));
+
+                    // Badge'ler: opponent caster
+                    yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
+
+                    yield return new WaitForSeconds(0.5f);
+                }
+            }
+
             // ── 3. Opponent saldırı animasyonları ─────────
             if (attackEvents.Count > 0)
             {
-                if (minionEvents.Count > 0) yield return new WaitForSeconds(0.5f);
+                if (minionEvents.Count > 0 || spellEvents.Count > 0) yield return new WaitForSeconds(0.5f);
 
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 

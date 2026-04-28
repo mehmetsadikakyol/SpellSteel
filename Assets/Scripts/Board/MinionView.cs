@@ -29,6 +29,7 @@ namespace ForgeOfMagic.Board
         public Button               minionButton;
         public DamageBadgeController damageBadge;
         public DamageBadgeController healBadge;
+        public DamageBadgeController statBadge;
         public GameObject           minionFrameShadow;
 
         [Header("Sleep")]
@@ -140,10 +141,12 @@ namespace ForgeOfMagic.Board
 
             var selCard = GameManager.Instance?.GetSelectedHandCard();
 
-            // Friendly spell seçiliyse büyüyü uygula
+            // Friendly spell seçiliyse büyüyü animasyonla uygula
             if (selCard?.IsFriendlySpell == true)
             {
-                GameManager.Instance.PlaySelectedCard();
+                var rt = GetComponent<RectTransform>();
+                Vector3 tw = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0));
+                BoardController.Instance?.TriggerPlayerSpellCast(selCard, tw);
                 return;
             }
 
@@ -163,7 +166,11 @@ namespace ForgeOfMagic.Board
             if (selCard?.SpellHitsEnemyMinions == true)
             {
                 if (!IsOpponentShadow)
-                    GameManager.Instance.PlaySelectedCard();
+                {
+                    var rt = GetComponent<RectTransform>();
+                    Vector3 tw = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0));
+                    BoardController.Instance?.TriggerPlayerSpellCast(selCard, tw);
+                }
                 return;
             }
             // Sadece hero hedef alan spell seçiliyse minyon tıklaması bir şey yapmaz
@@ -280,6 +287,14 @@ namespace ForgeOfMagic.Board
             healBadge.gameObject.SetActive(true);
             healBadge.StopAllCoroutines();
             healBadge.StartCoroutine(healBadge.ShowHeal(amount));
+        }
+
+        public void ShowStatChange(int value)
+        {
+            if (statBadge == null) return;
+            statBadge.gameObject.SetActive(true);
+            statBadge.StopAllCoroutines();
+            statBadge.StartCoroutine(statBadge.ShowStatChange(value));
         }
 
         public void ForceDeselect()

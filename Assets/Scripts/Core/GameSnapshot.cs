@@ -38,6 +38,7 @@ namespace ForgeOfMagic.Core
         public string EventType          { get; set; }  // "minion" | "spell" | "attack"
         public string Name               { get; set; }
         public string ImageUrl           { get; set; }
+        public CardData SpellCard        { get; set; }  // spell event'lerde: büyü kartının tüm verisi
         public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
         public string TargetId           { get; set; }  // hedef: "hero" veya player minyon InstanceId'si
         // Hedef heroysa, bu saldırı sonrası player'ın HP/Armor değerleri (impact anında güncellenir)

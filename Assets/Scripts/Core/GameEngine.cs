@@ -468,6 +468,7 @@ namespace ForgeOfMagic.Core
                     EventType = "spell",
                     Name      = card.name,
                     ImageUrl  = card.image_url,
+                    SpellCard = card,
                 });
                 ApplySpell(card, _opponent);
             }

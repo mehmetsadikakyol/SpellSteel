@@ -114,6 +114,8 @@ namespace ForgeOfMagic.Board
             _currentSelected = null;
         }
 
+        public static Sprite GetCurrentSelectedArtSprite() => _currentSelected?.artImage?.sprite;
+
         public static Vector3 GetCurrentSelectedWorldCenter()
         {
             if (_currentSelected == null) return Vector3.zero;
