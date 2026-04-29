@@ -213,6 +213,12 @@ namespace ForgeOfMagic.Board
             if (_cardPreview != null) { _suppressNextClick = true; HideCardPreview(); }
         }
 
+        void OnDestroy()
+        {
+            if (_longPressCoroutine != null) StopCoroutine(_longPressCoroutine);
+            HideCardPreview();
+        }
+
         IEnumerator LongPressRoutine()
         {
             yield return new WaitForSeconds(1.2f);
