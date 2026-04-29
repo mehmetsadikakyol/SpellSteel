@@ -1432,7 +1432,9 @@ namespace ForgeOfMagic.Board
             else
             {
                 // Minyon yok — el güncelle; saldırı varsa board'u ertelenmiş olarak bırak (MinionView'lar zaten yerinde)
-                RefreshOpponentHand(snap);
+                // Spell event varsa el sayısını spell animasyonu güncelleyecek — şimdi refresh etme (ışınlanma olur)
+                if (spellEvents.Count == 0)
+                    RefreshOpponentHand(snap);
                 if (attackEvents.Count == 0)
                     RefreshOpponentBoard(snap);
             }
@@ -1446,80 +1448,10 @@ namespace ForgeOfMagic.Board
                 {
                     if (ev.SpellCard == null) { yield return null; continue; }
 
-                    // Hedef world pozisyonu: büyünün hedefine göre belirle
-                    Vector3 spellTarget = Vector3.zero;
-                    bool hitsPlayerSide = ev.SpellCard.special_abilities.Exists(a =>
-                        a.type == "damage" && (a.target == "enemy_hero" || a.target == "all_enemies" || a.target == "all_enemies_and_hero"));
-                    if (hitsPlayerSide)
-                    {
-                        // Player hero'ya doğru
-                        var heroRT = playerHeroView?.GetComponent<RectTransform>();
-                        spellTarget = heroRT != null
-                            ? heroRT.TransformPoint(new Vector3(heroRT.rect.center.x, heroRT.rect.center.y, 0))
-                            : Vector3.zero;
-                    }
-                    else
-                    {
-                        // Kendi tarafına doğru (buff/heal)
-                        var zoneRT = (RectTransform)opponentBoardZone;
-                        spellTarget = zoneRT != null ? zoneRT.position : Vector3.zero;
-                    }
-
-                    // Uçan kart: kart dağıtımıyla aynı mantık — cardBack, hand boyutu, düz hareket
-                    var hl2 = opponentHandLayout != null ? opponentHandLayout : handLayout;
-                    Vector3 startPos = Vector3.zero;
-                    GameObject hiddenOppCard = null;
-                    if (opponentHandZone != null && opponentHandZone.childCount > 0)
-                    {
-                        var midCard   = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
-                        startPos      = midCard.position;
-                        hiddenOppCard = midCard.gameObject;
-                        hiddenOppCard.SetActive(false);
-                    }
-                    else
-                    {
-                        startPos = ((RectTransform)opponentBoardZone).position + Vector3.up * 200f;
-                    }
-
-                    GameObject oppFlyGO = null;
-                    Image oppFlyImg = null;
-                    if (canvas != null && cardBackSprite != null && hl2 != null)
-                    {
-                        oppFlyGO = new GameObject("OppSpellFly");
-                        oppFlyGO.transform.SetParent(canvas.transform, false);
-                        oppFlyGO.transform.SetAsLastSibling();
-                        oppFlyImg        = oppFlyGO.AddComponent<Image>();
-                        oppFlyImg.sprite = cardBackSprite;
-                        var frt          = oppFlyGO.GetComponent<RectTransform>();
-                        frt.sizeDelta    = new Vector2(hl2.cardWidth, hl2.cardHeight);
-                        frt.pivot        = new Vector2(0.5f, 0.5f);
-                        frt.localScale   = Vector3.one;
-                        oppFlyGO.transform.position = startPos;
-                    }
-
-                    float oppDur = 0.45f, oppEl = 0f;
-                    while (oppEl < oppDur)
-                    {
-                        oppEl += Time.deltaTime;
-                        float ease = 1f - Mathf.Pow(1f - Mathf.Clamp01(oppEl / oppDur), 3f);
-                        if (oppFlyGO != null)
-                            oppFlyGO.transform.position = Vector3.LerpUnclamped(startPos, spellTarget, ease);
-                        yield return null;
-                    }
-
-                    // Fade out
-                    if (oppFlyGO != null)
-                    {
-                        float fd = 0.25f, fe = 0f;
-                        while (fe < fd)
-                        {
-                            fe += Time.deltaTime;
-                            if (oppFlyImg != null) oppFlyImg.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, 0f, fe / fd));
-                            yield return null;
-                        }
-                        Destroy(oppFlyGO);
-                    }
-                    if (hiddenOppCard != null) hiddenOppCard.SetActive(true);
+                    Vector3 spellStartWorld = opponentHandZone != null
+                        ? ((RectTransform)opponentHandZone).position
+                        : Vector3.zero;
+                    yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld));
 
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
@@ -2132,6 +2064,91 @@ namespace ForgeOfMagic.Board
 
             if (backGO != null) Destroy(backGO);
             if (refreshHand) RefreshOpponentHand(snap);
+        }
+
+        IEnumerator PlaySpellCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
+        {
+            SetAnimLocked(true);
+
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) { SetAnimLocked(false); yield break; }
+
+            // ── Opponent el kartları: oynanan kartı gizle, kalanları kaydır ──
+            var remainingHand = new List<RectTransform>();
+            var handOldPos    = new List<Vector2>();
+            var hl2           = opponentHandLayout != null ? opponentHandLayout : handLayout;
+            int removedOne    = 0;
+            foreach (RectTransform child in opponentHandZone)
+            {
+                if (removedOne == 0)          // ilk kartı oynanan kart say, gizle
+                {
+                    child.gameObject.SetActive(false);
+                    removedOne++;
+                    continue;
+                }
+                remainingHand.Add(child);
+                handOldPos.Add(child.anchoredPosition);
+            }
+            remainingHand.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+            handOldPos    = remainingHand.ConvertAll(r => r.anchoredPosition);
+            int remainN   = remainingHand.Count;
+            Vector2[] handTargets = remainN > 0
+                ? CalculateOpponentHandPositions(remainN)
+                : new Vector2[0];
+
+            // ── Hedef: player hero (damage) veya opponent board zone (friendly) ──
+            Vector3 endWorld = playerHeroView != null
+                ? playerHeroView.transform.position
+                : (playerBoardZone != null ? ((RectTransform)playerBoardZone).position : Vector3.zero);
+
+            // ── Flying card ──
+            var flyGO  = Instantiate(cardPrefab, canvas.transform);
+            flyGO.transform.SetAsLastSibling();
+            var flyRT  = flyGO.GetComponent<RectTransform>();
+            if (hl2 != null) flyRT.sizeDelta = new Vector2(hl2.cardWidth, hl2.cardHeight);
+            flyRT.pivot      = new Vector2(0.5f, 0.5f);
+            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
+            flyGO.transform.position = startWorld;
+
+            Vector3 controlPoint = (startWorld + endWorld) / 2f + Vector3.up * 10f;
+
+            float moveDuration = 0.5f;
+            float elapsed      = 0f;
+            while (elapsed < moveDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / moveDuration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+                float u = ease;
+                flyGO.transform.position = (1 - u) * (1 - u) * startWorld
+                                         + 2 * (1 - u) * u * controlPoint
+                                         + u * u * endWorld;
+                float s = Mathf.Lerp(1.8f, 1f, ease);
+                flyRT.localScale = new Vector3(s, s, 1f);
+
+                // Opponent el kartlarını kaydır
+                for (int i = 0; i < remainingHand.Count && i < handTargets.Length; i++)
+                {
+                    if (remainingHand[i] == null) continue;
+                    remainingHand[i].anchoredPosition = Vector2.LerpUnclamped(handOldPos[i], handTargets[i], ease);
+                }
+
+                yield return null;
+            }
+
+            // Fade out
+            float fadeDuration = 0.25f;
+            elapsed = 0f;
+            while (elapsed < fadeDuration)
+            {
+                elapsed += Time.deltaTime;
+                SetChildrenAlpha(flyGO, Mathf.Lerp(1f, 0f, elapsed / fadeDuration));
+                yield return null;
+            }
+
+            Destroy(flyGO);
+            SetAnimLocked(false);
         }
 
         // ── Opponent Hand ─────────────────────────────────
