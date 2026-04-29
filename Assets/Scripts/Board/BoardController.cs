@@ -1461,10 +1461,13 @@ namespace ForgeOfMagic.Board
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
 
                     // Board'u yenile: ölen minyonları kaldır
-                    // Opponent board: attack event varsa saldırganlar hâlâ zone'da olmalı — step 4 temizler
-                    RefreshPlayerBoard(snap);
+                    // Attack event varsa hem player hem opponent board'a DOKUNMA:
+                    // player board'da hedef minyonlar, opponent board'da saldırganlar hâlâ zone'da olmalı — step 4 temizler
                     if (attackEvents.Count == 0)
+                    {
+                        RefreshPlayerBoard(snap);
                         RefreshOpponentBoard(snap);
+                    }
 
                     yield return new WaitForSeconds(0.5f);
                 }
