@@ -1455,7 +1455,7 @@ namespace ForgeOfMagic.Board
                     Vector3 spellStartWorld = opponentHandZone != null
                         ? ((RectTransform)opponentHandZone).position
                         : Vector3.zero;
-                    yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld));
+                    yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld, spellCard: ev.SpellCard));
 
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
@@ -2110,7 +2110,7 @@ namespace ForgeOfMagic.Board
             if (refreshHand) RefreshOpponentHand(snap);
         }
 
-        IEnumerator PlaySpellCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
+        IEnumerator PlaySpellCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1, CardData spellCard = null)
         {
             SetAnimLocked(true);
 
@@ -2140,14 +2140,35 @@ namespace ForgeOfMagic.Board
                 ? CalculateOpponentHandPositions(remainN)
                 : new Vector2[0];
 
-            // ── Hedef: player hero (damage) veya opponent board zone (friendly) ──
-            Vector3 endWorld = playerHeroView != null
-                ? playerHeroView.transform.position
-                : (playerBoardZone != null ? ((RectTransform)playerBoardZone).position : Vector3.zero);
+            // ── Hedef: spell'in etkisine göre belirle ──
+            // enemy_hero / all_enemies / all_enemies_and_hero → player tarafı
+            // draw / heal / buff / all_friendly → opponent hero (kendiniz etkileniyor)
+            bool targetsEnemy = spellCard != null && spellCard.special_abilities != null &&
+                                spellCard.special_abilities.Exists(a =>
+                                    a.target == "enemy_hero" ||
+                                    a.target == "all_enemies" ||
+                                    a.target == "all_enemies_and_hero" ||
+                                    a.target == "enemy_minion");
+            Vector3 endWorld;
+            if (targetsEnemy)
+                endWorld = playerHeroView != null
+                    ? playerHeroView.transform.position
+                    : (playerBoardZone != null ? ((RectTransform)playerBoardZone).position : Vector3.zero);
+            else
+                endWorld = opponentHeroView != null
+                    ? opponentHeroView.transform.position
+                    : (opponentBoardZone != null ? ((RectTransform)opponentBoardZone).position : Vector3.zero);
 
             // ── Flying card ──
-            var flyGO  = Instantiate(cardPrefab, canvas.transform);
+            var flyGO   = Instantiate(cardPrefab, canvas.transform);
             flyGO.transform.SetAsLastSibling();
+            var flyView = flyGO.GetComponent<CardView>();
+            if (flyView != null && spellCard != null)
+            {
+                flyView.Setup(spellCard, -1);
+                flyView.StopAllCoroutines();
+                flyView.cardButton?.onClick.RemoveAllListeners();
+            }
             var flyRT  = flyGO.GetComponent<RectTransform>();
             if (hl2 != null) flyRT.sizeDelta = new Vector2(hl2.cardWidth, hl2.cardHeight);
             flyRT.pivot      = new Vector2(0.5f, 0.5f);
