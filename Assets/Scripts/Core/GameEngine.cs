@@ -39,8 +39,10 @@ namespace ForgeOfMagic.Core
         readonly Dictionary<string, int> _opponentRegenHeals   = new();
         readonly List<string>        _combatDeadPlayerIds      = new();
         readonly List<string>        _combatDeadOpponentIds    = new();
-        int                          _playerHealthBeforeOppTurn = 30;
-        int                          _playerArmorBeforeOppTurn  = 0;
+        int                          _playerHealthBeforeOppTurn  = 30;
+        int                          _playerArmorBeforeOppTurn   = 0;
+        int                          _playerHealthAfterSpells    = 30;
+        int                          _playerArmorAfterSpells     = 0;
         Dictionary<string, CardData> _cardRegistry             = new();
 
         static readonly System.Random _rng = new();
@@ -123,6 +125,8 @@ namespace ForgeOfMagic.Core
             OpponentBoardBeforeAttacks        = new List<BoardMinion>(_opponentBoardBeforeAttacks),
             PlayerHealthBeforeOpponentTurn    = _playerHealthBeforeOppTurn,
             PlayerArmorBeforeOpponentTurn     = _playerArmorBeforeOppTurn,
+            PlayerHealthAfterSpells           = _playerHealthAfterSpells,
+            PlayerArmorAfterSpells            = _playerArmorAfterSpells,
             DirgeEvents                       = new List<DirgeEvent>(_dirgeEvents),
             CombatDeadPlayerIds               = new List<string>(_combatDeadPlayerIds),
             CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
@@ -309,6 +313,10 @@ namespace ForgeOfMagic.Core
             }
 
             if (_status != "active") return;
+
+            // Spell fazı bitti — attack fazı başlamadan hemen önceki player HP'yi kaydet
+            _playerHealthAfterSpells = _player.Health;
+            _playerArmorAfterSpells  = _player.Armor;
 
             // Saldırı fazı başlamadan önceki board'u kaydet (ölmüş saldırganlar animasyonda gerekli)
             _opponentBoardBeforeAttacks.Clear();

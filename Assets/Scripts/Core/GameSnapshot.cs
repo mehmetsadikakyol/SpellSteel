@@ -74,6 +74,9 @@ namespace ForgeOfMagic.Core
         // Opponent tur başlamadan önceki player HP — animasyon boyunca başlangıç değeri olarak kullanılır
         public int                  PlayerHealthBeforeOpponentTurn { get; set; }
         public int                  PlayerArmorBeforeOpponentTurn  { get; set; }
+        // Spell fazı bittikten sonra, attack fazı başlamadan önceki player HP
+        public int                  PlayerHealthAfterSpells        { get; set; }
+        public int                  PlayerArmorAfterSpells         { get; set; }
         public List<DirgeEvent>     DirgeEvents                    { get; set; }
         // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için
         public List<string>         CombatDeadPlayerIds            { get; set; }

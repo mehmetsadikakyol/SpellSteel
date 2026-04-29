@@ -729,6 +729,7 @@ namespace ForgeOfMagic.Board
             // snap.Turn değişmişse EndTurn snapshotu — OpponentEvents bu durumda anlamlı
             bool isNewTurn         = _prevTurn >= 0 && snap.Turn > _prevTurn;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
+            int  drawCount         = playerCardDrawn ? (_prevPlayerDeckCount - snap.Player.DeckCount) : 1;
 
             _prevPlayerDeckCount    = snap.Player.DeckCount;
             _prevOpponentDeckCount  = snap.Opponent.DeckCount;
@@ -767,9 +768,9 @@ namespace ForgeOfMagic.Board
                 StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld, _pendingPlayHandIndex));
             }
             else if (canAnimatePlayer && !hasOpponentTurnAnim)
-                StartCoroutine(DrawCardAnimation(snap));          // normal: hemen çek
+                StartCoroutine(DrawCardAnimation(snap, drawCount));          // normal: hemen çek
             else if (playerDrewAfterOpponent)
-                RefreshHandExcludingLast(snap);                   // yeni kartı gizle, animasyon ekleyecek
+                RefreshHandExcludingLast(snap, drawCount);                   // yeni kartı gizle, animasyon ekleyecek
             else
                 RefreshHand(snap);
 
@@ -790,7 +791,7 @@ namespace ForgeOfMagic.Board
             bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
 
             if (hasOpponentTurnAnim)
-                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent));
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
@@ -1150,7 +1151,7 @@ namespace ForgeOfMagic.Board
                                                bool didDraw, List<OpponentEvent> minionEvents,
                                                List<OpponentEvent> spellEvents,
                                                List<OpponentEvent> attackEvents,
-                                               bool playerDrew = false)
+                                               int playerDrawCount = 0)
         {
             var canvas        = GetComponentInParent<Canvas>();
             var boardRT       = (RectTransform)opponentBoardZone;
@@ -1444,6 +1445,9 @@ namespace ForgeOfMagic.Board
             {
                 if (minionEvents.Count > 0 || didDraw) yield return new WaitForSeconds(0.5f);
 
+                // Spell öncesi: hero HP'yi tur-başı değerine çek — badge anlamlı gözüksün
+                playerHeroView?.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
+
                 foreach (var ev in spellEvents)
                 {
                     if (ev.SpellCard == null) { yield return null; continue; }
@@ -1457,11 +1461,17 @@ namespace ForgeOfMagic.Board
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
 
                     // Board'u yenile: ölen minyonları kaldır
+                    // Opponent board: attack event varsa saldırganlar hâlâ zone'da olmalı — step 4 temizler
                     RefreshPlayerBoard(snap);
-                    RefreshOpponentBoard(snap);
+                    if (attackEvents.Count == 0)
+                        RefreshOpponentBoard(snap);
 
                     yield return new WaitForSeconds(0.5f);
                 }
+
+                // Tüm spell'ler bitti → hero HP'yi post-spell değerine güncelle
+                // (attack eventi varsa saldırı impact'leri üzerine yazar)
+                playerHeroView?.Refresh(snap.Player.Hero, snap.PlayerHealthAfterSpells, snap.PlayerArmorAfterSpells);
             }
 
             // ── 3. Opponent saldırı animasyonları ─────────
@@ -1733,10 +1743,10 @@ namespace ForgeOfMagic.Board
                 yield return new WaitForSeconds(0.5f);
             }
 
-            if (playerDrew && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
+            if (playerDrawCount > 0 && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);
-                yield return StartCoroutine(DrawCardAnimation(snap));
+                yield return StartCoroutine(DrawCardAnimation(snap, playerDrawCount));
             }
         }
 
@@ -1759,164 +1769,177 @@ namespace ForgeOfMagic.Board
             if (a <= 0f) fullScreenDimOverlay.gameObject.SetActive(false);
         }
 
-        IEnumerator DrawCardAnimation(GameSnapshot snap)
+        IEnumerator DrawCardAnimation(GameSnapshot snap, int drawCount = 1)
         {
-            int n = snap.Player.Hand.Count;
+            int totalFinal   = snap.Player.Hand.Count;
+            int initialCount = totalFinal - drawCount;
 
-            var handRT        = (RectTransform)playerHandZone;
-            var canvas        = GetComponentInParent<Canvas>();
+            var handRT = (RectTransform)playerHandZone;
+            var canvas = GetComponentInParent<Canvas>();
 
-            // Mevcut el kartları — Phase 3'te kaydırılacak
-            var existingCards = new List<RectTransform>();
-            foreach (RectTransform child in playerHandZone)
-                existingCards.Add(child);
-            existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
-            var oldPositions = new Vector2[existingCards.Count];
-            for (int i = 0; i < existingCards.Count; i++)
-                oldPositions[i] = existingCards[i].anchoredPosition;
-
-            Vector2[] targets = handLayout.CalculatePositions(n);
-
-            yield return null; // layout settle
-
-            // Pozisyonlar
-            Vector3 startWorld  = playerDeckPileRect.position;
-            var     canvasRT    = canvas.GetComponent<RectTransform>();
-            Vector3 centerWorld = canvasRT.TransformPoint(canvasRT.rect.center);
-            Vector3 endWorld    = handRT.TransformPoint(new Vector3(
-                targets[n - 1].x,
-                targets[n - 1].y + handLayout.cardHeight / 2f,
-                0f));
-
-            float handW = handLayout.cardWidth;
-            float handH = handLayout.cardHeight;
-            float peakScale = 1.8f;
-
-            Rect  deckRect   = playerDeckPileRect.rect;
-            float initScaleX = deckRect.width  / handW;
-            float initScaleY = deckRect.height / handH;
-
-            // ── Arka yüz GO ──────────────────────────────
-            var backGO  = new GameObject("CardBack_Fly");
-            backGO.transform.SetParent(canvas.transform, false);
-            backGO.transform.SetAsLastSibling();
-            var backImg    = backGO.AddComponent<Image>();
-            backImg.sprite = cardBackSprite;
-            var backRT     = backGO.GetComponent<RectTransform>();
-            backRT.sizeDelta  = new Vector2(handW, handH);
-            backRT.pivot      = new Vector2(0.5f, 0.5f);
-            backRT.localScale = new Vector3(initScaleX, initScaleY, 1f);
-            backGO.transform.position = startWorld;
-
-            // ── Ön yüz GO (canvas'a bağlı, gizli) ───────
-            var frontGO   = Instantiate(cardPrefab, canvas.transform);
-            frontGO.transform.SetAsLastSibling();
-            var frontView = frontGO.GetComponent<CardView>();
-            if (frontView != null)
+            for (int drawIndex = 0; drawIndex < drawCount; drawIndex++)
             {
-                frontView.Setup(snap.Player.Hand[n - 1], n - 1);
-                frontView.StopAllCoroutines();
-                frontView.cardButton?.onClick.RemoveAllListeners();
-            }
-            var frontRT       = frontGO.GetComponent<RectTransform>();
-            frontRT.sizeDelta = new Vector2(handW, handH);
-            frontRT.pivot     = new Vector2(0.5f, 0.5f);
-            frontRT.localScale = new Vector3(0f, initScaleY, 1f);
-            frontGO.transform.position = startWorld;
+                int cardIndex    = initialCount + drawIndex;
+                int newHandCount = initialCount + drawIndex + 1;
 
-            // ── Phase 1: Desteden → Merkeze (scale up + flip) ──
-            float p1Duration   = 0.5f;
-            float flipDelay    = p1Duration * 0.5f;
-            float flipDuration = 0.25f;
-            float elapsed      = 0f;
-            bool  flipped      = false;
+                // Mevcut el kartları — Phase 3'te kaydırılacak
+                var existingCards = new List<RectTransform>();
+                foreach (RectTransform child in playerHandZone)
+                    existingCards.Add(child);
+                existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+                var oldPositions = new Vector2[existingCards.Count];
+                for (int i = 0; i < existingCards.Count; i++)
+                    oldPositions[i] = existingCards[i].anchoredPosition;
 
-            while (elapsed < p1Duration + flipDuration * 0.5f)
-            {
-                elapsed += Time.deltaTime;
+                Vector2[] targets = handLayout.CalculatePositions(newHandCount);
 
-                float moveT    = Mathf.Clamp01(elapsed / p1Duration);
-                float moveEase = 1f - Mathf.Pow(1f - moveT, 3f);
+                yield return null; // layout settle
 
-                Vector3 pos    = Vector3.LerpUnclamped(startWorld, centerWorld, moveEase);
-                float   scaleY = Mathf.Lerp(initScaleY, peakScale, moveEase);
-                float   scaleX = Mathf.Lerp(initScaleX, peakScale, moveEase);
+                // Pozisyonlar
+                Vector3 startWorld  = playerDeckPileRect.position;
+                var     canvasRT    = canvas.GetComponent<RectTransform>();
+                Vector3 centerWorld = canvasRT.TransformPoint(canvasRT.rect.center);
+                Vector3 endWorld    = handRT.TransformPoint(new Vector3(
+                    targets[newHandCount - 1].x,
+                    targets[newHandCount - 1].y + handLayout.cardHeight / 2f,
+                    0f));
 
-                // Dim fade in
-                SetFullScreenDim(Mathf.Lerp(0f, 0.35f, moveEase));
+                float handW     = handLayout.cardWidth;
+                float handH     = handLayout.cardHeight;
+                float peakScale = 1.8f;
 
-                float flipElapsed = elapsed - flipDelay;
-                if (flipElapsed > 0f)
+                Rect  deckRect   = playerDeckPileRect.rect;
+                float initScaleX = deckRect.width  / handW;
+                float initScaleY = deckRect.height / handH;
+
+                // ── Arka yüz GO ──────────────────────────────
+                var backGO  = new GameObject("CardBack_Fly");
+                backGO.transform.SetParent(canvas.transform, false);
+                backGO.transform.SetAsLastSibling();
+                var backImg    = backGO.AddComponent<Image>();
+                backImg.sprite = cardBackSprite;
+                var backRT     = backGO.GetComponent<RectTransform>();
+                backRT.sizeDelta  = new Vector2(handW, handH);
+                backRT.pivot      = new Vector2(0.5f, 0.5f);
+                backRT.localScale = new Vector3(initScaleX, initScaleY, 1f);
+                backGO.transform.position = startWorld;
+
+                // ── Ön yüz GO (canvas'a bağlı, gizli) ───────
+                var frontGO   = Instantiate(cardPrefab, canvas.transform);
+                frontGO.transform.SetAsLastSibling();
+                var frontView = frontGO.GetComponent<CardView>();
+                if (frontView != null)
                 {
-                    float ft = Mathf.Clamp01(flipElapsed / flipDuration);
-                    if (ft < 0.5f)
+                    frontView.Setup(snap.Player.Hand[cardIndex], cardIndex);
+                    frontView.StopAllCoroutines();
+                    frontView.cardButton?.onClick.RemoveAllListeners();
+                }
+                var frontRT       = frontGO.GetComponent<RectTransform>();
+                frontRT.sizeDelta = new Vector2(handW, handH);
+                frontRT.pivot     = new Vector2(0.5f, 0.5f);
+                frontRT.localScale = new Vector3(0f, initScaleY, 1f);
+                frontGO.transform.position = startWorld;
+
+                // ── Phase 1: Desteden → Merkeze (scale up + flip) ──
+                float p1Duration   = 0.5f;
+                float flipDelay    = p1Duration * 0.5f;
+                float flipDuration = 0.25f;
+                float elapsed      = 0f;
+                bool  flipped      = false;
+
+                while (elapsed < p1Duration + flipDuration * 0.5f)
+                {
+                    elapsed += Time.deltaTime;
+
+                    float moveT    = Mathf.Clamp01(elapsed / p1Duration);
+                    float moveEase = 1f - Mathf.Pow(1f - moveT, 3f);
+
+                    Vector3 pos    = Vector3.LerpUnclamped(startWorld, centerWorld, moveEase);
+                    float   scaleY = Mathf.Lerp(initScaleY, peakScale, moveEase);
+                    float   scaleX = Mathf.Lerp(initScaleX, peakScale, moveEase);
+
+                    // Dim fade in
+                    SetFullScreenDim(Mathf.Lerp(0f, 0.35f, moveEase));
+
+                    float flipElapsed = elapsed - flipDelay;
+                    if (flipElapsed > 0f)
                     {
-                        if (backGO != null)
+                        float ft = Mathf.Clamp01(flipElapsed / flipDuration);
+                        if (ft < 0.5f)
                         {
-                            backGO.transform.position = pos;
-                            backRT.localScale = new Vector3(Mathf.Lerp(scaleX, 0f, ft * 2f), scaleY, 1f);
+                            if (backGO != null)
+                            {
+                                backGO.transform.position = pos;
+                                backRT.localScale = new Vector3(Mathf.Lerp(scaleX, 0f, ft * 2f), scaleY, 1f);
+                            }
+                        }
+                        else
+                        {
+                            if (!flipped)
+                            {
+                                if (backGO != null) { Destroy(backGO); backGO = null; }
+                                flipped = true;
+                            }
+                            frontGO.transform.position = pos;
+                            frontRT.localScale = new Vector3(Mathf.Lerp(0f, peakScale, (ft - 0.5f) * 2f), scaleY, 1f);
                         }
                     }
                     else
                     {
-                        if (!flipped)
+                        if (backGO != null)
                         {
-                            if (backGO != null) { Destroy(backGO); backGO = null; }
-                            flipped = true;
+                            backGO.transform.position = pos;
+                            backRT.localScale = new Vector3(scaleX, scaleY, 1f);
                         }
-                        frontGO.transform.position = pos;
-                        frontRT.localScale = new Vector3(Mathf.Lerp(0f, peakScale, (ft - 0.5f) * 2f), scaleY, 1f);
                     }
+
+                    yield return null;
                 }
-                else
+
+                if (backGO != null) { Destroy(backGO); backGO = null; }
+                frontGO.transform.position = centerWorld;
+                frontRT.localScale = new Vector3(peakScale, peakScale, 1f);
+                SetFullScreenDim(0.35f);
+
+                // ── Phase 2: Merkezde bekle ───────────────────
+                yield return new WaitForSeconds(0.8f);
+
+                // ── Phase 3: Merkezden → Eline (scale down + dim out + kartları kaydır) ──
+                float p3Duration = 0.45f;
+                elapsed = 0f;
+
+                while (elapsed < p3Duration)
                 {
-                    if (backGO != null)
+                    elapsed += Time.deltaTime;
+                    float t    = Mathf.Clamp01(elapsed / p3Duration);
+                    float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+                    frontGO.transform.position = Vector3.LerpUnclamped(centerWorld, endWorld, ease);
+                    float s = Mathf.Lerp(peakScale, 1f, ease);
+                    frontRT.localScale = new Vector3(s, s, 1f);
+
+                    // Dim fade out
+                    SetFullScreenDim(Mathf.Lerp(0.35f, 0f, ease));
+
+                    // Mevcut kartları kaydır
+                    for (int i = 0; i < existingCards.Count; i++)
                     {
-                        backGO.transform.position = pos;
-                        backRT.localScale = new Vector3(scaleX, scaleY, 1f);
+                        if (existingCards[i] == null) continue;
+                        existingCards[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], targets[i], ease);
                     }
+
+                    yield return null;
                 }
 
-                yield return null;
+                SetFullScreenDim(0f);
+                Destroy(frontGO);
+                RefreshHandForCount(snap, newHandCount);
+
+                // Ardışık çekimler arasında kısa bekleme
+                if (drawIndex < drawCount - 1)
+                    yield return new WaitForSeconds(0.4f);
             }
 
-            if (backGO != null) { Destroy(backGO); backGO = null; }
-            frontGO.transform.position = centerWorld;
-            frontRT.localScale = new Vector3(peakScale, peakScale, 1f);
-            SetFullScreenDim(0.35f);
-
-            // ── Phase 2: Merkezde bekle ───────────────────
-            yield return new WaitForSeconds(0.8f);
-
-            // ── Phase 3: Merkezden → Eline (scale down + dim out + kartları kaydır) ──
-            float p3Duration = 0.45f;
-            elapsed = 0f;
-
-            while (elapsed < p3Duration)
-            {
-                elapsed += Time.deltaTime;
-                float t    = Mathf.Clamp01(elapsed / p3Duration);
-                float ease = 1f - Mathf.Pow(1f - t, 3f);
-
-                frontGO.transform.position = Vector3.LerpUnclamped(centerWorld, endWorld, ease);
-                float s = Mathf.Lerp(peakScale, 1f, ease);
-                frontRT.localScale = new Vector3(s, s, 1f);
-
-                // Dim fade out
-                SetFullScreenDim(Mathf.Lerp(0.35f, 0f, ease));
-
-                // Mevcut kartları kaydır
-                for (int i = 0; i < existingCards.Count; i++)
-                {
-                    if (existingCards[i] == null) continue;
-                    existingCards[i].anchoredPosition = Vector2.LerpUnclamped(oldPositions[i], targets[i], ease);
-                }
-
-                yield return null;
-            }
-
-            SetFullScreenDim(0f);
-            Destroy(frontGO);
             RefreshHand(snap);
             EnableEndTurnButton();
             UpdateGlows();
@@ -1943,12 +1966,30 @@ namespace ForgeOfMagic.Board
             handLayout?.ArrangeCards(cardObjects);
         }
 
-        // Yeni çekilen kartı hariç tutar — opponent animasyonu bitince DrawCardAnimation ekler
-        void RefreshHandExcludingLast(GameSnapshot snap)
+        // İlk count kartı gösterir — çok kartlı draw animasyonlarında ara adım olarak kullanılır
+        void RefreshHandForCount(GameSnapshot snap, int count)
         {
             ClearChildren(playerHandZone);
             var cardObjects = new List<GameObject>();
-            int count = Mathf.Max(0, snap.Player.Hand.Count - 1);
+            int n = Mathf.Min(count, snap.Player.Hand.Count);
+            for (int i = 0; i < n; i++)
+            {
+                var cardGO   = Instantiate(cardPrefab, playerHandZone);
+                var cardView = cardGO.GetComponent<CardView>();
+                cardView?.Setup(snap.Player.Hand[i], i);
+                if (cardView != null && cardView.minionFrameShadow != null)
+                    cardView.minionFrameShadow.SetActive(true);
+                cardObjects.Add(cardGO);
+            }
+            handLayout?.ArrangeCards(cardObjects);
+        }
+
+        // Yeni çekilen kartı hariç tutar — opponent animasyonu bitince DrawCardAnimation ekler
+        void RefreshHandExcludingLast(GameSnapshot snap, int excludeCount = 1)
+        {
+            ClearChildren(playerHandZone);
+            var cardObjects = new List<GameObject>();
+            int count = Mathf.Max(0, snap.Player.Hand.Count - excludeCount);
 
             for (int i = 0; i < count; i++)
             {
