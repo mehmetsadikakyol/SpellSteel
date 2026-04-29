@@ -935,6 +935,14 @@ namespace ForgeOfMagic.Board
             // Badge'ler
             yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true));
 
+            // Board'u yenile: ölen minyonları kaldır, stat değişikliklerini göster
+            var spellSnap = GameManager.Instance?.CurrentSnapshot;
+            if (spellSnap != null)
+            {
+                RefreshPlayerBoard(spellSnap);
+                RefreshOpponentBoard(spellSnap);
+            }
+
             yield return new WaitForSeconds(0.5f);
         }
 
@@ -1457,12 +1465,13 @@ namespace ForgeOfMagic.Board
                         spellTarget = zoneRT != null ? zoneRT.position : Vector3.zero;
                     }
 
-                    // Uçan kart: cardBack sprite, opponent elinden
-                    Vector3 startPos  = Vector3.zero;
+                    // Uçan kart: kart dağıtımıyla aynı mantık — cardBack, hand boyutu, düz hareket
+                    var hl2 = opponentHandLayout != null ? opponentHandLayout : handLayout;
+                    Vector3 startPos = Vector3.zero;
                     GameObject hiddenOppCard = null;
                     if (opponentHandZone != null && opponentHandZone.childCount > 0)
                     {
-                        var midCard = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
+                        var midCard   = opponentHandZone.GetChild(opponentHandZone.childCount / 2);
                         startPos      = midCard.position;
                         hiddenOppCard = midCard.gameObject;
                         hiddenOppCard.SetActive(false);
@@ -1472,46 +1481,40 @@ namespace ForgeOfMagic.Board
                         startPos = ((RectTransform)opponentBoardZone).position + Vector3.up * 200f;
                     }
 
-                    // Uçan kart: canvas'a bağlı Image (cardBack veya mor)
                     GameObject oppFlyGO = null;
-                    if (canvas != null && cardBackSprite != null)
+                    Image oppFlyImg = null;
+                    if (canvas != null && cardBackSprite != null && hl2 != null)
                     {
                         oppFlyGO = new GameObject("OppSpellFly");
                         oppFlyGO.transform.SetParent(canvas.transform, false);
                         oppFlyGO.transform.SetAsLastSibling();
-                        var img = oppFlyGO.AddComponent<Image>();
-                        img.sprite = cardBackSprite;
-                        var frt = oppFlyGO.GetComponent<RectTransform>();
-                        frt.sizeDelta    = new Vector2(80f, 110f);
+                        oppFlyImg        = oppFlyGO.AddComponent<Image>();
+                        oppFlyImg.sprite = cardBackSprite;
+                        var frt          = oppFlyGO.GetComponent<RectTransform>();
+                        frt.sizeDelta    = new Vector2(hl2.cardWidth, hl2.cardHeight);
                         frt.pivot        = new Vector2(0.5f, 0.5f);
                         frt.localScale   = Vector3.one;
                         oppFlyGO.transform.position = startPos;
                     }
 
-                    Vector3 oppCtrl = (startPos + spellTarget) / 2f + Vector3.up * 10f;
-                    float oppDur = 0.5f, oppEl = 0f;
+                    float oppDur = 0.45f, oppEl = 0f;
                     while (oppEl < oppDur)
                     {
                         oppEl += Time.deltaTime;
-                        float t    = Mathf.Clamp01(oppEl / oppDur);
-                        float ease = 1f - Mathf.Pow(1f - t, 3f);
-                        float u    = ease;
-                        Vector3 pos = (1 - u) * (1 - u) * startPos
-                                    + 2 * (1 - u) * u * oppCtrl
-                                    + u * u * spellTarget;
-                        if (oppFlyGO != null) oppFlyGO.transform.position = pos;
+                        float ease = 1f - Mathf.Pow(1f - Mathf.Clamp01(oppEl / oppDur), 3f);
+                        if (oppFlyGO != null)
+                            oppFlyGO.transform.position = Vector3.LerpUnclamped(startPos, spellTarget, ease);
                         yield return null;
                     }
 
                     // Fade out
                     if (oppFlyGO != null)
                     {
-                        var img = oppFlyGO.GetComponent<Image>();
                         float fd = 0.25f, fe = 0f;
                         while (fe < fd)
                         {
                             fe += Time.deltaTime;
-                            if (img != null) img.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, 0f, fe / fd));
+                            if (oppFlyImg != null) oppFlyImg.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, 0f, fe / fd));
                             yield return null;
                         }
                         Destroy(oppFlyGO);
@@ -1520,6 +1523,10 @@ namespace ForgeOfMagic.Board
 
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
+
+                    // Board'u yenile: ölen minyonları kaldır
+                    RefreshPlayerBoard(snap);
+                    RefreshOpponentBoard(snap);
 
                     yield return new WaitForSeconds(0.5f);
                 }
@@ -2191,6 +2198,9 @@ namespace ForgeOfMagic.Board
             playerBoardLayout?.ArrangeCards(gos);
         }
 
+        // Badge animasyon süresi: scaleUp(0.07) + settle(0.04) + wait(1.2) + scaleDown(0.07) = 1.38s
+        const float BadgeAnimDuration = 1.38f;
+
         IEnumerator ShowRegenBadges(GameSnapshot snap)
         {
             if (snap?.RegenHeals == null || snap.RegenHeals.Count == 0) yield break;
@@ -2202,6 +2212,7 @@ namespace ForgeOfMagic.Board
                 if (snap.RegenHeals.TryGetValue(view.MinionId, out int healAmount))
                     view.ShowHeal(healAmount);
             }
+            yield return new WaitForSeconds(BadgeAnimDuration);
         }
 
         IEnumerator ShowOpponentRegenBadges(GameSnapshot snap)
@@ -2215,6 +2226,7 @@ namespace ForgeOfMagic.Board
                 if (snap.OpponentRegenHeals.TryGetValue(view.MinionId, out int healAmount))
                     view.ShowHeal(healAmount);
             }
+            yield return new WaitForSeconds(BadgeAnimDuration);
         }
 
         void EnablePlayerBoardShadows()
