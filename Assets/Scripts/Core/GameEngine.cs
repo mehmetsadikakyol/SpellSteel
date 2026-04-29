@@ -85,6 +85,7 @@ namespace ForgeOfMagic.Core
             for (int i = 0; i < 3; i++) DrawCard(_player);
             for (int i = 0; i < 4; i++) DrawCard(_opponent);
 
+
             _log.Add("Game started! Draw your cards and begin.");
         }
 
@@ -295,7 +296,8 @@ namespace ForgeOfMagic.Core
                 changed = false;
                 var affordable = _opponent.Hand
                     .Select((c, i) => (c, i))
-                    .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon)
+                    .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
+                                && SpellHasValidTarget(x.c))
                     .OrderByDescending(x => x.c.mana_cost)
                     .ToList();
 
@@ -477,6 +479,34 @@ namespace ForgeOfMagic.Core
         }
 
         // ── Helpers ──────────────────────────────────────
+
+        // Büyü kartının oynandığında etki edeceği en az bir hedefi var mı?
+        // Minyon olmayan büyüleri (hero damage, draw vb.) her zaman geçerli sayar.
+        bool SpellHasValidTarget(CardData card)
+        {
+            if (card.CardType != CardType.Spell) return true; // minyon/silah: normal kural
+
+            foreach (var ab in card.special_abilities)
+            {
+                switch (ab.target)
+                {
+                    case "all_friendly":
+                        if (_opponent.Board.Count == 0) return false;
+                        break;
+                    case "friendly_minion":
+                        if (_opponent.Board.Count == 0) return false;
+                        break;
+                    case "all_enemies":
+                        if (_player.Board.Count == 0) return false;
+                        break;
+                    case "enemy_minion":
+                        if (_player.Board.Count == 0) return false;
+                        break;
+                    // "enemy_hero", "all_enemies_and_hero", "self", "all", null vb. → her zaman geçerli
+                }
+            }
+            return true;
+        }
 
         void DrawCard(InternalPlayer p)
         {
