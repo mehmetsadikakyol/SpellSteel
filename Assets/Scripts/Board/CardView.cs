@@ -20,6 +20,10 @@ namespace ForgeOfMagic.Board
         public Button          cardButton;
         public GameObject      minionFrameShadow;
 
+        [Header("Card Frame")]
+        public Sprite minionFrameSprite;
+        public Sprite spellFrameSprite;
+
         [Header("Rarity Crystal")]
         public Image  rarityGem;
         public Sprite commonGem;
@@ -85,11 +89,19 @@ namespace ForgeOfMagic.Board
             if (artImage != null && !string.IsNullOrEmpty(card.image_url))
                 ImageLoader.Instance?.LoadImage(card.image_url, artImage);
 
+            ApplyCardFrame(card.CardType);
             ApplyRarityGem(card.Rarity);
 
             _originalSiblingIndex = transform.GetSiblingIndex();
             AnimateScale(Vector3.one);
             cardButton?.onClick.AddListener(OnClicked);
+        }
+
+        void ApplyCardFrame(CardType cardType)
+        {
+            if (cardFrame == null) return;
+            var sprite = cardType == CardType.Spell ? spellFrameSprite : minionFrameSprite;
+            if (sprite != null) cardFrame.sprite = sprite;
         }
 
         void ApplyRarityGem(Rarity rarity)

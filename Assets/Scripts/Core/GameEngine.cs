@@ -164,6 +164,8 @@ namespace ForgeOfMagic.Core
             }
             else if (card.CardType == CardType.Spell)
             {
+                string abilityDesc = string.Join(", ", card.special_abilities.Select(a => $"{a.type}({a.target},{a.value})"));
+                Debug.Log($"[PlayerCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}]");
                 _log.Add($"You cast {card.name}.");
                 ApplySpell(card, _player);
             }
@@ -472,6 +474,8 @@ namespace ForgeOfMagic.Core
             }
             else if (card.CardType == CardType.Spell)
             {
+                string abilityDesc = string.Join(", ", card.special_abilities.Select(a => $"{a.type}({a.target},{a.value})"));
+                Debug.Log($"[OppCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}] | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health} BEFORE");
                 _log.Add($"Opponent cast {card.name}.");
                 _opponentEvents.Add(new OpponentEvent
                 {
@@ -481,6 +485,7 @@ namespace ForgeOfMagic.Core
                     SpellCard = card,
                 });
                 ApplySpell(card, _opponent);
+                Debug.Log($"[OppCard] SPELL {card.name} DONE | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health} AFTER");
             }
 
             CheckWin();
@@ -546,15 +551,18 @@ namespace ForgeOfMagic.Core
             {
                 var t = others[_rng.Next(others.Count)];
                 t.Attack += val; t.Health += val;
+                Debug.Log($"[Warcry] {card.name}: random target {t.Card.name} +{val}/+{val}");
                 _log.Add($"Warcry: {t.Card.name} gained +{val}/+{val}.");
             }
             else if (bc.target == "all_friendly")
             {
+                Debug.Log($"[Warcry] {card.name}: all friendly +{val}/+{val} ({others.Count} targets)");
                 foreach (var m in others) { m.Attack += val; m.Health += val; }
                 _log.Add($"Warcry: All friendly minions gained +{val}/+{val}.");
             }
             else if (bc.target == "all_friendly_global")
             {
+                Debug.Log($"[Warcry] {card.name}: all friendly (board+hand) +{val}/+{val}");
                 foreach (var m in others) { m.Attack += val; m.Health += val; }
                 var buffed = new HashSet<CardData>();
                 foreach (var c in _player.Hand)
@@ -564,13 +572,20 @@ namespace ForgeOfMagic.Core
                 }
                 _log.Add($"Warcry: All friendly minions gained +{val}/+{val}.");
             }
+            else
+            {
+                Debug.Log($"[Warcry] {card.name}: UNHANDLED target={bc.target} value={val}");
+            }
         }
 
         void ApplySpell(CardData card, InternalPlayer caster)
         {
             var enemy        = caster == _player ? _opponent : _player;
             string enemyTag  = caster == _player ? "OPPONENT" : "PLAYER";
+            string casterTag = caster == _player ? "PLAYER"   : "OPPONENT";
             bool needsWinCheck = false;
+
+            Debug.Log($"[Spell] {card.name} cast by {casterTag} | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health}");
 
             foreach (var ab in card.special_abilities)
             {
@@ -580,12 +595,14 @@ namespace ForgeOfMagic.Core
                     case "damage":
                         if (ab.target == "enemy_hero")
                         {
+                            Debug.Log($"[Spell] {card.name}: {val} dmg → {enemyTag} hero");
                             DealDamageToHero(enemy, val);
                             _log.Add($"{card.name}: Dealt {val} damage to the enemy hero.");
                             needsWinCheck = true;
                         }
                         else if (ab.target == "all_enemies")
                         {
+                            Debug.Log($"[Spell] {card.name}: {val} dmg → all {enemyTag} minions [{string.Join(", ", enemy.Board.Select(m => m.Card.name + "(" + m.Health + "HP)"))}]");
                             foreach (var m in enemy.Board.ToList()) DealDamageToMinion(m, val);
                             var dead = enemy.Board.FindAll(m => m.Health <= 0).ConvertAll(m => m.InstanceId);
                             (caster == _player ? _combatDeadOpponentIds : _combatDeadPlayerIds)
@@ -596,6 +613,7 @@ namespace ForgeOfMagic.Core
                         }
                         else if (ab.target == "all_enemies_and_hero")
                         {
+                            Debug.Log($"[Spell] {card.name}: {val} dmg → all {enemyTag} minions+hero | minions=[{string.Join(", ", enemy.Board.Select(m => m.Card.name + "(" + m.Health + "HP)"))}]");
                             foreach (var m in enemy.Board.ToList()) DealDamageToMinion(m, val);
                             DealDamageToHero(enemy, val);
                             var dead = enemy.Board.FindAll(m => m.Health <= 0).ConvertAll(m => m.InstanceId);
@@ -610,11 +628,13 @@ namespace ForgeOfMagic.Core
                     case "heal":
                         if (ab.target == "hero")
                         {
+                            Debug.Log($"[Spell] {card.name}: heal {val} → {casterTag} hero");
                             HealHero(caster, val);
                             _log.Add($"{card.name}: Restored {val} HP to hero.");
                         }
                         else if (ab.target == "all_friendly")
                         {
+                            Debug.Log($"[Spell] {card.name}: heal {val} → all {casterTag} minions");
                             foreach (var m in caster.Board)
                             {
                                 int cap    = m.Card.base_health;
@@ -626,18 +646,25 @@ namespace ForgeOfMagic.Core
                         break;
 
                     case "buff":
+                        Debug.Log($"[Spell] {card.name}: +{val}/+{val} buff → all {casterTag} minions");
                         foreach (var m in caster.Board) { m.Attack += val; m.Health += val; }
                         _log.Add($"{card.name}: All friendly minions gained +{val}/+{val}.");
                         break;
 
                     case "buff_attack":
+                        Debug.Log($"[Spell] {card.name}: +{val} attack buff → all {casterTag} minions");
                         foreach (var m in caster.Board) m.Attack += val;
                         _log.Add($"{card.name}: All friendly minions gained +{val} Attack.");
                         break;
 
                     case "draw":
+                        Debug.Log($"[Spell] {card.name}: draw {val} card(s) for {casterTag}");
                         for (int i = 0; i < val; i++) DrawCard(caster);
                         _log.Add($"{card.name}: Drew {val} card(s).");
+                        break;
+
+                    default:
+                        Debug.Log($"[Spell] {card.name}: UNHANDLED ability type={ab.type} target={ab.target} value={ab.value}");
                         break;
                 }
             }
@@ -655,6 +682,9 @@ namespace ForgeOfMagic.Core
         void DealDamageToHero(InternalPlayer p, int dmg)
         {
             if (dmg <= 0) return;
+            string who = p == _player ? "PLAYER" : "OPPONENT";
+            int hpBefore    = p.Health;
+            int armorBefore = p.Armor;
             if (p.Armor > 0)
             {
                 int abs = Math.Min(p.Armor, dmg);
@@ -662,6 +692,8 @@ namespace ForgeOfMagic.Core
                 dmg     -= abs;
             }
             p.Health -= dmg;
+            string armorStr = armorBefore > 0 ? armorBefore + "armor+" : "";
+            Debug.Log($"[HeroDmg] {who} hero: {armorStr}{hpBefore}HP -{dmg}(raw) → {p.Health}HP(+{p.Armor}armor)");
         }
 
         // ── Heal helpers ─────────────────────────────────
@@ -669,7 +701,10 @@ namespace ForgeOfMagic.Core
         void HealHero(InternalPlayer p, int amount)
         {
             if (amount <= 0) return;
+            string who = p == _player ? "PLAYER" : "OPPONENT";
+            int before = p.Health;
             p.Health = Math.Min(30, p.Health + amount);
+            Debug.Log($"[HeroHeal] {who} hero: {before}HP +{amount} → {p.Health}HP");
         }
 
         void HealMinion(BoardMinion m, int amount)
