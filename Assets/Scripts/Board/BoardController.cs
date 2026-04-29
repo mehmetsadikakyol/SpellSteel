@@ -998,7 +998,7 @@ namespace ForgeOfMagic.Board
                         break;
                 }
             }
-            if (any) yield return new WaitForSeconds(0.05f); // badges başlamak için 1 frame
+            if (any) yield return new WaitForSeconds(BadgeAnimDuration);
             else yield return null;
         }
 
