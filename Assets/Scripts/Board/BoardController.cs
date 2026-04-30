@@ -178,10 +178,10 @@ namespace ForgeOfMagic.Board
         }
 
         // Spell cast animasyonunu BoardController üzerinden tetikler (MinionView'dan çağrılır)
-        public void TriggerPlayerSpellCast(CardData card, Vector3 targetWorld)
+        public void TriggerPlayerSpellCast(CardData card, Vector3 targetWorld, string targetMinionId = null)
         {
             if (IsInputLocked) return;
-            EnqueueAnim(CastPlayerSpell(card, targetWorld));
+            EnqueueAnim(CastPlayerSpell(card, targetWorld, targetMinionId));
         }
 
         void OnPlayerBoardDropZoneClicked()
@@ -625,13 +625,14 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null) return;
 
-            bool minionAttacking      = gm.HasMinionSelection();
-            bool hasHand              = gm.HasHandSelection();
-            var  selCard              = gm.GetSelectedHandCard();
-            bool handMinionReady      = hasHand && selCard?.CardType == CardType.Minion;
-            bool handFriendlySpell    = hasHand && (selCard?.IsFriendlySpell     == true);
-            bool handHitsEnemyHero    = hasHand && (selCard?.SpellHitsEnemyHero  == true);
-            bool handHitsEnemyMinions = hasHand && (selCard?.SpellHitsEnemyMinions == true);
+            bool minionAttacking         = gm.HasMinionSelection();
+            bool hasHand                 = gm.HasHandSelection();
+            var  selCard                 = gm.GetSelectedHandCard();
+            bool handMinionReady         = hasHand && selCard?.CardType == CardType.Minion;
+            bool handFriendlySpell       = hasHand && (selCard?.IsFriendlySpell          == true);
+            bool handHitsEnemyHero       = hasHand && (selCard?.SpellHitsEnemyHero       == true);
+            bool handHitsEnemyMinions    = hasHand && (selCard?.SpellHitsEnemyMinions    == true);
+            bool handTargetsEnemyMinion  = hasHand && (selCard?.RequiresEnemyMinionTarget == true);
 
             // Player tarafını karart: minyon saldırı seçimi varsa
             if (playerSideDimOverlay != null)
@@ -688,13 +689,13 @@ namespace ForgeOfMagic.Board
             // Player hero: friendly spell seçiliyse yeşil tint + saber
             playerHeroView?.SetFriendlySpellTarget(handFriendlySpell);
 
-            // Saldırılabilir opponent minyonları → Burning (minion saldırısı veya AoE spell)
+            // Saldırılabilir opponent minyonları → Burning (minion saldırısı, AoE spell veya targeted debuff)
             var targetIds = minionAttacking ? gm.GetValidAttackTargetIds() : new List<string>();
             foreach (Transform child in opponentBoardZone)
             {
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
-                bool isSpellTarget = handHitsEnemyMinions && !view.IsOpponentShadow;
+                bool isSpellTarget = (handHitsEnemyMinions || handTargetsEnemyMinion) && !view.IsOpponentShadow;
                 view.SetGlowActive(targetIds.Contains(view.MinionId) || isSpellTarget, SaberPreset.Burning);
             }
 
@@ -840,7 +841,7 @@ namespace ForgeOfMagic.Board
         // ── Spell Cast Animation ─────────────────────────
 
         // Player büyü oynatma: elden hedef noktasına kart uçuşu → fade out → buyu uygula → badge → bekle
-        IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld)
+        IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld, string targetMinionId = null)
         {
             var gm = GameManager.Instance;
             if (gm == null) yield break;
@@ -920,7 +921,10 @@ namespace ForgeOfMagic.Board
             flyGO.transform.position = targetWorld;
 
             // Büyüyü uygula (Refresh → hand yeniden kurulur)
-            gm.PlaySelectedCard();
+            if (targetMinionId != null)
+                gm.PlaySelectedCardWithTarget(targetMinionId);
+            else
+                gm.PlaySelectedCard();
 
             // Fade out
             float fadeDur = 0.25f;
@@ -934,7 +938,7 @@ namespace ForgeOfMagic.Board
             Destroy(flyGO);
 
             // Badge'ler
-            yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true));
+            yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true, targetMinionId: targetMinionId));
 
             // Board'u yenile: ölen minyonları kaldır, stat değişikliklerini göster
             var spellSnap = GameManager.Instance?.CurrentSnapshot;
@@ -948,7 +952,7 @@ namespace ForgeOfMagic.Board
         }
 
         // Verilen spell kartına göre ilgili badge'leri göster
-        IEnumerator ShowSpellBadges(CardData card, bool playerIsCasting)
+        IEnumerator ShowSpellBadges(CardData card, bool playerIsCasting, string targetMinionId = null)
         {
             bool any = false;
             foreach (var ab in card.special_abilities)
@@ -995,6 +999,26 @@ namespace ForgeOfMagic.Board
                             var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
                             foreach (Transform child in zone)
                                 child.GetComponent<MinionView>()?.ShowStatChange(val);
+                        }
+                        break;
+
+                    case "debuff_attack":
+                        any = true;
+                        if (ab.target == "enemy_minion" && targetMinionId != null)
+                        {
+                            // Show negative stat badge on the specific targeted minion
+                            var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
+                            foreach (Transform child in zone)
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                if (mv?.MinionId == targetMinionId) { mv.ShowStatChange(-val); break; }
+                            }
+                        }
+                        else if (ab.target == "all_enemies")
+                        {
+                            var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
+                            foreach (Transform child in zone)
+                                child.GetComponent<MinionView>()?.ShowStatChange(-val);
                         }
                         break;
                 }
@@ -1474,7 +1498,7 @@ namespace ForgeOfMagic.Board
                     yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld, spellCard: ev.SpellCard));
 
                     // Badge'ler: opponent caster
-                    yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
+                    yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false, targetMinionId: ev.SpellTargetId));
 
                     // Board'u yenile: attack event varsa minyon nesnelerine dokunma (saldırı animasyonu için zone'da kalmalı)
                     // Sadece stat göstergelerini güncelle — buff spell sonrası ATK/HP görünsün

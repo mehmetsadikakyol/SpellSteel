@@ -148,7 +148,7 @@ namespace ForgeOfMagic.Core
             return true;
         }
 
-        public GameSnapshot PlayCard(int index)
+        public GameSnapshot PlayCard(int index, string targetId = null)
         {
             if (!CanPlayCard(index)) return Snapshot();
 
@@ -170,9 +170,9 @@ namespace ForgeOfMagic.Core
             else if (card.CardType == CardType.Spell)
             {
                 string abilityDesc = string.Join(", ", card.special_abilities.Select(a => $"{a.type}({a.target},{a.value})"));
-                Debug.Log($"[PlayerCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}]");
+                Debug.Log($"[PlayerCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}] targetId={targetId}");
                 _log.Add($"You cast {card.name}.");
-                ApplySpell(card, _player);
+                ApplySpell(card, _player, targetId);
             }
 
             CheckWin();
@@ -486,17 +486,26 @@ namespace ForgeOfMagic.Core
             }
             else if (card.CardType == CardType.Spell)
             {
+                // For targeted debuff spells pick a random player minion as target
+                string spellTargetId = null;
+                if (card.special_abilities.Exists(a => a.type == "debuff_attack" && a.target == "enemy_minion"))
+                {
+                    var targets = _player.Board.FindAll(m => m.Health > 0);
+                    if (targets.Count > 0)
+                        spellTargetId = targets[_rng.Next(targets.Count)].InstanceId;
+                }
                 string abilityDesc = string.Join(", ", card.special_abilities.Select(a => $"{a.type}({a.target},{a.value})"));
-                Debug.Log($"[OppCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}] | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health} BEFORE");
+                Debug.Log($"[OppCard] SPELL {card.name} mana={card.mana_cost} abilities=[{abilityDesc}] spellTargetId={spellTargetId} | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health} BEFORE");
                 _log.Add($"Opponent cast {card.name}.");
                 _opponentEvents.Add(new OpponentEvent
                 {
-                    EventType = "spell",
-                    Name      = card.name,
-                    ImageUrl  = card.image_url,
-                    SpellCard = card,
+                    EventType    = "spell",
+                    Name         = card.name,
+                    ImageUrl     = card.image_url,
+                    SpellCard    = card,
+                    SpellTargetId = spellTargetId,
                 });
-                ApplySpell(card, _opponent);
+                ApplySpell(card, _opponent, spellTargetId);
                 Debug.Log($"[OppCard] SPELL {card.name} DONE | PlayerHP={_player.Health}(+{_player.Armor}) OppHP={_opponent.Health} AFTER");
             }
 
@@ -645,7 +654,7 @@ namespace ForgeOfMagic.Core
             }
         }
 
-        void ApplySpell(CardData card, InternalPlayer caster)
+        void ApplySpell(CardData card, InternalPlayer caster, string targetId = null)
         {
             var enemy        = caster == _player ? _opponent : _player;
             string enemyTag  = caster == _player ? "OPPONENT" : "PLAYER";
@@ -722,6 +731,27 @@ namespace ForgeOfMagic.Core
                         Debug.Log($"[Spell] {card.name}: +{val} attack buff → all {casterTag} minions");
                         foreach (var m in caster.Board) m.Attack += val;
                         _log.Add($"{card.name}: All friendly minions gained +{val} Attack.");
+                        break;
+
+                    case "debuff_attack":
+                        if (ab.target == "enemy_minion")
+                        {
+                            var t = targetId != null ? enemy.Board.Find(m => m.InstanceId == targetId) : null;
+                            if (t != null)
+                            {
+                                t.Attack = Math.Max(0, t.Attack - val);
+                                Debug.Log($"[Spell] {card.name}: -{val} ATK debuff → {enemyTag} {t.Card.name}({t.InstanceId}) ATK now={t.Attack}");
+                                _log.Add($"{card.name}: Gave {t.Card.name} -{val} Attack.");
+                            }
+                            else
+                                Debug.Log($"[Spell] {card.name}: debuff_attack enemy_minion — no valid target (targetId={targetId})");
+                        }
+                        else if (ab.target == "all_enemies")
+                        {
+                            Debug.Log($"[Spell] {card.name}: -{val} ATK debuff → all {enemyTag} minions [{string.Join(", ", enemy.Board.Select(m => m.Card.name + "(" + m.Attack + "ATK)"))}]");
+                            foreach (var m in enemy.Board) m.Attack = Math.Max(0, m.Attack - val);
+                            _log.Add($"{card.name}: Gave all enemy minions -{val} Attack.");
+                        }
                         break;
 
                     case "draw":

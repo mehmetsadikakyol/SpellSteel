@@ -154,6 +154,14 @@ namespace ForgeOfMagic.Core
             Publish(snap);
         }
 
+        public void PlaySelectedCardWithTarget(string targetId)
+        {
+            if (_selectedHandIndex == null) return;
+            var snap = _engine.PlayCard(int.Parse(_selectedHandIndex), targetId);
+            ClearSelection();
+            Publish(snap);
+        }
+
         public void AttackTarget(string targetId)
         {
             if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion! targetId={targetId}"); return; }

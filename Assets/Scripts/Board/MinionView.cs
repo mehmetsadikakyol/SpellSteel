@@ -161,8 +161,21 @@ namespace ForgeOfMagic.Board
             if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
 
-            // Damage spell seçiliyse: sadece minyonları hedef alan spell'lerde çalışır
             var selCard = GameManager.Instance?.GetSelectedHandCard();
+
+            // Targeted debuff spell (e.g. Curse): click opponent minion to apply
+            if (selCard?.RequiresEnemyMinionTarget == true)
+            {
+                if (!IsOpponentShadow)
+                {
+                    var rt = GetComponent<RectTransform>();
+                    Vector3 tw = rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0));
+                    BoardController.Instance?.TriggerPlayerSpellCast(selCard, tw, _minion.InstanceId);
+                }
+                return;
+            }
+
+            // Damage spell seçiliyse: sadece minyonları hedef alan spell'lerde çalışır
             if (selCard?.SpellHitsEnemyMinions == true)
             {
                 if (!IsOpponentShadow)

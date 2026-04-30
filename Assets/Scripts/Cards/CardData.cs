@@ -73,8 +73,9 @@ namespace ForgeOfMagic.Cards
         }
 
         // Spell targeting helpers — hedef bazlı
-        public bool IsDamageSpell        => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "damage");
-        public bool IsFriendlySpell      => CardType == CardType.Spell && !IsDamageSpell;
+        public bool IsDamageSpell              => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "damage");
+        public bool RequiresEnemyMinionTarget  => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "debuff_attack" && a.target == "enemy_minion");
+        public bool IsFriendlySpell            => CardType == CardType.Spell && !IsDamageSpell && !RequiresEnemyMinionTarget;
         // Büyü rakip heroya çarpıyor mu? (enemy_hero veya all_enemies_and_hero)
         public bool SpellHitsEnemyHero   => IsDamageSpell && special_abilities.Exists(a => a.type == "damage" && (a.target == "enemy_hero" || a.target == "all_enemies_and_hero"));
         // Büyü rakip minyonlara çarpıyor mu? (all_enemies veya all_enemies_and_hero)
