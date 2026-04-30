@@ -1476,14 +1476,11 @@ namespace ForgeOfMagic.Board
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
 
-                    // Board'u yenile: ölen minyonları kaldır
-                    // Attack event varsa hem player hem opponent board'a DOKUNMA:
-                    // player board'da hedef minyonlar, opponent board'da saldırganlar hâlâ zone'da olmalı — step 4 temizler
+                    // Board'u yenile: opponent board'u her zaman güncelle (buff vs. stat değişiklikleri görünsün)
+                    // Player board'a attack event varsa dokunma: saldırılan minyonlar zone'da kalmalı — step 4 temizler
+                    RefreshOpponentBoard(snap);
                     if (attackEvents.Count == 0)
-                    {
                         RefreshPlayerBoard(snap);
-                        RefreshOpponentBoard(snap);
-                    }
 
                     yield return new WaitForSeconds(0.5f);
                 }
