@@ -158,10 +158,12 @@ namespace ForgeOfMagic.Core
         {
             if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion! targetId={targetId}"); return; }
             string attackerId = _selectedMinionId;
+            var attackerBefore = CurrentSnapshot?.Player?.Board?.Find(m => m.InstanceId == attackerId);
+            int attacksBeforeThisTurn = attackerBefore?.AttacksThisTurn ?? 0;
             var snap = _engine.AttackTarget(attackerId, targetId);
-            // Engine reddettiyse saldıranın HasAttacked hâlâ false olur
+            // Engine reddettiyse AttacksThisTurn değişmemiş olur
             var attackerInSnap = snap.Player.Board.Find(m => m.InstanceId == attackerId);
-            if (attackerInSnap != null && !attackerInSnap.HasAttacked)
+            if (attackerInSnap != null && attackerInSnap.AttacksThisTurn == attacksBeforeThisTurn)
                 Debug.LogWarning($"[GameManager] AttackTarget rejected by engine. attacker={attackerId} target={targetId}");
             ClearSelection();
             Publish(snap);

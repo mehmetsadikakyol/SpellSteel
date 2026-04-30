@@ -565,12 +565,17 @@ namespace ForgeOfMagic.Core
             var others = _player.Board.Where(m => m.InstanceId != sourceId).ToList();
             int val    = bc.value > 0 ? bc.value : 1;
 
-            if (bc.target == "random_friendly" && others.Count > 0)
+            if (bc.target == "random_friendly")
             {
-                var t = others[_rng.Next(others.Count)];
-                t.Attack += val; t.Health += val;
-                Debug.Log($"[Warcry] {card.name}: random target {t.Card.name} +{val}/+{val}");
-                _log.Add($"Warcry: {t.Card.name} gained +{val}/+{val}.");
+                if (others.Count > 0)
+                {
+                    var t = others[_rng.Next(others.Count)];
+                    t.Attack += val; t.Health += val;
+                    Debug.Log($"[Warcry] {card.name}: random target {t.Card.name} +{val}/+{val}");
+                    _log.Add($"Warcry: {t.Card.name} gained +{val}/+{val}.");
+                }
+                else
+                    Debug.Log($"[Warcry] {card.name}: random_friendly — no valid targets (board empty)");
             }
             else if (bc.target == "all_friendly")
             {
@@ -604,12 +609,17 @@ namespace ForgeOfMagic.Core
             var others = _opponent.Board.Where(m => m.InstanceId != sourceId).ToList();
             int val    = bc.value > 0 ? bc.value : 1;
 
-            if (bc.target == "random_friendly" && others.Count > 0)
+            if (bc.target == "random_friendly")
             {
-                var t = others[_rng.Next(others.Count)];
-                t.Attack += val; t.Health += val;
-                Debug.Log($"[Warcry] OPPONENT {card.name}: random target {t.Card.name} +{val}/+{val}");
-                _log.Add($"Opponent warcry: {t.Card.name} gained +{val}/+{val}.");
+                if (others.Count > 0)
+                {
+                    var t = others[_rng.Next(others.Count)];
+                    t.Attack += val; t.Health += val;
+                    Debug.Log($"[Warcry] OPPONENT {card.name}: random target {t.Card.name} +{val}/+{val}");
+                    _log.Add($"Opponent warcry: {t.Card.name} gained +{val}/+{val}.");
+                }
+                else
+                    Debug.Log($"[Warcry] OPPONENT {card.name}: random_friendly — no valid targets (board empty)");
             }
             else if (bc.target == "all_friendly")
             {
