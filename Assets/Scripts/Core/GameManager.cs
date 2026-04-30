@@ -34,6 +34,7 @@ namespace ForgeOfMagic.Core
             if (Instance != null) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
         }
 
         void Start()

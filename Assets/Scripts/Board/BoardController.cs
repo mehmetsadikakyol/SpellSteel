@@ -1484,6 +1484,17 @@ namespace ForgeOfMagic.Board
 
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 
+                // Diagnostic: opponentBoardZone'daki tüm MinionView'ları logla
+                {
+                    var bz = new System.Text.StringBuilder("[OppBoard before attacks] children: ");
+                    foreach (Transform child in opponentBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        bz.Append(mv != null ? $"{child.name}(MinionId={mv.MinionId}) " : $"{child.name}(noMV) ");
+                    }
+                    Debug.Log(bz.ToString());
+                }
+
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
                     // Saldıran minyonu InstanceId ile bul; ölmüşse skip
@@ -1532,7 +1543,10 @@ namespace ForgeOfMagic.Board
                             }
                         }
                         if (!targetFound)
+                        {
                             Debug.LogWarning($"[OppAttack] Target minion not found on player board. TargetId={attackEvents[i].TargetId} (probably died before this animation ran)");
+                            continue;
+                        }
                     }
 
                     // Saldıran opponent minyonu animasyon boyunca on-top

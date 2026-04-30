@@ -87,6 +87,9 @@ namespace ForgeOfMagic.Core
             for (int i = 0; i < 3; i++) DrawCard(_player);
             for (int i = 0; i < 4; i++) DrawCard(_opponent);
 
+            string playerHandDesc = string.Join(", ", _player.Hand.Select(c => $"{c.name}(mana={c.mana_cost} atk={c.attack} hp={c.health})"));
+            Debug.Log($"[GameStart] PLAYER starting hand ({_player.Hand.Count} cards): {playerHandDesc}");
+            Debug.Log($"[GameStart] OPPONENT starting hand: {_opponent.Hand.Count} cards (hidden)");
 
             _log.Add("Game started! Draw your cards and begin.");
         }
@@ -158,6 +161,8 @@ namespace ForgeOfMagic.Core
                 var minion = new BoardMinion(card, "player");
                 if (card.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                 _player.Board.Add(minion);
+                string abilities = card.special_abilities.Count > 0 ? " [" + string.Join(",", card.special_abilities.Select(a => a.type)) + "]" : "";
+                Debug.Log($"[PlayCard] PLAYER minion: {card.name} (mana={card.mana_cost} atk={card.attack} hp={card.health}){abilities} id={minion.InstanceId}");
                 Debug.Log($"[Board+] PLAYER minion ADDED: {card.name} id={minion.InstanceId} | PlayerBoard=[{string.Join(", ", _player.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 _log.Add($"You played {card.name}.");
                 ApplyBattlecry(card, minion.InstanceId);
@@ -463,6 +468,8 @@ namespace ForgeOfMagic.Core
                 var minion = new BoardMinion(card, "opponent");
                 if (card.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                 _opponent.Board.Add(minion);
+                string oppAbilities = card.special_abilities.Count > 0 ? " [" + string.Join(",", card.special_abilities.Select(a => a.type)) + "]" : "";
+                Debug.Log($"[PlayCard] OPPONENT minion: {card.name} (mana={card.mana_cost} atk={card.attack} hp={card.health}){oppAbilities} id={minion.InstanceId}");
                 Debug.Log($"[Board+] OPPONENT minion ADDED: {card.name} id={minion.InstanceId} | OppBoard=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
                 bool isShadow = minion.Shadow;
                 _log.Add(isShadow
@@ -475,6 +482,7 @@ namespace ForgeOfMagic.Core
                     Name      = isShadow ? "???" : card.name,
                     ImageUrl  = isShadow ? null  : card.image_url,
                 });
+                ApplyBattlecryOpponent(card, minion.InstanceId);
             }
             else if (card.CardType == CardType.Spell)
             {
@@ -538,7 +546,13 @@ namespace ForgeOfMagic.Core
             }
             var card = p.Deck.Dequeue();
             if (p.Hand.Count < 10)
+            {
                 p.Hand.Add(card);
+                if (p == _player)
+                    Debug.Log($"[Draw] PLAYER drew: {card.name} (mana={card.mana_cost} atk={card.attack} hp={card.health}) | hand={p.Hand.Count} deck={p.Deck.Count}");
+                else
+                    Debug.Log($"[Draw] OPPONENT drew a card | hand={p.Hand.Count} deck={p.Deck.Count}");
+            }
             else
                 _log.Add($"Hand full — {card.name} burned.");
         }
@@ -579,6 +593,45 @@ namespace ForgeOfMagic.Core
             else
             {
                 Debug.Log($"[Warcry] {card.name}: UNHANDLED target={bc.target} value={val}");
+            }
+        }
+
+        void ApplyBattlecryOpponent(CardData card, string sourceId)
+        {
+            var bc = card.special_abilities.Find(a => a.type == "warcry");
+            if (bc == null) return;
+
+            var others = _opponent.Board.Where(m => m.InstanceId != sourceId).ToList();
+            int val    = bc.value > 0 ? bc.value : 1;
+
+            if (bc.target == "random_friendly" && others.Count > 0)
+            {
+                var t = others[_rng.Next(others.Count)];
+                t.Attack += val; t.Health += val;
+                Debug.Log($"[Warcry] OPPONENT {card.name}: random target {t.Card.name} +{val}/+{val}");
+                _log.Add($"Opponent warcry: {t.Card.name} gained +{val}/+{val}.");
+            }
+            else if (bc.target == "all_friendly")
+            {
+                Debug.Log($"[Warcry] OPPONENT {card.name}: all friendly +{val}/+{val} ({others.Count} targets)");
+                foreach (var m in others) { m.Attack += val; m.Health += val; }
+                _log.Add($"Opponent warcry: All friendly minions gained +{val}/+{val}.");
+            }
+            else if (bc.target == "all_friendly_global")
+            {
+                Debug.Log($"[Warcry] OPPONENT {card.name}: all friendly (board+hand) +{val}/+{val}");
+                foreach (var m in others) { m.Attack += val; m.Health += val; }
+                var buffed = new HashSet<CardData>();
+                foreach (var c in _opponent.Hand)
+                {
+                    if (c.CardType == CardType.Minion && buffed.Add(c))
+                        { c.attack += val; c.health += val; }
+                }
+                _log.Add($"Opponent warcry: All friendly minions gained +{val}/+{val}.");
+            }
+            else
+            {
+                Debug.Log($"[Warcry] OPPONENT {card.name}: UNHANDLED target={bc.target} value={val}");
             }
         }
 
