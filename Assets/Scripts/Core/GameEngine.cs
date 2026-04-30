@@ -896,6 +896,7 @@ namespace ForgeOfMagic.Core
                             token.HasAttacked     = false;
                             friendly.Board.Add(token);
                             _dirgeSummons.Add(token);
+                            Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): summon → {tokenCard.name} id={token.InstanceId} for {friendlySide}");
                             _log.Add($"Dirge: {dying.Card.name} summoned {tokenCard.name}.");
                         }
                         break;
@@ -906,13 +907,16 @@ namespace ForgeOfMagic.Core
                         if (alive.Count > 0)
                         {
                             var t = alive[_rng.Next(alive.Count)];
+                            int hpBefore = t.Health;
                             DealDamageToMinion(t, val);
+                            Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): random_enemy → {t.Card.name} -{val} ({hpBefore}→{t.Health}HP)");
                             _dirgeEvents.Add(new DirgeEvent { TargetId = t.InstanceId, TargetSide = enemySide, Damage = val });
                             _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to {t.Card.name}.");
                         }
                         else
                         {
                             DealDamageToHero(enemy, val);
+                            Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): random_enemy → {enemySide} hero -{val}");
                             _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                             _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
                         }
@@ -920,10 +924,12 @@ namespace ForgeOfMagic.Core
                     }
                     case "enemy_hero":
                         DealDamageToHero(enemy, val);
+                        Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): enemy_hero → {enemySide} hero -{val}");
                         _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                         _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to the enemy hero.");
                         break;
                     case "all_enemies":
+                        Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): all_enemies -{val} → [{string.Join(", ", enemy.Board.FindAll(m => m.Health > 0).Select(m => m.Card.name + "(" + m.Health + "HP)"))}] + {enemySide} hero");
                         foreach (var m in enemy.Board.FindAll(m => m.Health > 0))
                         {
                             DealDamageToMinion(m, val);

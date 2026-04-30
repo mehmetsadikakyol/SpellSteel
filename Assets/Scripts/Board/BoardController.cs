@@ -1207,10 +1207,26 @@ namespace ForgeOfMagic.Board
                     boardPieces.Add(child);
                 boardPieces.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
 
+                // Diagnostic: prevBoardCount ve mevcut visual board uyuşuyor mu?
+                {
+                    var init = new System.Text.StringBuilder($"[OppMinionAnim] prevBoardCount={prevBoardCount} visualBoardZone={boardPieces.Count} preAttackBoard={preAttackBoard.Count} minionEvents={minionEvents.Count} | boardPieces: ");
+                    foreach (var bp in boardPieces)
+                    {
+                        var mv = bp != null ? bp.GetComponent<MinionView>() : null;
+                        init.Append(bp != null ? $"{bp.name}(id={mv?.MinionId ?? "null"}) " : "null ");
+                    }
+                    Debug.Log(init.ToString());
+                }
+
                 for (int i = 0; i < minionEvents.Count; i++)
                 {
                     bool isLast   = i == minionEvents.Count - 1;
                     int  newCount = prevBoardCount + i + 1;
+                    int  minionBoardIdxCheck = prevBoardCount + i;
+                    string preAttackEntry = minionBoardIdxCheck < preAttackBoard.Count
+                        ? $"{preAttackBoard[minionBoardIdxCheck].Card.name}(id={preAttackBoard[minionBoardIdxCheck].InstanceId})"
+                        : "OUT_OF_RANGE";
+                    Debug.Log($"[OppMinionAnim] i={i} isLast={isLast} newCount={newCount} minionBoardIdx={minionBoardIdxCheck} → preAttackBoard[{minionBoardIdxCheck}]={preAttackEntry}");
 
                     // Başlangıç: elden bir kart seç ve gizle; kalanları kaydır
                     Vector3 startWorld;
