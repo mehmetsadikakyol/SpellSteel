@@ -206,8 +206,10 @@ namespace ForgeOfMagic.Core
             if (targetId == "hero")
             {
                 int effectiveDmg = Math.Min(attacker.Attack, _opponent.Health + _opponent.Armor);
+                Debug.Log($"[PlayerAttack] {attacker.Card.name} (ATK={attacker.Attack} HP={attacker.Health}) → OppHero (HP={_opponent.Health}+{_opponent.Armor}armor)");
                 DealDamageToHero(_opponent, attacker.Attack);
                 ApplyLifesteal(attacker, _player, effectiveDmg);
+                Debug.Log($"[PlayerAttack] after → attacker HP={attacker.Health} | OppHero HP={_opponent.Health}+{_opponent.Armor}armor");
                 _log.Add($"{attacker.Card.name} attacked the enemy hero for {attacker.Attack}.");
             }
             else
@@ -228,9 +230,11 @@ namespace ForgeOfMagic.Core
                 }
 
                 int effectiveDmg = Math.Min(attacker.Attack, target.Health);
+                Debug.Log($"[PlayerAttack] {attacker.Card.name} (ATK={attacker.Attack} HP={attacker.Health}) → {target.Card.name} (ATK={target.Attack} HP={target.Health})");
                 DealDamageToMinion(target,   attacker.Attack);
                 DealDamageToMinion(attacker, target.Attack);
                 ApplyLifesteal(attacker, _player, effectiveDmg);
+                Debug.Log($"[PlayerAttack] after → attacker HP={attacker.Health} | target HP={target.Health}");
                 _log.Add($"{attacker.Card.name} fought {target.Card.name}.");
 
                 var deadOpponent = _opponent.Board.FindAll(m => m.Health <= 0);
