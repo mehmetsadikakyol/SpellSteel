@@ -1476,11 +1476,17 @@ namespace ForgeOfMagic.Board
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false));
 
-                    // Board'u yenile: opponent board'u her zaman güncelle (buff vs. stat değişiklikleri görünsün)
-                    // Player board'a attack event varsa dokunma: saldırılan minyonlar zone'da kalmalı — step 4 temizler
-                    RefreshOpponentBoard(snap);
+                    // Board'u yenile: attack event varsa minyon nesnelerine dokunma (saldırı animasyonu için zone'da kalmalı)
+                    // Sadece stat göstergelerini güncelle — buff spell sonrası ATK/HP görünsün
                     if (attackEvents.Count == 0)
+                    {
                         RefreshPlayerBoard(snap);
+                        RefreshOpponentBoard(snap);
+                    }
+                    else
+                    {
+                        RefreshOpponentBoardStatsOnly(snap);
+                    }
 
                     yield return new WaitForSeconds(0.5f);
                 }
@@ -2362,6 +2368,19 @@ namespace ForgeOfMagic.Board
                 gos.Add(go);
             }
             opponentBoardLayout?.ArrangeCards(gos);
+        }
+
+        // Mevcut MinionView'ları silmeden sadece stat göstergelerini günceller.
+        // Spell buff sonrası kullanılır — attack animasyonu için minyon nesneleri zone'da kalmalı.
+        void RefreshOpponentBoardStatsOnly(GameSnapshot snap)
+        {
+            foreach (Transform child in opponentBoardZone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv == null) continue;
+                var updated = snap.Opponent.Board.Find(m => m.InstanceId == mv.MinionId);
+                if (updated != null) mv.UpdateStats(updated);
+            }
         }
 
         // ── Dirge Badges ─────────────────────────────────

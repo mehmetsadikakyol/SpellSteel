@@ -279,6 +279,14 @@ namespace ForgeOfMagic.Board
             ApplyStat(healthText, hp, _minion.Card.health);
         }
 
+        // ATK ve HP'yi günceller — MinionView'ı yeniden oluşturmadan (spell buff sonrası stat gösterimi için)
+        public void UpdateStats(BoardMinion updated)
+        {
+            _minion = updated;
+            ApplyStat(attackText, updated.Attack, updated.Card.attack);
+            ApplyStat(healthText, updated.Health, updated.Card.health);
+        }
+
         public void ShowDamage(int amount)
         {
             if (damageBadge == null || amount <= 0) return;
