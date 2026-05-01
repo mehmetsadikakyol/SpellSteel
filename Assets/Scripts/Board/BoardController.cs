@@ -1747,8 +1747,25 @@ namespace ForgeOfMagic.Board
                     // Shadow minyonu saldırmadan önce kendini açar — ölse bile reveal görünür
                     if (attackerData != null && attackerData.Shadow)
                     {
+                        // Reveal shows spawn-time HP (via _shadowSpawnHealth in MinionView)
                         attackerMV?.Reveal();
-                        yield return new WaitForSeconds(0.5f);
+                        yield return new WaitForSeconds(0.3f);
+
+                        // If the shadow took hidden damage while concealed, animate it now
+                        int spawnHP = attackerMV?.ShadowSpawnHealth ?? -1;
+                        var liveData = snap.Opponent.Board?.Find(m => m.InstanceId == attackEvents[i].AttackerInstanceId);
+                        int liveHP   = liveData?.Health ?? spawnHP;
+                        if (spawnHP > 0 && liveHP < spawnHP)
+                        {
+                            attackerMV?.ShowDamage(spawnHP - liveHP);
+                            yield return new WaitForSeconds(0.5f);
+                            attackerMV?.UpdateHealth(liveHP);
+                            yield return new WaitForSeconds(0.2f);
+                        }
+                        else
+                        {
+                            yield return new WaitForSeconds(0.2f);
+                        }
                     }
 
                     // Impact anında HP'yi güncelle + badge'leri göster
@@ -2526,16 +2543,44 @@ namespace ForgeOfMagic.Board
             }
             Debug.Log($"[ROB] caller={new System.Diagnostics.StackTrace().GetFrame(1).GetMethod().Name} snap.Board=[{boardIds}] zone_before=[{zoneBefore}]");
 
-            ClearChildren(opponentBoardZone);
+            // Shadow prefabs that are still alive in the new board are preserved — destroying
+            // them would reset _shadowSpawnHealth and cause reveal to show post-damage HP.
+            var keepShadow = new Dictionary<string, (GameObject go, MinionView mv)>();
+            foreach (Transform ch in opponentBoardZone)
+            {
+                var mv = ch.GetComponent<MinionView>();
+                if (mv != null && mv.IsOpponentShadow && snap.Opponent.Board != null
+                    && snap.Opponent.Board.Exists(m => m.InstanceId == mv.MinionId))
+                    keepShadow[mv.MinionId] = (ch.gameObject, mv);
+            }
+
+            // Destroy all non-preserved children
+            for (int i = opponentBoardZone.childCount - 1; i >= 0; i--)
+            {
+                var ch = opponentBoardZone.GetChild(i);
+                var mv = ch.GetComponent<MinionView>();
+                if (mv == null || !keepShadow.ContainsKey(mv.MinionId ?? ""))
+                    Destroy(ch.gameObject);
+            }
+
             var gos = new List<GameObject>();
             foreach (var minion in snap.Opponent.Board)
             {
-                var go   = Instantiate(minionPrefab, opponentBoardZone);
-                var view = go.GetComponent<MinionView>();
-                view?.Setup(minion, isOpponent: true);
-                if (view != null && view.minionFrameShadow != null)
-                    view.minionFrameShadow.SetActive(true);
-                gos.Add(go);
+                if (keepShadow.TryGetValue(minion.InstanceId, out var kept))
+                {
+                    // Preserve the shadow prefab so _shadowSpawnHealth is retained for reveal
+                    kept.mv.UpdateStats(minion);
+                    gos.Add(kept.go);
+                }
+                else
+                {
+                    var go   = Instantiate(minionPrefab, opponentBoardZone);
+                    var view = go.GetComponent<MinionView>();
+                    view?.Setup(minion, isOpponent: true);
+                    if (view != null && view.minionFrameShadow != null)
+                        view.minionFrameShadow.SetActive(true);
+                    gos.Add(go);
+                }
             }
             opponentBoardLayout?.ArrangeCards(gos);
         }

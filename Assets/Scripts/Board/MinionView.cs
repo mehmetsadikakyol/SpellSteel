@@ -67,10 +67,13 @@ namespace ForgeOfMagic.Board
         // Aynı anda yalnızca bir preview açık olabilir — başkası açarsa eskisi kapanır
         static MinionView     _activePreviewOwner;
 
+        int _shadowSpawnHealth = -1; // HP at the moment shadow was played; -1 = not set
+
         public string MinionId        => _minion?.InstanceId;
         public int    Attack          => _minion?.Attack ?? 0;
         public bool   IsOpponentShadow => _isOpponent && (_minion?.Shadow == true);
         public bool   CanAttack       => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;
+        public int    ShadowSpawnHealth => _shadowSpawnHealth;
 
         void Awake()
         {
@@ -101,6 +104,11 @@ namespace ForgeOfMagic.Board
         {
             _minion     = minion;
             _isOpponent = isOpponent;
+            // Record HP at play time for shadow minions so Reveal shows correct pre-damage stats
+            if (isOpponent && minion.Shadow)
+                _shadowSpawnHealth = minion.Health;
+            else
+                _shadowSpawnHealth = -1;
 
             bool hiddenByShadow = isOpponent && minion.Shadow;
 
@@ -427,7 +435,12 @@ namespace ForgeOfMagic.Board
             if (healthText != null)
             {
                 healthText.gameObject.SetActive(true);
-                if (_minion != null) ApplyStat(healthText, _minion.Health, _minion.Card.health);
+                if (_minion != null)
+                {
+                    // Show spawn-time HP if recorded (pre-damage reveal), not post-dirge HP
+                    int displayHealth = _shadowSpawnHealth > 0 ? _shadowSpawnHealth : _minion.Health;
+                    ApplyStat(healthText, displayHealth, _minion.Card.health);
+                }
             }
         }
 

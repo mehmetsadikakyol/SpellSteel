@@ -1024,7 +1024,7 @@ namespace ForgeOfMagic.Core
                             token.AttacksThisTurn = 0;
                             token.HasAttacked     = false;
                             friendly.Board.Add(token);
-                            _dirgeSummons.Add(token);
+                            _dirgeSummons.Add(token.Clone());
                             Debug.Log($"[Dirge] {dying.Card.name} ({friendlySide}): summon → {tokenCard.name} id={token.InstanceId} for {friendlySide}");
                             _log.Add($"Dirge: {dying.Card.name} summoned {tokenCard.name}.");
                         }
