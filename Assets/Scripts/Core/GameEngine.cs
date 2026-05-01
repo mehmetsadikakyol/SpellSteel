@@ -73,16 +73,17 @@ namespace ForgeOfMagic.Core
             _player.Armor   = playerHero.armor;
             _player.Mana    = 1;
             _player.MaxMana = 1;
+            _playerHealthBeforeOppTurn = _player.Health;
+            _playerArmorBeforeOppTurn  = _player.Armor;
+            _playerHealthAfterSpells   = _player.Health;
+            _playerArmorAfterSpells    = _player.Armor;
 
             // Opponent deck
             var oppDeck = Shuffle(opponentCopies);
             foreach (var c in oppDeck) _opponent.Deck.Enqueue(c);
-            _opponent.Hero = opponentHero ?? new HeroData
-            {
-                id    = "cpu",
-                name  = "CPU Mage",
-                title = "Arcane Intelligence",
-            };
+            _opponent.Hero   = opponentHero ?? new HeroData { id = "cpu", name = "CPU Mage", title = "Arcane Intelligence" };
+            _opponent.Health = _opponent.Hero.health > 0 ? _opponent.Hero.health : 30;
+            _opponent.Armor  = _opponent.Hero.armor;
 
             // Opening hands
             for (int i = 0; i < 3; i++) DrawCard(_player);
