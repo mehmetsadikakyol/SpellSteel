@@ -176,6 +176,7 @@ namespace ForgeOfMagic.Core
                         && _player.Board.Count < 7)
                     {
                         var minion = new BoardMinion(summonCard.Clone(), "player");
+                        if (summonCard.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                         _player.Board.Add(minion);
                         _log.Add($"{hp.name}: Summoned {summonCard.name}.");
                         Debug.Log($"[HeroPower] summoned {summonCard.name} id={minion.InstanceId}");
@@ -888,9 +889,10 @@ namespace ForgeOfMagic.Core
         {
             if (amount <= 0) return;
             string who = p == _player ? "PLAYER" : "OPPONENT";
-            int before = p.Health;
-            p.Health = Math.Min(30, p.Health + amount);
-            Debug.Log($"[HeroHeal] {who} hero: {before}HP +{amount} → {p.Health}HP");
+            int before  = p.Health;
+            int maxHP   = p.Hero?.health > 0 ? p.Hero.health : 30;
+            p.Health = Math.Min(maxHP, p.Health + amount);
+            Debug.Log($"[HeroHeal] {who} hero: {before}HP +{amount} → {p.Health}HP (max={maxHP})");
         }
 
         void HealMinion(BoardMinion m, int amount)
