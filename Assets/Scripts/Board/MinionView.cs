@@ -161,6 +161,13 @@ namespace ForgeOfMagic.Board
             if (_suppressNextClick) { _suppressNextClick = false; return; }
             if (BoardController.Instance != null && BoardController.Instance.IsInputLocked) return;
 
+            // Hero power targeting mode (e.g. Arcane Bolt targeting a minion)
+            if (BoardController.Instance != null && BoardController.Instance.IsHeroPowerTargeting && !IsOpponentShadow)
+            {
+                BoardController.Instance.UseHeroPowerOnMinion(_minion.InstanceId);
+                return;
+            }
+
             var selCard = GameManager.Instance?.GetSelectedHandCard();
 
             // Targeted debuff spell (e.g. Curse): click opponent minion to apply

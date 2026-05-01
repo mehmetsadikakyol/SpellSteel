@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using ForgeOfMagic.Cards;
 using ForgeOfMagic.Network;
@@ -17,6 +18,12 @@ namespace ForgeOfMagic.Board
         public Button                heroButton;
         public DamageBadgeController damageBadge;
         public DamageBadgeController healBadge;
+
+        [Header("Hero Power")]
+        public Button            heroPowerButton;
+        public TextMeshProUGUI   heroPowerNameText;
+        public GameObject        heroPowerTooltipPanel;
+        public TextMeshProUGUI   heroPowerDescText;
 
         string                _lastImageUrl;
         SaberGlowController   _saberGlow;
@@ -86,6 +93,37 @@ namespace ForgeOfMagic.Board
                 if (isTarget) _saberGlow.SetPreset(SaberPreset.Neon);
                 _saberGlow.SetActive(isTarget);
             }
+        }
+
+        public void SetupHeroPower(HeroPower hp, bool interactable)
+        {
+            if (heroPowerNameText)  heroPowerNameText.text  = hp?.name        ?? "";
+            if (heroPowerDescText)  heroPowerDescText.text  = hp?.description ?? "";
+            if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false);
+
+            if (heroPowerButton != null)
+            {
+                heroPowerButton.interactable = interactable;
+
+                // Hover → tooltip göster/gizle
+                var trigger = heroPowerButton.GetComponent<EventTrigger>()
+                              ?? heroPowerButton.gameObject.AddComponent<EventTrigger>();
+                trigger.triggers.Clear();
+
+                var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                enter.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(true); });
+                trigger.triggers.Add(enter);
+
+                var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                exit.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false); });
+                trigger.triggers.Add(exit);
+            }
+        }
+
+        // BoardController her tur başında interactability'yi günceller
+        public void SetHeroPowerInteractable(bool interactable)
+        {
+            if (heroPowerButton) heroPowerButton.interactable = interactable;
         }
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Burning)

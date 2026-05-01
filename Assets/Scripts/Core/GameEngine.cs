@@ -44,6 +44,7 @@ namespace ForgeOfMagic.Core
         int                          _playerHealthAfterSpells    = 30;
         int                          _playerArmorAfterSpells     = 0;
         Dictionary<string, CardData> _cardRegistry             = new();
+        bool                         _heroPowerUsedThisTurn    = false;
 
         static readonly System.Random _rng = new();
 
@@ -137,6 +138,92 @@ namespace ForgeOfMagic.Core
             RegenHeals                        = new Dictionary<string, int>(_regenHeals),
             OpponentRegenHeals                = new Dictionary<string, int>(_opponentRegenHeals),
         };
+
+        public bool CanUseHeroPower()
+        {
+            if (_status != "active" || _active != "player") return false;
+            if (_heroPowerUsedThisTurn) return false;
+            var hp = _player.Hero?.hero_power;
+            if (hp == null) return false;
+            return _player.Mana >= hp.mana_cost;
+        }
+
+        public GameSnapshot UseHeroPower(string targetId = null)
+        {
+            if (!CanUseHeroPower()) return Snapshot();
+
+            _dirgeEvents.Clear();
+            _combatDeadPlayerIds.Clear();
+            _combatDeadOpponentIds.Clear();
+
+            var hp = _player.Hero.hero_power;
+            _player.Mana -= hp.mana_cost;
+            _heroPowerUsedThisTurn = true;
+
+            Debug.Log($"[HeroPower] {hp.name} (type={hp.type} value={hp.value} target={targetId})");
+
+            switch (hp.type)
+            {
+                case "armor":
+                    _player.Armor += hp.value;
+                    _log.Add($"{hp.name}: Gained {hp.value} Armor.");
+                    break;
+
+                case "summon":
+                    if (!string.IsNullOrEmpty(hp.summon_card_id)
+                        && _cardRegistry.TryGetValue(hp.summon_card_id, out var summonCard)
+                        && _player.Board.Count < 7)
+                    {
+                        var minion = new BoardMinion(summonCard.Clone(), "player");
+                        _player.Board.Add(minion);
+                        _log.Add($"{hp.name}: Summoned {summonCard.name}.");
+                        Debug.Log($"[HeroPower] summoned {summonCard.name} id={minion.InstanceId}");
+                    }
+                    break;
+
+                case "damage":
+                    if (targetId == "hero")
+                    {
+                        DealDamageToHero(_opponent, hp.value);
+                        _log.Add($"{hp.name}: Dealt {hp.value} damage to the enemy hero.");
+                    }
+                    else if (!string.IsNullOrEmpty(targetId))
+                    {
+                        var target = _opponent.Board.Find(m => m.InstanceId == targetId);
+                        if (target != null)
+                        {
+                            DealDamageToMinion(target, hp.value);
+                            _log.Add($"{hp.name}: Dealt {hp.value} damage to {target.Card.name}.");
+                            var dead = _opponent.Board.FindAll(m => m.Health <= 0);
+                            foreach (var m in dead) _combatDeadOpponentIds.Add(m.InstanceId);
+                            TriggerDirges(dead, _player);
+                            LogAndRemoveDead(_opponent.Board, "OPPONENT");
+                            LogAndRemoveDead(_player.Board,   "PLAYER");
+                        }
+                    }
+                    break;
+
+                case "buff_attack_all":
+                    foreach (var m in _player.Board) m.Attack += hp.value;
+                    _log.Add($"{hp.name}: All friendly minions gained +{hp.value} Attack.");
+                    break;
+
+                case "heal_hero":
+                    int before = _player.Health;
+                    _player.Health = Math.Min(_player.Health + hp.value, _player.Hero.health);
+                    _log.Add($"{hp.name}: Restored {_player.Health - before} Health.");
+                    break;
+
+                case "self_damage_draw":
+                    DealDamageToHero(_player, hp.value);
+                    DrawCard(_player);
+                    _log.Add($"{hp.name}: Took {hp.value} damage and drew a card.");
+                    break;
+            }
+
+            CheckWin();
+            return Snapshot();
+        }
 
         public bool CanPlayCard(int index)
         {
@@ -270,6 +357,7 @@ namespace ForgeOfMagic.Core
 
             _active = "player";
             _turn++;
+            _heroPowerUsedThisTurn = false;
             _player.MaxMana = Math.Min(_player.MaxMana + 1, 10);
             _player.Mana    = _player.MaxMana;
 

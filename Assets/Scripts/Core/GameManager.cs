@@ -177,6 +177,16 @@ namespace ForgeOfMagic.Core
             Publish(snap);
         }
 
+        public bool CanUseHeroPower() => _engine != null && _engine.CanUseHeroPower();
+
+        public void UseHeroPower(string targetId = null)
+        {
+            if (_engine == null) return;
+            var snap = _engine.UseHeroPower(targetId);
+            ClearSelection();
+            Publish(snap);
+        }
+
         public void EndTurn()
         {
             if (_engine == null) return;

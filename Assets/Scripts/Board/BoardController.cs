@@ -50,6 +50,14 @@ namespace ForgeOfMagic.Board
 
         public static BoardController Instance { get; private set; }
 
+        public bool IsHeroPowerTargeting => _heroPowerTargeting;
+
+        public void UseHeroPowerOnMinion(string minionId)
+        {
+            _heroPowerTargeting = false;
+            GameManager.Instance.UseHeroPower(minionId);
+        }
+
         // ── Input lock ───────────────────────────────────────────────────
         // Locked when: animation is running OR it is not the player's turn.
         public bool IsInputLocked => _animLocked || _turnLocked;
@@ -63,6 +71,7 @@ namespace ForgeOfMagic.Board
         int       _prevOpponentDeckCount  = -1;
         int       _prevOpponentBoardCount = -1;
         int       _prevTurn               = -1;
+        bool      _heroPowerTargeting     = false;
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
         int       _pendingPlayHandIndex   = -1;
@@ -104,7 +113,7 @@ namespace ForgeOfMagic.Board
         {
             InitDimOverlay();
             GameManager.Instance.OnSnapshotChanged  += Refresh;
-            GameManager.Instance.OnSelectionChanged += UpdateGlows;
+            GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
             endTurnButton.AddClickListener(() =>
             {
                 endTurnButton.SetInteractable(false);
@@ -113,6 +122,7 @@ namespace ForgeOfMagic.Board
             });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
             playerHeroView?.heroButton?.onClick.AddListener(OnPlayerHeroClicked);
+            playerHeroView?.heroPowerButton?.onClick.AddListener(OnHeroPowerClicked);
             if (playerBoardDropZone != null)
             {
                 var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
@@ -128,13 +138,50 @@ namespace ForgeOfMagic.Board
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.OnSnapshotChanged  -= Refresh;
-                GameManager.Instance.OnSelectionChanged -= UpdateGlows;
+                GameManager.Instance.OnSelectionChanged -= OnSelectionChangedHandler;
+            }
+        }
+
+        void OnSelectionChangedHandler()
+        {
+            // Kart veya minyon seçilince hero power targeting mode'u iptal et
+            if (_heroPowerTargeting && (GameManager.Instance.HasHandSelection() || GameManager.Instance.HasMinionSelection()))
+                _heroPowerTargeting = false;
+            UpdateGlows();
+        }
+
+        void OnHeroPowerClicked()
+        {
+            if (IsInputLocked || !GameManager.Instance.CanUseHeroPower()) return;
+
+            var hp = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power;
+            if (hp == null) return;
+
+            if (hp.target == "any")
+            {
+                // Hedef seçimi gerekiyor: targeting mode'a gir
+                _heroPowerTargeting = true;
+                GameManager.Instance.ClearHandSelection();
+                UpdateGlows();
+            }
+            else
+            {
+                // Hedef yok: direkt çalıştır
+                GameManager.Instance.UseHeroPower();
             }
         }
 
         void OnOpponentHeroClicked()
         {
             if (IsInputLocked) return;
+
+            // Hero power targeting mode
+            if (_heroPowerTargeting)
+            {
+                _heroPowerTargeting = false;
+                GameManager.Instance.UseHeroPower("hero");
+                return;
+            }
 
             var selCard = GameManager.Instance?.GetSelectedHandCard();
             if (selCard?.SpellHitsEnemyHero == true)
@@ -696,13 +743,17 @@ namespace ForgeOfMagic.Board
                 var view = child.GetComponent<MinionView>();
                 if (view == null) continue;
                 bool isSpellTarget = (handHitsEnemyMinions || handTargetsEnemyMinion) && !view.IsOpponentShadow;
-                view.SetGlowActive(targetIds.Contains(view.MinionId) || isSpellTarget, SaberPreset.Burning);
+                bool isHeroPowerTarget = _heroPowerTargeting && !view.IsOpponentShadow;
+                view.SetGlowActive(targetIds.Contains(view.MinionId) || isSpellTarget || isHeroPowerTarget, SaberPreset.Burning);
             }
 
-            // Opponent hero → Burning (minion saldırısı veya hero'ya çarpan spell)
+            // Opponent hero → Burning (minion saldırısı, hero'ya çarpan spell veya hero power targeting)
             opponentHeroView?.SetGlowActive(
-                (minionAttacking && targetIds.Contains("hero")) || handHitsEnemyHero,
+                (minionAttacking && targetIds.Contains("hero")) || handHitsEnemyHero || _heroPowerTargeting,
                 SaberPreset.Burning);
+
+            // Hero power button: sadece oyuncunun sırası ve yeterli mana varsa aktif
+            playerHeroView?.SetHeroPowerInteractable(gm.CanUseHeroPower() && !IsInputLocked);
         }
 
         // ── Refresh ──────────────────────────────────────
@@ -713,6 +764,12 @@ namespace ForgeOfMagic.Board
 
             playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+
+            // Hero power setup — sadece ilk yüklemede çalışır (tooltip hover binding dahil)
+            if (snap.Player.Hero?.hero_power != null)
+                playerHeroView?.SetupHeroPower(snap.Player.Hero.hero_power, interactable: false);
+            if (snap.Opponent.Hero?.hero_power != null)
+                opponentHeroView?.SetupHeroPower(snap.Opponent.Hero.hero_power, interactable: false);
 
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
