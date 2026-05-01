@@ -106,7 +106,7 @@ namespace ForgeOfMagic.Core
                 OnError?.Invoke("Failed to load hero from server.");
                 return;
             }
-            _engine = new GameEngine(deck, hero, allCards: allCards);
+            _engine = new GameEngine(deck, hero, opponentHero: hero, allCards: allCards);
             ClearSelection();
             Publish(_engine.Snapshot());
             Debug.Log("Game started!");

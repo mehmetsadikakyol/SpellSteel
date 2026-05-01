@@ -95,6 +95,8 @@ namespace ForgeOfMagic.Board
             }
         }
 
+        bool _heroPowerBindingDone = false;
+
         public void SetupHeroPower(HeroPower hp, bool interactable)
         {
             if (heroPowerNameText)  heroPowerNameText.text  = hp?.name        ?? "";
@@ -105,18 +107,22 @@ namespace ForgeOfMagic.Board
             {
                 heroPowerButton.interactable = interactable;
 
-                // Hover → tooltip göster/gizle
-                var trigger = heroPowerButton.GetComponent<EventTrigger>()
-                              ?? heroPowerButton.gameObject.AddComponent<EventTrigger>();
-                trigger.triggers.Clear();
+                // Hover binding sadece bir kez yapılır
+                if (!_heroPowerBindingDone)
+                {
+                    _heroPowerBindingDone = true;
+                    var trigger = heroPowerButton.GetComponent<EventTrigger>()
+                                  ?? heroPowerButton.gameObject.AddComponent<EventTrigger>();
+                    trigger.triggers.Clear();
 
-                var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-                enter.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(true); });
-                trigger.triggers.Add(enter);
+                    var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                    enter.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(true); });
+                    trigger.triggers.Add(enter);
 
-                var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-                exit.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false); });
-                trigger.triggers.Add(exit);
+                    var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                    exit.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false); });
+                    trigger.triggers.Add(exit);
+                }
             }
         }
 

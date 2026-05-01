@@ -765,11 +765,9 @@ namespace ForgeOfMagic.Board
             playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
 
-            // Hero power setup — sadece ilk yüklemede çalışır (tooltip hover binding dahil)
-            if (snap.Player.Hero?.hero_power != null)
-                playerHeroView?.SetupHeroPower(snap.Player.Hero.hero_power, interactable: false);
-            if (snap.Opponent.Hero?.hero_power != null)
-                opponentHeroView?.SetupHeroPower(snap.Opponent.Hero.hero_power, interactable: false);
+            // Hero power setup — her refresh'te çağrılır; null hero_power için method içi guard var
+            playerHeroView?.SetupHeroPower(snap.Player.Hero?.hero_power, interactable: false);
+            opponentHeroView?.SetupHeroPower(snap.Opponent.Hero?.hero_power, interactable: false);
 
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
