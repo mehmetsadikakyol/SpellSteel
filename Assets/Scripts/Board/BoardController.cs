@@ -1512,8 +1512,37 @@ namespace ForgeOfMagic.Board
                         RefreshOpponentBoardStatsOnly(snap);
                     }
 
+                    // Draw animasyonları: spell "draw" ability içeriyorsa her kart için ayrı anim
+                    if (ev.SpellCard.special_abilities != null)
+                    {
+                        int totalDraw = 0;
+                        foreach (var ab in ev.SpellCard.special_abilities)
+                            if (ab.type == "draw") totalDraw += ab.value;
+
+                        for (int d = 0; d < totalDraw; d++)
+                        {
+                            // Animasyon öncesi aktif kart sayısını yakala (turn-start draw ile aynı pattern)
+                            int activeBefore = 0;
+                            foreach (Transform ch in opponentHandZone)
+                                if (ch.gameObject.activeSelf) activeBefore++;
+
+                            yield return StartCoroutine(DrawOpponentCardAnimation(snap, refreshHand: false));
+
+                            // Flying back destroy edildi — zone'a placeholder ekle, sonraki animasyon doğru konuma gitsin
+                            RefreshOpponentHandForCount(activeBefore + 1);
+
+                            if (d < totalDraw - 1) yield return new WaitForSeconds(0.3f);
+                        }
+
+                        if (totalDraw > 0)
+                            RefreshOpponentHand(snap);
+                    }
+
                     yield return new WaitForSeconds(0.5f);
                 }
+
+                // Spell'ler bitti → opponent elini senkronize et (draw yoksa da sayım doğru olsun)
+                RefreshOpponentHand(snap);
 
                 // Tüm spell'ler bitti → hero HP'yi post-spell değerine güncelle
                 // (attack eventi varsa saldırı impact'leri üzerine yazar)
@@ -1842,10 +1871,11 @@ namespace ForgeOfMagic.Board
                 int cardIndex    = initialCount + drawIndex;
                 int newHandCount = initialCount + drawIndex + 1;
 
-                // Mevcut el kartları — Phase 3'te kaydırılacak
+                // Mevcut el kartları — Phase 3'te kaydırılacak (only active; hidden spell cards excluded)
                 var existingCards = new List<RectTransform>();
                 foreach (RectTransform child in playerHandZone)
-                    existingCards.Add(child);
+                    if (child.gameObject.activeSelf)
+                        existingCards.Add(child);
                 existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
                 var oldPositions = new Vector2[existingCards.Count];
                 for (int i = 0; i < existingCards.Count; i++)
@@ -2097,17 +2127,17 @@ namespace ForgeOfMagic.Board
             var hl        = opponentHandLayout != null ? opponentHandLayout : handLayout;
             var canvas    = GetComponentInParent<Canvas>();
 
-            // 1. Mevcut kartları yield'dan ÖNCE topla (player animasyonuyla aynı pattern)
+            // 1. Mevcut kartları yield'dan ÖNCE topla (only active; hidden spell cards excluded)
             var existingCards = new List<RectTransform>();
             foreach (RectTransform child in opponentHandZone)
-                existingCards.Add(child);
+                if (child.gameObject.activeSelf)
+                    existingCards.Add(child);
             existingCards.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
 
             var oldPositions = new Vector2[existingCards.Count];
             for (int i = 0; i < existingCards.Count; i++)
                 oldPositions[i] = existingCards[i].anchoredPosition;
 
-            // Her zaman "1 kart ekleniyor" gibi animate et — net el sayısından bağımsız
             int animN = existingCards.Count + 1;
             Vector2[] targets = CalculateOpponentHandPositions(animN);
 
@@ -2136,7 +2166,7 @@ namespace ForgeOfMagic.Board
             backRT.localScale         = new Vector3(initScaleX, initScaleY, 1f);
             backGO.transform.position = startWorld;
 
-            float moveDuration  = 0.45f;
+            float moveDuration  = 0.5f;
             float totalDuration = moveDuration;
             float elapsed       = 0f;
 
