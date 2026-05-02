@@ -885,7 +885,7 @@ namespace ForgeOfMagic.Board
 
         void EnqueueAnim(IEnumerator routine)
         {
-            Debug.Log($"[EnqueueAnim] routine={routine.GetType().Name} queueBefore={_animQueue.Count} processorRunning={_animProcessor != null}");
+            Debug.Log($"[EnqueueAnim] queueBefore={_animQueue.Count} processorRunning={_animProcessor != null}");
             _animQueue.Enqueue(routine);
             if (_animProcessor == null)
                 _animProcessor = StartCoroutine(DrainAnimQueue());
