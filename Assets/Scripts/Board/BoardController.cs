@@ -840,7 +840,11 @@ namespace ForgeOfMagic.Board
             else if (playerDrewAfterOpponent)
                 RefreshHandExcludingLast(snap, drawCount);                   // yeni kartı gizle, animasyon ekleyecek
             else
+            {
+                Debug.Log("[DBG] RefreshHand start");
                 RefreshHand(snap);
+                Debug.Log("[DBG] RefreshHand done");
+            }
 
             if (!playingMinionAnim)
             {
@@ -848,7 +852,9 @@ namespace ForgeOfMagic.Board
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
                 else if (!hasOpponentTurnAnim)
                 {
+                    Debug.Log("[DBG] RefreshPlayerBoard start");
                     RefreshPlayerBoard(snap);
+                    Debug.Log("[DBG] RefreshPlayerBoard done");
                     if (isNewTurn) StartCoroutine(ShowRegenBadges(snap));
                 }
                 // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
@@ -862,14 +868,22 @@ namespace ForgeOfMagic.Board
                 EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
+                Debug.Log("[DBG] RefreshOpponentHand start");
                 RefreshOpponentHand(snap);
+                Debug.Log("[DBG] RefreshOpponentHand done");
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // player saldırısı bitmeden destroy etme
                 else
+                {
+                    Debug.Log("[DBG] RefreshOpponentBoard start");
                     RefreshOpponentBoard(snap);
+                    Debug.Log("[DBG] RefreshOpponentBoard done");
+                }
             }
 
+            Debug.Log("[DBG] RefreshBattleLog start");
             RefreshBattleLog(snap);
+            Debug.Log("[DBG] RefreshBattleLog done");
 
             // Glow'u sadece animasyon yoksa hemen güncelle.
             // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
@@ -877,7 +891,9 @@ namespace ForgeOfMagic.Board
             if (!willAnimate)
             {
                 if (isPlayerTurn) EnableEndTurnButton();
+                Debug.Log("[DBG] UpdateGlows start");
                 UpdateGlows();
+                Debug.Log("[DBG] UpdateGlows done");
             }
         }
 
@@ -2550,7 +2566,7 @@ namespace ForgeOfMagic.Board
                 var mv = ch.GetComponent<MinionView>();
                 zoneBefore.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) ");
             }
-            Debug.Log($"[ROB] caller={new System.Diagnostics.StackTrace().GetFrame(1).GetMethod().Name} snap.Board=[{boardIds}] zone_before=[{zoneBefore}]");
+            Debug.Log($"[ROB] snap.Board=[{boardIds}] zone_before=[{zoneBefore}]");
 
             // Shadow prefabs that are still alive in the new board are preserved — destroying
             // them would reset _shadowSpawnHealth and cause reveal to show post-damage HP.
