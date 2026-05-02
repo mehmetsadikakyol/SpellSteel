@@ -528,6 +528,7 @@ namespace ForgeOfMagic.Core
                     PlayerHealthAfter           = targetId == "hero" ? _player.Health : 0,
                     PlayerArmorAfter            = targetId == "hero" ? _player.Armor  : 0,
                     TargetHealthAfter           = targetHealthAfter,
+                    AttackerHealthAfter         = minion.Health,
                     AttackCombatDeadPlayerIds   = perAttackCombatDeadPlayer,
                     AttackCombatDeadOpponentIds = perAttackCombatDeadOpponent,
                     AttackDirgeEvents           = perAttackDirgeEvents,

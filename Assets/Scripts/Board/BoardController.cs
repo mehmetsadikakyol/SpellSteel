@@ -1787,9 +1787,11 @@ namespace ForgeOfMagic.Board
                     }
                     else if (attackEvents[i].TargetId != "hero")
                     {
-                        string targetMinionId    = attackEvents[i].TargetId;
-                        int    targetHealthAfter = attackEvents[i].TargetHealthAfter;
-                        int    capturedCounter   = playerMinionCounterAtk;
+                        string targetMinionId      = attackEvents[i].TargetId;
+                        int    targetHealthAfter   = attackEvents[i].TargetHealthAfter;
+                        int    attackerHealthAfter = attackEvents[i].AttackerHealthAfter;
+                        int    capturedCounter     = playerMinionCounterAtk;
+                        var    capturedAttackerMV  = attackerMV;
                         onImpact = () =>
                         {
                             foreach (Transform child in playerBoardZone)
@@ -1802,9 +1804,12 @@ namespace ForgeOfMagic.Board
                                     break;
                                 }
                             }
-                            // Saldıran da hasar alır
+                            // Saldıran da hasar alır — badge + stat güncelle (frenzy için her saldırıda gerekli)
                             if (capturedCounter > 0)
-                                attackerMV?.ShowDamage(capturedCounter);
+                            {
+                                capturedAttackerMV?.ShowDamage(capturedCounter);
+                                capturedAttackerMV?.UpdateHealth(attackerHealthAfter);
+                            }
                         };
                     }
                     else

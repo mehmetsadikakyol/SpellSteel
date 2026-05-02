@@ -47,6 +47,8 @@ namespace ForgeOfMagic.Core
         public int    PlayerArmorAfter   { get; set; }
         // Hedef player minyonuysa, bu saldırı sonrası minyonun HP'si
         public int    TargetHealthAfter  { get; set; }
+        // Bu saldırı sonrası saldıran minyonun HP'si (counter-damage yansıtmak için)
+        public int    AttackerHealthAfter { get; set; }
         // Bu saldırıya ait ölüm ve dirge verileri (per-attack animasyon için)
         public List<string>    AttackCombatDeadPlayerIds   { get; set; }
         public List<string>    AttackCombatDeadOpponentIds { get; set; }
