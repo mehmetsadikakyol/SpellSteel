@@ -157,7 +157,7 @@ namespace ForgeOfMagic.Board
             // SelectHandCard sessizce fail edebilir (mana yetersiz vb.)
             if (!gm.IsHandCardSelected(_handIndex))
             {
-                Debug.Log($"[CardView] Card {_handIndex} cannot be played (mana/board full?)");
+                // Debug.Log($"[CardView] Card {_handIndex} cannot be played (mana/board full?)");
                 return;
             }
 

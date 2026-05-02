@@ -787,18 +787,6 @@ namespace ForgeOfMagic.Board
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
             int  drawCount         = playerCardDrawn ? (_prevPlayerDeckCount - snap.Player.DeckCount) : 1;
 
-            // [TRACE] opponentBoardZone mevcut durumu
-            {
-                var zoneNow = new System.Text.StringBuilder();
-                if (opponentBoardZone != null)
-                    foreach (Transform ch in opponentBoardZone)
-                    {
-                        var mv = ch.GetComponent<MinionView>();
-                        zoneNow.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) ");
-                    }
-                Debug.Log($"[Refresh] turn={snap.Turn} isNewTurn={isNewTurn} prevBC={prevBoardCount} snapBC={snap.Opponent.Board.Count} animQ={_animQueue.Count} animProc={_animProcessor != null} zone=[{zoneNow}]");
-            }
-
             _prevPlayerDeckCount    = snap.Player.DeckCount;
             _prevOpponentDeckCount  = snap.Opponent.DeckCount;
             _prevOpponentBoardCount = snap.Opponent.Board.Count;
@@ -840,11 +828,7 @@ namespace ForgeOfMagic.Board
             else if (playerDrewAfterOpponent)
                 RefreshHandExcludingLast(snap, drawCount);                   // yeni kartı gizle, animasyon ekleyecek
             else
-            {
-                Debug.Log("[DBG] RefreshHand start");
                 RefreshHand(snap);
-                Debug.Log("[DBG] RefreshHand done");
-            }
 
             if (!playingMinionAnim)
             {
@@ -852,9 +836,7 @@ namespace ForgeOfMagic.Board
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
                 else if (!hasOpponentTurnAnim)
                 {
-                    Debug.Log("[DBG] RefreshPlayerBoard start");
                     RefreshPlayerBoard(snap);
-                    Debug.Log("[DBG] RefreshPlayerBoard done");
                     if (isNewTurn) StartCoroutine(ShowRegenBadges(snap));
                 }
                 // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
@@ -868,22 +850,14 @@ namespace ForgeOfMagic.Board
                 EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
-                Debug.Log("[DBG] RefreshOpponentHand start");
                 RefreshOpponentHand(snap);
-                Debug.Log("[DBG] RefreshOpponentHand done");
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // player saldırısı bitmeden destroy etme
                 else
-                {
-                    Debug.Log("[DBG] RefreshOpponentBoard start");
                     RefreshOpponentBoard(snap);
-                    Debug.Log("[DBG] RefreshOpponentBoard done");
-                }
             }
 
-            Debug.Log("[DBG] RefreshBattleLog start");
             RefreshBattleLog(snap);
-            Debug.Log("[DBG] RefreshBattleLog done");
 
             // Glow'u sadece animasyon yoksa hemen güncelle.
             // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
@@ -891,9 +865,7 @@ namespace ForgeOfMagic.Board
             if (!willAnimate)
             {
                 if (isPlayerTurn) EnableEndTurnButton();
-                Debug.Log("[DBG] UpdateGlows start");
                 UpdateGlows();
-                Debug.Log("[DBG] UpdateGlows done");
             }
         }
 
@@ -901,7 +873,6 @@ namespace ForgeOfMagic.Board
 
         void EnqueueAnim(IEnumerator routine)
         {
-            Debug.Log($"[EnqueueAnim] queueBefore={_animQueue.Count} processorRunning={_animProcessor != null}");
             _animQueue.Enqueue(routine);
             if (_animProcessor == null)
                 _animProcessor = StartCoroutine(DrainAnimQueue());
@@ -1267,13 +1238,6 @@ namespace ForgeOfMagic.Board
             // Saldırı fazı başlamadan önceki board — ölmüş saldırganlar bu listede var
             var preAttackBoard = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
 
-            // [TRACE] POTA başlangıcı — ilk yield öncesi, hâlâ Refresh() call stack'inde
-            {
-                var z = new System.Text.StringBuilder();
-                foreach (Transform ch in opponentBoardZone) { var mv = ch.GetComponent<MinionView>(); z.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                Debug.Log($"[POTA-START] prevBC={prevBoardCount} didDraw={didDraw} minionEv={minionEvents.Count} attackEv={attackEvents.Count} zone=[{z}]");
-            }
-
             // Opponent saldırıları varsa hero HP'yi tur öncesi değere çek — her impact'te artımlı güncellenir.
             // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
             if (attackEvents.Count > 0 && playerHeroView != null)
@@ -1304,41 +1268,13 @@ namespace ForgeOfMagic.Board
                 // Draw öncesi görsel el sayısını yakala
                 int visualHandBefore = opponentHandZone != null ? opponentHandZone.childCount : 0;
 
-                // [TRACE] draw başlamadan zone
-                {
-                    var z = new System.Text.StringBuilder();
-                    foreach (Transform ch in opponentBoardZone) { var mv = ch.GetComponent<MinionView>(); z.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                    Debug.Log($"[POTA] PRE-DRAW zone=[{z}]");
-                }
-
                 yield return StartCoroutine(DrawOpponentCardAnimation(snap, refreshHand: false));
-
-                // [TRACE] draw bittikten sonra zone
-                {
-                    var z = new System.Text.StringBuilder();
-                    foreach (Transform ch in opponentBoardZone) { var mv = ch.GetComponent<MinionView>(); z.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                    Debug.Log($"[POTA] POST-DRAW zone=[{z}]");
-                }
 
                 // Flying card destroy edildi — kalıcı olarak +1 kartı göster (ara durum)
                 RefreshOpponentHandForCount(visualHandBefore + 1);
 
                 if (minionEvents.Count > 0)
-                {
-                    // [TRACE] 1s bekleme öncesi zone durumu
-                    {
-                        var z = new System.Text.StringBuilder();
-                        foreach (Transform ch in opponentBoardZone) { var mv = ch.GetComponent<MinionView>(); z.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                        Debug.Log($"[POTA] PRE-WAIT-1s zone=[{z}] childCount={opponentBoardZone.childCount}");
-                    }
                     yield return new WaitForSeconds(1f);
-                    // [TRACE] 1s bekleme sonrası zone durumu
-                    {
-                        var z = new System.Text.StringBuilder();
-                        foreach (Transform ch in opponentBoardZone) { var mv = ch.GetComponent<MinionView>(); z.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                        Debug.Log($"[POTA] POST-WAIT-1s zone=[{z}] childCount={opponentBoardZone.childCount}");
-                    }
-                }
             }
 
             // ── 2. Minyon oynama animasyonları ────────────
@@ -1350,27 +1286,11 @@ namespace ForgeOfMagic.Board
                     boardPieces.Add(child);
                 boardPieces.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
 
-                // Diagnostic: prevBoardCount ve mevcut visual board uyuşuyor mu?
-                {
-                    var init = new System.Text.StringBuilder($"[OppMinionAnim] prevBoardCount={prevBoardCount} visualBoardZone={boardPieces.Count} preAttackBoard={preAttackBoard.Count} minionEvents={minionEvents.Count} | boardPieces: ");
-                    foreach (var bp in boardPieces)
-                    {
-                        var mv = bp != null ? bp.GetComponent<MinionView>() : null;
-                        init.Append(bp != null ? $"{bp.name}(id={mv?.MinionId ?? "null"}) " : "null ");
-                    }
-                    Debug.Log(init.ToString());
-                }
-
                 for (int i = 0; i < minionEvents.Count; i++)
                 {
                     bool isLast   = i == minionEvents.Count - 1;
                     int  newCount = prevBoardCount + i + 1;
                     int  minionBoardIdxCheck = prevBoardCount + i;
-                    string preAttackEntry = minionBoardIdxCheck < preAttackBoard.Count
-                        ? $"{preAttackBoard[minionBoardIdxCheck].Card.name}(id={preAttackBoard[minionBoardIdxCheck].InstanceId})"
-                        : "OUT_OF_RANGE";
-                    Debug.Log($"[OppMinionAnim] i={i} isLast={isLast} newCount={newCount} minionBoardIdx={minionBoardIdxCheck} → preAttackBoard[{minionBoardIdxCheck}]={preAttackEntry}");
-
                     // Başlangıç: elden bir kart seç ve gizle; kalanları kaydır
                     Vector3 startWorld;
                     var oppHandRemaining = new List<RectTransform>();
@@ -1485,7 +1405,6 @@ namespace ForgeOfMagic.Board
                         if (attackEvents.Count > 0 && minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
                         {
                             // Saldırılar gelecek: preAttackBoard'dan MinionView oluştur, RefreshOpponentBoard'u ertele
-                            Debug.Log($"[POTA-SPAWN-isLast] minionBoardIdx={minionBoardIdx} id={preAttackBoard[minionBoardIdx].InstanceId} name={preAttackBoard[minionBoardIdx].Card?.name} zone_before={opponentBoardZone.childCount}");
                             newMinionGO = Instantiate(minionPrefab, opponentBoardZone);
                             var landedView = newMinionGO.GetComponent<MinionView>();
                             landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
@@ -1546,7 +1465,6 @@ namespace ForgeOfMagic.Board
                             Debug.LogError($"[OppMinionPlay] Board index out of range! minionBoardIdx={minionBoardIdx} preAttackBoard.Count={preAttackBoard.Count}");
                         if (minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
                         {
-                            Debug.Log($"[POTA-SPAWN-notLast] i={i} minionBoardIdx={minionBoardIdx} id={preAttackBoard[minionBoardIdx].InstanceId} name={preAttackBoard[minionBoardIdx].Card?.name} zone_before={opponentBoardZone.childCount}");
                             landedGO = Instantiate(minionPrefab, opponentBoardZone);
                             var landedView = landedGO.GetComponent<MinionView>();
                             landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
@@ -1679,16 +1597,6 @@ namespace ForgeOfMagic.Board
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 
                 // Diagnostic: opponentBoardZone'daki tüm MinionView'ları logla
-                {
-                    var bz = new System.Text.StringBuilder("[OppBoard before attacks] children: ");
-                    foreach (Transform child in opponentBoardZone)
-                    {
-                        var mv = child.GetComponent<MinionView>();
-                        bz.Append(mv != null ? $"{child.name}(MinionId={mv.MinionId}) " : $"{child.name}(noMV) ");
-                    }
-                    Debug.Log(bz.ToString());
-                }
-
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
                     // Saldıran minyonu InstanceId ile bul; ölmüşse skip
@@ -2557,17 +2465,6 @@ namespace ForgeOfMagic.Board
 
         void RefreshOpponentBoard(GameSnapshot snap)
         {
-            var boardIds = snap.Opponent.Board != null
-                ? string.Join(",", snap.Opponent.Board.ConvertAll(m => m.Card?.name ?? m.InstanceId))
-                : "null";
-            var zoneBefore = new System.Text.StringBuilder();
-            foreach (Transform ch in opponentBoardZone)
-            {
-                var mv = ch.GetComponent<MinionView>();
-                zoneBefore.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) ");
-            }
-            Debug.Log($"[ROB] snap.Board=[{boardIds}] zone_before=[{zoneBefore}]");
-
             // Shadow prefabs that are still alive in the new board are preserved — destroying
             // them would reset _shadowSpawnHealth and cause reveal to show post-damage HP.
             var keepShadow = new Dictionary<string, (GameObject go, MinionView mv)>();
@@ -2692,14 +2589,6 @@ namespace ForgeOfMagic.Board
         static void ClearChildren(Transform parent)
         {
             if (parent == null) return;
-            // [TRACE] opponent board zone temizleniyor mu?
-            if (parent.name != null && parent.name.ToLower().Contains("opponent") && parent.name.ToLower().Contains("board"))
-            {
-                var caller = new System.Diagnostics.StackTrace().GetFrame(1).GetMethod().Name;
-                var ids = new System.Text.StringBuilder();
-                foreach (Transform ch in parent) { var mv = ch.GetComponent<MinionView>(); ids.Append($"{ch.name}(id={mv?.MinionId ?? "?"}) "); }
-                Debug.Log($"[ClearChildren] parent={parent.name} caller={caller} count={parent.childCount} children=[{ids}]");
-            }
             for (int i = parent.childCount - 1; i >= 0; i--)
                 Destroy(parent.GetChild(i).gameObject);
         }

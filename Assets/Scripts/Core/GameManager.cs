@@ -10,6 +10,9 @@ namespace ForgeOfMagic.Core
     {
         public static GameManager Instance { get; private set; }
 
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        static void Log(string msg) => Debug.Log(msg);
+
         // ── Events (UI'lar bunlara subscribe olur) ───────
         public event Action<GameSnapshot> OnSnapshotChanged;
         public event Action               OnSelectionChanged;
@@ -109,7 +112,7 @@ namespace ForgeOfMagic.Core
             _engine = new GameEngine(deck, hero, opponentHero: hero, allCards: allCards);
             ClearSelection();
             Publish(_engine.Snapshot());
-            Debug.Log("Game started!");
+            Log("Game started!");
         }
 
         // ── Player Actions ───────────────────────────────
@@ -193,11 +196,11 @@ namespace ForgeOfMagic.Core
             ClearSelection();
             var snap = _engine.EndTurn();
             // Engine gerçek sonuçlarını logla — hero canı gitmiyor gibi bugları yakalamak için
-            Debug.Log($"[EndTurn] PlayerHP={snap.Player.Health}(+{snap.Player.Armor}armor) OppHP={snap.Opponent.Health}");
+            Log($"[EndTurn] PlayerHP={snap.Player.Health}(+{snap.Player.Armor}armor) OppHP={snap.Opponent.Health}");
             if (snap.OpponentEvents != null)
                 foreach (var ev in snap.OpponentEvents)
                     if (ev.EventType == "attack")
-                        Debug.Log($"  [OppEvent:attack] {ev.Name}({ev.AttackerInstanceId}) → {ev.TargetId}");
+                        Log($"  [OppEvent:attack] {ev.Name}({ev.AttackerInstanceId}) → {ev.TargetId}");
             Publish(snap);
         }
 
