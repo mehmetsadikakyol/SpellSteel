@@ -28,16 +28,24 @@ namespace ForgeOfMagic.Board
         string                _lastImageUrl;
         SaberGlowController   _saberGlow;
         SaberSimpleController _saberSimple;
+        float                 _nameTextOriginalSize;
 
         void Awake()
         {
-            _saberGlow   = GetComponent<SaberGlowController>();
-            _saberSimple = GetComponent<SaberSimpleController>();
+            _saberGlow            = GetComponent<SaberGlowController>();
+            _saberSimple          = GetComponent<SaberSimpleController>();
+            _nameTextOriginalSize = nameText != null ? nameText.fontSize : 24f;
         }
 
         public void Refresh(HeroData hero, int health, int armor)
         {
-            if (nameText)   nameText.text   = hero?.name ?? "—";
+            if (nameText)
+            {
+                nameText.text             = hero?.name ?? "—";
+                nameText.enableAutoSizing = true;
+                nameText.fontSizeMax      = _nameTextOriginalSize;
+                nameText.fontSizeMin      = 6f;
+            }
             if (healthText) healthText.text = health.ToString();
 
             if (armorText)
