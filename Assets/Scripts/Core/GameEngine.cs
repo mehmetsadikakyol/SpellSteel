@@ -32,6 +32,7 @@ namespace ForgeOfMagic.Core
         readonly List<string>       _log      = new();
         readonly List<OpponentEvent> _opponentEvents = new();
         readonly List<BoardMinion>   _opponentBoardBeforeAttacks = new();
+        readonly List<BoardMinion>   _playerBoardBeforeAttacks   = new();
         readonly List<DirgeEvent>    _dirgeEvents              = new();
         readonly List<BoardMinion>   _dirgeSummons             = new();
         int                          _attackerLifestealHeal     = 0;
@@ -128,6 +129,7 @@ namespace ForgeOfMagic.Core
             Log            = _log.TakeLast(12).ToList(),
             OpponentEvents                    = new List<OpponentEvent>(_opponentEvents),
             OpponentBoardBeforeAttacks        = new List<BoardMinion>(_opponentBoardBeforeAttacks),
+            PlayerBoardBeforeAttacks          = new List<BoardMinion>(_playerBoardBeforeAttacks),
             PlayerHealthBeforeOpponentTurn    = _playerHealthBeforeOppTurn,
             PlayerArmorBeforeOpponentTurn     = _playerArmorBeforeOppTurn,
             PlayerHealthAfterSpells           = _playerHealthAfterSpells,
@@ -419,9 +421,11 @@ namespace ForgeOfMagic.Core
             _playerHealthAfterSpells = _player.Health;
             _playerArmorAfterSpells  = _player.Armor;
 
-            // Saldırı fazı başlamadan önceki board'u kaydet (ölmüş saldırganlar animasyonda gerekli)
+            // Saldırı fazı başlamadan önceki board'ları kaydet (spell hasar sonrası health + ölüm animasyonu için)
             _opponentBoardBeforeAttacks.Clear();
             _opponentBoardBeforeAttacks.AddRange(_opponent.Board.ConvertAll(m => m.Clone()));
+            _playerBoardBeforeAttacks.Clear();
+            _playerBoardBeforeAttacks.AddRange(_player.Board.ConvertAll(m => m.Clone()));
 
             // Attack with all eligible minions — frenzy minions may attack twice
             Debug.Log($"[OppTurn] Attack phase start. Board: [{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");

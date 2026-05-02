@@ -2596,25 +2596,37 @@ namespace ForgeOfMagic.Board
 
         // Mevcut MinionView'ları silmeden sadece stat göstergelerini günceller.
         // Spell buff/debuff sonrası kullanılır — attack animasyonu için minyon nesneleri zone'da kalmalı.
+        // OpponentBoardBeforeAttacks kullanılır: spell'ler uygulanmış, saldırılar henüz olmamış durumu.
+        // Bu sayede saldırıda ölen minyonların buff'ları da görünür (snap.Opponent.Board'da ölü minyon yoktur).
         void RefreshOpponentBoardStatsOnly(GameSnapshot snap)
         {
+            var preAttack = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
             foreach (Transform child in opponentBoardZone)
             {
                 var mv = child.GetComponent<MinionView>();
                 if (mv == null) continue;
-                var updated = snap.Opponent.Board.Find(m => m.InstanceId == mv.MinionId);
+                var updated = preAttack.Find(m => m.InstanceId == mv.MinionId);
                 if (updated != null) mv.UpdateStats(updated);
             }
         }
 
+        // Spell sonrası player board günceller:
+        // - PlayerBoardBeforeAttacks kullanılır: spell hasarı yansımış, saldırılar henüz olmamış.
+        // - Sağ kalan minyonlar: stats güncellenir (health düşmüş görünür).
+        // - Spell'de ölen minyonlar (preAttack'te yok): death animasyonu başlatılır.
         void RefreshPlayerBoardStatsOnly(GameSnapshot snap)
         {
+            var preAttack = snap.PlayerBoardBeforeAttacks ?? snap.Player.Board;
             foreach (Transform child in playerBoardZone)
             {
                 var mv = child.GetComponent<MinionView>();
                 if (mv == null) continue;
-                var updated = snap.Player.Board.Find(m => m.InstanceId == mv.MinionId);
-                if (updated != null) mv.UpdateStats(updated);
+                var updated = preAttack.Find(m => m.InstanceId == mv.MinionId);
+                if (updated != null)
+                    mv.UpdateStats(updated);
+                else
+                    // Spell'den öldü — henüz saldırı animasyonu başlamadı, şimdi kaldır
+                    StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f));
             }
         }
 

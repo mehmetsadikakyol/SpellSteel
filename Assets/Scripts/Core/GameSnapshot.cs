@@ -72,8 +72,9 @@ namespace ForgeOfMagic.Core
         public string               Winner                     { get; set; }  // "player" | "opponent" | null
         public List<string>         Log                        { get; set; }
         public List<OpponentEvent>  OpponentEvents             { get; set; }
-        // Saldırı fazı başlamadan hemen önceki opponent board — ölmüş saldırganları animasyonda göstermek için
+        // Saldırı fazı başlamadan hemen önceki board'lar — spell hasarını ve ölümlerini animasyonda göstermek için
         public List<BoardMinion>    OpponentBoardBeforeAttacks { get; set; }
+        public List<BoardMinion>    PlayerBoardBeforeAttacks   { get; set; }
         // Opponent tur başlamadan önceki player HP — animasyon boyunca başlangıç değeri olarak kullanılır
         public int                  PlayerHealthBeforeOpponentTurn { get; set; }
         public int                  PlayerArmorBeforeOpponentTurn  { get; set; }
