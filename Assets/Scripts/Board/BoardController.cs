@@ -1606,7 +1606,7 @@ namespace ForgeOfMagic.Board
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false, targetMinionId: ev.SpellTargetId));
 
                     // Board'u yenile: attack event varsa minyon nesnelerine dokunma (saldırı animasyonu için zone'da kalmalı)
-                    // Sadece stat göstergelerini güncelle — buff spell sonrası ATK/HP görünsün
+                    // Sadece stat göstergelerini güncelle — buff/debuff spell sonrası ATK/HP görünsün
                     if (attackEvents.Count == 0)
                     {
                         RefreshPlayerBoard(snap);
@@ -1615,6 +1615,7 @@ namespace ForgeOfMagic.Board
                     else
                     {
                         RefreshOpponentBoardStatsOnly(snap);
+                        RefreshPlayerBoardStatsOnly(snap);
                     }
 
                     // Draw animasyonları: spell "draw" ability içeriyorsa her kart için ayrı anim
@@ -1751,15 +1752,18 @@ namespace ForgeOfMagic.Board
                         attackerMV?.Reveal();
                         yield return new WaitForSeconds(0.3f);
 
-                        // If the shadow took hidden damage while concealed, animate it now
+                        // If the shadow took hidden damage while concealed, animate it now.
+                        // liveHP is from the final snapshot (post-attack), so subtract counter-damage
+                        // from THIS attack to isolate only damage taken while concealed.
                         int spawnHP = attackerMV?.ShadowSpawnHealth ?? -1;
                         var liveData = snap.Opponent.Board?.Find(m => m.InstanceId == attackEvents[i].AttackerInstanceId);
                         int liveHP   = liveData?.Health ?? spawnHP;
-                        if (spawnHP > 0 && liveHP < spawnHP)
+                        int hiddenDamage = spawnHP - liveHP - playerMinionCounterAtk;
+                        if (spawnHP > 0 && hiddenDamage > 0)
                         {
-                            attackerMV?.ShowDamage(spawnHP - liveHP);
+                            attackerMV?.ShowDamage(hiddenDamage);
                             yield return new WaitForSeconds(0.5f);
-                            attackerMV?.UpdateHealth(liveHP);
+                            attackerMV?.UpdateHealth(liveHP + playerMinionCounterAtk);
                             yield return new WaitForSeconds(0.2f);
                         }
                         else
@@ -2586,7 +2590,7 @@ namespace ForgeOfMagic.Board
         }
 
         // Mevcut MinionView'ları silmeden sadece stat göstergelerini günceller.
-        // Spell buff sonrası kullanılır — attack animasyonu için minyon nesneleri zone'da kalmalı.
+        // Spell buff/debuff sonrası kullanılır — attack animasyonu için minyon nesneleri zone'da kalmalı.
         void RefreshOpponentBoardStatsOnly(GameSnapshot snap)
         {
             foreach (Transform child in opponentBoardZone)
@@ -2594,6 +2598,17 @@ namespace ForgeOfMagic.Board
                 var mv = child.GetComponent<MinionView>();
                 if (mv == null) continue;
                 var updated = snap.Opponent.Board.Find(m => m.InstanceId == mv.MinionId);
+                if (updated != null) mv.UpdateStats(updated);
+            }
+        }
+
+        void RefreshPlayerBoardStatsOnly(GameSnapshot snap)
+        {
+            foreach (Transform child in playerBoardZone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv == null) continue;
+                var updated = snap.Player.Board.Find(m => m.InstanceId == mv.MinionId);
                 if (updated != null) mv.UpdateStats(updated);
             }
         }
