@@ -2085,7 +2085,6 @@ namespace ForgeOfMagic.Board
                     yield return new WaitForSeconds(0.4f);
             }
 
-            RefreshHand(snap);
             EnableEndTurnButton();
             UpdateGlows();
         }

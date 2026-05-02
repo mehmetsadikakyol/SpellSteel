@@ -111,6 +111,19 @@ namespace ForgeOfMagic.Core
             }
             _engine = new GameEngine(deck, hero, opponentHero: hero, allCards: allCards);
             ClearSelection();
+
+            // Oyun başlamadan önce tüm kart resimlerini preload et
+            var imageLoader = ForgeOfMagic.Network.ImageLoader.Instance;
+            if (imageLoader != null)
+            {
+                var urls = new HashSet<string>();
+                if (hero?.image_url != null) urls.Add(hero.image_url);
+                var sourceList = allCards ?? deck;
+                foreach (var c in sourceList)
+                    if (c?.image_url != null) urls.Add(c.image_url);
+                imageLoader.Preload(urls);
+            }
+
             Publish(_engine.Snapshot());
             Log("Game started!");
         }
