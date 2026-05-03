@@ -178,7 +178,6 @@ heroPowerButton.interactable = interactable;
         void SetHeroPowerSaber(bool active)
         {
             if (heroPowerSaber == null) return;
-            if (active) heroPowerSaber.ApplyReadyToAttackPreset();
             heroPowerSaber.SetActive(active);
         }
 
