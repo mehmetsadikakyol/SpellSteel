@@ -20,12 +20,23 @@ namespace ForgeOfMagic.Board
         public DamageBadgeController healBadge;
 
         [Header("Hero Power")]
-        public Button            heroPowerButton;
-        public TextMeshProUGUI   heroPowerNameText;
-        public GameObject        heroPowerTooltipPanel;
-        public TextMeshProUGUI   heroPowerDescText;
+        public Button                 heroPowerButton;
+        public Image                  heroPowerButtonImage;
+        public SaberSimpleController  heroPowerSaber;
+        public TextMeshProUGUI        heroPowerNameText;
+        public GameObject             heroPowerTooltipPanel;
+        public TextMeshProUGUI        heroPowerDescText;
+
+        [Header("Hero Power Sprites")]
+        public Sprite heroPowerSprite_human_001;
+        public Sprite heroPowerSprite_undead_001;
+        public Sprite heroPowerSprite_order_001;
+        public Sprite heroPowerSprite_chaos_001;
+        public Sprite heroPowerSprite_nature_001;
+        public Sprite heroPowerSprite_inferno_001;
 
         string                _lastImageUrl;
+        string                _lastHeroId;
         SaberGlowController   _saberGlow;
         SaberSimpleController _saberSimple;
         float                 _nameTextOriginalSize;
@@ -52,6 +63,23 @@ namespace ForgeOfMagic.Board
             {
                 armorText.gameObject.SetActive(armor > 0);
                 armorText.text = armor.ToString();
+            }
+
+            // Hero power sprite — hero değişince bir kez güncelle
+            if (hero?.id != _lastHeroId && heroPowerButtonImage != null)
+            {
+                _lastHeroId = hero?.id;
+                var sprite = hero?.id switch
+                {
+                    "hero_human_001"   => heroPowerSprite_human_001,
+                    "hero_undead_001"  => heroPowerSprite_undead_001,
+                    "hero_order_001"   => heroPowerSprite_order_001,
+                    "hero_chaos_001"   => heroPowerSprite_chaos_001,
+                    "hero_nature_001"  => heroPowerSprite_nature_001,
+                    "hero_inferno_001" => heroPowerSprite_inferno_001,
+                    _                  => null,
+                };
+                if (sprite != null) heroPowerButtonImage.sprite = sprite;
             }
 
             // Görseli yalnızca URL değişince yükle
@@ -107,13 +135,19 @@ namespace ForgeOfMagic.Board
 
         public void SetupHeroPower(HeroPower hp, bool interactable)
         {
-            if (heroPowerNameText)  heroPowerNameText.text  = hp?.name        ?? "";
-            if (heroPowerDescText)  heroPowerDescText.text  = hp?.description ?? "";
+            if (heroPowerNameText)     heroPowerNameText.text  = hp?.name        ?? "";
+            if (heroPowerDescText)     heroPowerDescText.text  = hp?.description ?? "";
             if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false);
 
             if (heroPowerButton != null)
             {
-                heroPowerButton.interactable = interactable;
+                // Disabled'da transparan olmasın — tüm state'lerde full opak
+                var colors          = heroPowerButton.colors;
+                colors.disabledColor = new Color(1f, 1f, 1f, 1f);
+                heroPowerButton.colors = colors;
+
+heroPowerButton.interactable = interactable;
+                SetHeroPowerSaber(interactable);
 
                 // Hover binding sadece bir kez yapılır
                 if (!_heroPowerBindingDone)
@@ -138,6 +172,14 @@ namespace ForgeOfMagic.Board
         public void SetHeroPowerInteractable(bool interactable)
         {
             if (heroPowerButton) heroPowerButton.interactable = interactable;
+            SetHeroPowerSaber(interactable);
+        }
+
+        void SetHeroPowerSaber(bool active)
+        {
+            if (heroPowerSaber == null) return;
+            if (active) heroPowerSaber.ApplyReadyToAttackPreset();
+            heroPowerSaber.SetActive(active);
         }
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Burning)
