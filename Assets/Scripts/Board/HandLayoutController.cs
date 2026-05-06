@@ -10,8 +10,8 @@ namespace ForgeOfMagic.Board
     public class HandLayoutController : MonoBehaviour
     {
         [Header("Layout")]
-        public float cardWidth     = 180f;
-        public float cardHeight    = 270f;
+        public float cardWidth     = 160f;
+        public float cardHeight    = 240f;
         public float normalSpacing = 20f;   // az kartta boşluk
         public float yOffset       = 0f;    // dikey offset (board için kullan)
 
