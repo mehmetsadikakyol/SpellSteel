@@ -172,8 +172,6 @@ namespace ForgeOfMagic.Board
             if ((_card.CardType == CardType.Minion || _card.CardType == CardType.Spell) && _saberSimple != null)
             {
                 _saberSimple.ApplyMinionSelectedPreset();
-                _saberSimple.glowRadius    = 0.035f;
-                _saberSimple.coreIntensity = 18.0f;
                 _saberSimple.SetActive(true);
             }
         }
