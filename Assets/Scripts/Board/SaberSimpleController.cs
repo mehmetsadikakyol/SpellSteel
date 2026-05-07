@@ -203,6 +203,7 @@ namespace ForgeOfMagic.Board
 
         public void ApplyReadyToAttackPreset()
         {
+            blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(0.118f, 1f, 0.675f, 1f);
             secondaryColor = new Color(0f, 1f, 0.333f, 0.251f);
             coreIntensity  = 30f;   coreRadius  = 0.027f; coreContrast  = 12f;
@@ -214,17 +215,19 @@ namespace ForgeOfMagic.Board
 
         public void ApplyHeroAttackablePreset()
         {
-            glowColor      = new Color(0.098f, 0.404f, 1f);
-            secondaryColor = new Color(0.376f, 0.129f, 0.706f);
-            coreIntensity  = 30f;   coreRadius  = 0.009f; coreContrast  = 2f;
-            glowIntensity  = 12.4f; glowRadius  = 0.07f;  glowContrast  = 4.89f;
-            glowBrightness = 1f;
-            noiseType = 3; noiseAmount = 0.149f; noiseSpeed = 0.48f;
-            noiseScale = 15.7f; windDir = new Vector2(0.1f, -0.2f);
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(1f, 0f, 0f, 1f);
+            secondaryColor = new Color(1f, 0.420f, 0.361f, 0.251f);
+            coreIntensity  = 1.5f;  coreRadius  = 0.02f;  coreContrast  = 1.8f;
+            glowIntensity  = 30f;   glowRadius  = 0.08f;  glowContrast  = 6f;
+            glowBrightness = 1.25f;
+            noiseType = 1; noiseAmount = 0.07f; noiseSpeed = 0.15f;
+            noiseScale = 8f; windDir = new Vector2(0.2f, 0.7f);
         }
 
         public void ApplyMinionAttackablePreset()
         {
+            blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(1f, 0f, 0f, 1f);
             secondaryColor = new Color(1f, 0.420f, 0.361f, 0.251f);
             coreIntensity  = 1.5f;  coreRadius  = 0.02f;  coreContrast  = 1.8f;
@@ -236,11 +239,12 @@ namespace ForgeOfMagic.Board
 
         public void ApplyMinionSelectedPreset()
         {
-            glowColor      = new Color(1f, 0.85f, 0f);
-            secondaryColor = new Color(1f, 0.45f, 0f);
-            coreIntensity  = 0.8f;  coreRadius  = 0.017f; coreContrast  = 1.5f;
-            glowIntensity  = 20f;   glowRadius  = 0.073f; glowContrast  = 5.9f;
-            glowBrightness = 0.811f;
+            blendMode      = GlowBlendMode.Additive;
+            glowColor      = new Color(1f, 0.765f, 0f, 1f);
+            secondaryColor = new Color(1f, 0.212f, 0f, 0.314f);
+            coreIntensity  = 0.8f;  coreRadius  = 0.038f; coreContrast  = 1.5f;
+            glowIntensity  = 11.4f; glowRadius  = 0.077f; glowContrast  = 4.6f;
+            glowBrightness = 1.35f;
             noiseType = 3; noiseAmount = 0.081f; noiseSpeed = 0.14f;
             noiseScale = 10.8f; windDir = new Vector2(0.2f, -0.7f);
         }
@@ -248,6 +252,7 @@ namespace ForgeOfMagic.Board
 
         public void ApplyBoardOverlayPreset()
         {
+            blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(0f, 0.835f, 1f);
             secondaryColor = new Color(0.039f, 0.051f, 0.725f);
             coreIntensity  = 2.4f;  coreRadius  = 0.002f; coreContrast  = 1.5f;
