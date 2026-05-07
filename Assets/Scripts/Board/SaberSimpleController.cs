@@ -130,7 +130,7 @@ namespace ForgeOfMagic.Board
 
             // Overlay margin: always extends enough to show outward glow.
             // Base 28px so the overlay has room even when padding is 0 or negative.
-            const float kBase = 28f;
+            const float kBase = 60f;
             float marginX = Mathf.Max(paddingX, 0f) + kBase;
             float marginY = Mathf.Max(paddingY, 0f) + kBase;
             var glowSize = new Vector2(cardSize.x + marginX * 2f, cardSize.y + marginY * 2f);

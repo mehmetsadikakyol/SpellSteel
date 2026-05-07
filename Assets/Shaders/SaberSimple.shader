@@ -201,19 +201,19 @@ Shader "ForgeOfMagic/SaberSimple"
                 float  ca      = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, saturate(cardUV)).a;
                 bool   inside  = ca > 0.5;
 
-                // Adaptive step: ~2 screen pixels per step in glow UV space
-                float2 pixStep = fwidth(glowUV) * 2.0;
+                // Step size covers the full glow margin (_PadU = kBase/glowWidth)
+                float2 pixStep = float2(_PadU, _PadV) / 30.0;
                 float  stepLen = length(pixStep);
 
                 float minDist = 1.0; // cap at 1.0 (full UV width)
 
-                // 8 directions, up to 20 steps each, early-exit on edge crossing
+                // 8 directions, up to 30 steps each, early-exit on edge crossing
                 const float ANGLE_STEP = 0.78539816; // PI/4
                 for (int i = 0; i < 8; i++)
                 {
                     float  ang = float(i) * ANGLE_STEP;
                     float2 dir = float2(cos(ang), sin(ang));
-                    for (int k = 1; k <= 20; k++)
+                    for (int k = 1; k <= 30; k++)
                     {
                         float2 sGlow = glowUV + dir * pixStep * float(k);
                         float2 sCard = (sGlow - float2(_PadU, _PadV)) / scale;
@@ -299,24 +299,18 @@ Shader "ForgeOfMagic/SaberSimple"
                 // ── Core: thin bright ring ────────────────────────────────
                 float cRaw  = saberGlow(dist, _CoreIntensity, _CoreRadius);
                 float cMask = saturate(pow(cRaw, 1.0 / max(0.001, _CoreContrast)));
+                float cDist = 1.0 - smoothstep(0.0, max(0.0001, _CoreRadius), dist);
 
                 // ── Glow: wide soft halo ──────────────────────────────────
                 float gRaw  = saberGlow(dist, _GlowIntensity, _GlowRadius);
                 float gMask = pow(saturate(gRaw), 1.0 / max(0.001, _GlowContrast)) * _GlowBrightness;
+                float gDist = 1.0 - smoothstep(0.0, max(0.0001, _GlowRadius), dist);
+               
+                float4 glowCol = cMask * cDist * _GlowColor + gMask * _SecondaryColor;
 
-                // ── Color gradient: border → edge ─────────────────────────
-                // t=0 at border (dist=0), t=1 at glow radius edge
-                float  colorT   = smoothstep(0.0, max(0.0001, _GlowRadius), dist);
-                float4 glowCol  = lerp(_GlowColor, _SecondaryColor, colorT);
-                // alpha channel of the gradient modulates glow strength at each point
-                float  glowAlpha = glowCol.a;
-
-                // ── Combine ───────────────────────────────────────────────
-                float3 coreHighlight = lerp(glowCol.rgb * 1.5, float3(1,1,1), 0.75);
-                float3 col = saturate(glowCol.rgb * gMask + coreHighlight * cMask);
-
-                float alpha = saturate((gMask + cMask * 2.0) * glowAlpha) * IN.color.a;
-                return float4(col, alpha);
+                glowCol.a = gDist * gDist;
+              
+                return glowCol;
             }
 
             ENDHLSL
