@@ -3,6 +3,8 @@ using UnityEngine.UI;
 
 namespace ForgeOfMagic.Board
 {
+    public enum GlowBlendMode { Normal, Additive }
+
     /// <summary>
     /// Single-pass saber glow — simpler alternative to SaberGlowController.
     /// No RenderTextures. Attach to MinionView/HeroView, assign saberSimpleMaterial.
@@ -26,6 +28,9 @@ namespace ForgeOfMagic.Board
         public float paddingX = 28f;
         public float paddingY = 28f;
 
+        [Header("Blend Mode")]
+        public GlowBlendMode blendMode = GlowBlendMode.Normal;
+
         [Header("Color")]
         public Color glowColor      = new Color(1f, 0.4f, 0f);
         public Color secondaryColor = new Color(1f, 0.4f, 0f); // same = no gradient
@@ -39,7 +44,7 @@ namespace ForgeOfMagic.Board
         [Range(0f, 30f)]  public float glowIntensity = 9.5f;
         [Range(0.01f, 0.4f)] public float glowRadius = 0.08f;
         [Range(0.5f, 12f)] public float glowContrast = 4.89f;
-        [Range(0f, 1f)]   public float glowBrightness = 0.65f;
+        [Range(0f, 5f)]   public float glowBrightness = 0.65f;
 
         [Header("Noise")]
         [Range(0, 4)]     public int   noiseType = 2;   // 0=none  1=fbm  2=pattern  3=turbulence  4=ripple
@@ -49,6 +54,8 @@ namespace ForgeOfMagic.Board
         public Vector2 windDir = new Vector2(0f, 1.03f);
 
         // ── Shader property IDs ───────────────────────────────────────────
+        static readonly int ID_SrcBlend       = Shader.PropertyToID("_SrcBlend");
+        static readonly int ID_DstBlend       = Shader.PropertyToID("_DstBlend");
         static readonly int ID_GlowColor      = Shader.PropertyToID("_GlowColor");
         static readonly int ID_SecondaryColor = Shader.PropertyToID("_SecondaryColor");
         static readonly int ID_CoreIntensity  = Shader.PropertyToID("_CoreIntensity");
@@ -72,8 +79,9 @@ namespace ForgeOfMagic.Board
         RectTransform _glowRT;
         Image         _glowImage;
         Material      _mat;
-        Vector2       _lastCardSize = Vector2.one * -1f;
+        Vector2       _lastCardSize   = Vector2.one * -1f;
         bool          _isActive;
+        GlowBlendMode _lastBlendMode  = (GlowBlendMode)(-1);
 
         // ─────────────────────────────────────────────────────────────────
 
@@ -140,6 +148,15 @@ namespace ForgeOfMagic.Board
                 float padV = Mathf.Clamp((marginY - paddingY) / Mathf.Max(glowSize.y, 1f), 0.01f, 0.49f);
                 _mat.SetFloat(ID_PadU, padU);
                 _mat.SetFloat(ID_PadV, padV);
+            }
+
+            if (blendMode != _lastBlendMode)
+            {
+                _lastBlendMode = blendMode;
+                // Additive: SrcAlpha(5) + One(1) — bright on dark, invisible on bright
+                // Normal:   SrcAlpha(5) + OneMinusSrcAlpha(10) — visible on any background
+                _mat.SetFloat(ID_SrcBlend, 5f);
+                _mat.SetFloat(ID_DstBlend, blendMode == GlowBlendMode.Additive ? 1f : 10f);
             }
 
             _mat.SetColor(ID_GlowColor,      glowColor);

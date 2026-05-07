@@ -28,6 +28,8 @@ Shader "ForgeOfMagic/SaberSimple"
         // Leave unset (white) to fall back to rectangle SDF
         _CardTex        ("Card Alpha Texture",    2D)    = "black"{}
 
+        [HideInInspector] _SrcBlend         ("",Float) = 5   // SrcAlpha
+        [HideInInspector] _DstBlend         ("",Float) = 10  // OneMinusSrcAlpha
         [HideInInspector] _MainTex          ("",2D)    = "white"{}
         [HideInInspector] _Color            ("",Color) = (1,1,1,1)
         [HideInInspector] _StencilComp      ("",Float) = 8
@@ -61,7 +63,7 @@ Shader "ForgeOfMagic/SaberSimple"
         Cull     Off
         ZWrite   Off
         ZTest    [unity_GUIZTestMode]
-        Blend    SrcAlpha OneMinusSrcAlpha
+        Blend    [_SrcBlend] [_DstBlend]
         ColorMask [_ColorMask]
 
         Pass
