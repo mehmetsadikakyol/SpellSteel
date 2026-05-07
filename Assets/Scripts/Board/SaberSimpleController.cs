@@ -226,7 +226,7 @@ namespace ForgeOfMagic.Board
         public void ApplyMinionAttackablePreset()
         {
             glowColor      = new Color(1f, 0f, 0f, 1f);
-            secondaryColor = new Color(1f, 0.420f, 0.518f, 0.251f);
+            secondaryColor = new Color(1f, 0.420f, 0.361f, 0.251f);
             coreIntensity  = 1.5f;  coreRadius  = 0.02f;  coreContrast  = 1.8f;
             glowIntensity  = 30f;   glowRadius  = 0.08f;  glowContrast  = 6f;
             glowBrightness = 1.25f;
