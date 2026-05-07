@@ -203,13 +203,13 @@ namespace ForgeOfMagic.Board
 
         public void ApplyReadyToAttackPreset()
         {
-            glowColor      = new Color(0.118f, 1f, 0.122f);
-            secondaryColor = new Color(0f, 1f, 0.851f);
-            coreIntensity  = 7.3f;  coreRadius  = 0.014f; coreContrast  = 9.1f;
-            glowIntensity  = 2.4f;  glowRadius  = 0.05f;  glowContrast  = 2.3f;
-            glowBrightness = 1f;
-            noiseType = 4; noiseAmount = 0.168f; noiseSpeed = 0.81f;
-            noiseScale = 12.6f; windDir = new Vector2(0.5f, -0.7f);
+            glowColor      = new Color(0.118f, 1f, 0.675f, 1f);
+            secondaryColor = new Color(0f, 1f, 0.333f, 0.251f);
+            coreIntensity  = 30f;   coreRadius  = 0.027f; coreContrast  = 12f;
+            glowIntensity  = 2.4f;  glowRadius  = 0.082f; glowContrast  = 2.3f;
+            glowBrightness = 1.41f;
+            noiseType = 4; noiseAmount = 0.033f; noiseSpeed = 0.81f;
+            noiseScale = 9.6f; windDir = new Vector2(0.5f, -0.7f);
         }
 
         public void ApplyHeroAttackablePreset()
