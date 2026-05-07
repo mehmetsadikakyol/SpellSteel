@@ -9,6 +9,7 @@ namespace ForgeOfMagic.Board
     {
         [Header("Settings")]
         public float totalTime = 75f;
+        public bool  noAutoEndTurn = true;
 
         [Header("References")]
         public Image           background;      // kronometre gövdesi (statik)
@@ -76,7 +77,7 @@ namespace ForgeOfMagic.Board
                     _finishPlayed = true;
                     audioSource.PlayOneShot(finishClip);
                 }
-                GameManager.Instance?.EndTurn();
+                if (!noAutoEndTurn) GameManager.Instance?.EndTurn();
                 return;
             }
 

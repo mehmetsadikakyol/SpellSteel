@@ -61,7 +61,7 @@ Shader "ForgeOfMagic/SaberSimple"
         Cull     Off
         ZWrite   Off
         ZTest    [unity_GUIZTestMode]
-        Blend    SrcAlpha One
+        Blend    SrcAlpha OneMinusSrcAlpha
         ColorMask [_ColorMask]
 
         Pass
