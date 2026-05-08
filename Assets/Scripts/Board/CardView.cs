@@ -54,7 +54,9 @@ namespace ForgeOfMagic.Board
 
         CardData             _card;
         int                  _handIndex;
-        public int           HandIndex => _handIndex;
+        public int           HandIndex          => _handIndex;
+        public bool          IsCurrentlySelected => _currentSelected == this;
+        public int           CardManaCost        => _card?.mana_cost ?? 999;
         int                  _originalSiblingIndex;
         RectTransform        _rt;
         SaberSimpleController _saberSimple;
@@ -122,18 +124,8 @@ namespace ForgeOfMagic.Board
         {
             if (_currentSelected == null) return;
             _currentSelected.AnimateScale(Vector3.one);
-            var prev = _currentSelected;
+            _currentSelected._saberSimple?.SetActive(false);
             _currentSelected = null;
-            var snap = GameManager.Instance?.CurrentSnapshot;
-            if (prev._saberSimple != null && snap != null && snap.Active == "player" && prev._card != null && prev._card.mana_cost <= snap.Player.Mana)
-            {
-                prev._saberSimple.ApplyCardPlayablePreset();
-                prev._saberSimple.SetActive(true);
-            }
-            else
-            {
-                prev._saberSimple?.SetActive(false);
-            }
         }
 
         public static Sprite GetCurrentSelectedArtSprite() => _currentSelected?.artImage?.sprite;
@@ -200,20 +192,9 @@ namespace ForgeOfMagic.Board
             GameManager.Instance?.ClearHandSelection();
             transform.SetSiblingIndex(_originalSiblingIndex);
             AnimateScale(Vector3.one);
+            _saberSimple?.SetActive(false);
             minionFrameShadow?.SetActive(true);
             if (_currentSelected == this) _currentSelected = null;
-
-            // Playable glow'u restore et
-            var snap = GameManager.Instance?.CurrentSnapshot;
-            if (_saberSimple != null && snap != null && snap.Active == "player" && _card != null && _card.mana_cost <= snap.Player.Mana)
-            {
-                _saberSimple.ApplyCardPlayablePreset();
-                _saberSimple.SetActive(true);
-            }
-            else
-            {
-                _saberSimple?.SetActive(false);
-            }
         }
 
         void AnimateScale(Vector3 target)
