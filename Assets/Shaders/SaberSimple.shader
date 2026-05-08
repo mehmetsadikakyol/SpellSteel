@@ -305,10 +305,10 @@ Shader "ForgeOfMagic/SaberSimple"
                 float bDist = 1.0 - smoothstep(0.0, max(0.0001, _GlowRadius * 3.0), dist);
                
                 
-                float4 glowCol = cDist * cDist * cDist * float4(1.0, 1.0, 1.0, 1.0) + gDist * gDist * _GlowColor + bDist * _SecondaryColor;
+                float4 glowCol = cDist * cDist * cDist * float4(1.0, 1.0, 1.0, 1.0) + gDist * gDist * _GlowColor +  _SecondaryColor;
 
             
-            glowCol.a = bDist*bDist+cDist*cDist*cDist+gDist*gDist;
+            glowCol.a = bDist*bDist*bDist+cDist*cDist*cDist+gDist*gDist;
                 
 
                 return glowCol;
