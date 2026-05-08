@@ -252,14 +252,14 @@ namespace ForgeOfMagic.Board
 
         public void ApplyBoardOverlayPreset()
         {
-            blendMode      = GlowBlendMode.Normal;
-            glowColor      = new Color(0f, 0.835f, 1f);
-            secondaryColor = new Color(0.039f, 0.051f, 0.725f);
-            coreIntensity  = 2.4f;  coreRadius  = 0.002f; coreContrast  = 1.5f;
-            glowIntensity  = 20f;   glowRadius  = 0.01f;  glowContrast  = 12f;
+            blendMode      = GlowBlendMode.Additive;
+            glowColor      = new Color(0.020f, 0.392f, 0.631f, 1f);
+            secondaryColor = new Color(0f, 0.200f, 0.416f, 1f);
+            coreIntensity  = 2.4f;  coreRadius  = 0.01f;  coreContrast  = 1.5f;
+            glowIntensity  = 20f;   glowRadius  = 0.043f; glowContrast  = 12f;
             glowBrightness = 1f;
-            noiseType = 1; noiseAmount = 0.003f; noiseSpeed = 0.3f;
-            noiseScale = 15.5f; windDir = new Vector2(0.2f, -0.7f);
+            noiseType = 1; noiseAmount = 0.007f; noiseSpeed = 0.3f;
+            noiseScale = 1f; windDir = new Vector2(0.2f, -0.7f);
         }
 
         void OnDestroy()
