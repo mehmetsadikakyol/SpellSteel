@@ -122,8 +122,18 @@ namespace ForgeOfMagic.Board
         {
             if (_currentSelected == null) return;
             _currentSelected.AnimateScale(Vector3.one);
-            _currentSelected._saberSimple?.SetActive(false);
+            var prev = _currentSelected;
             _currentSelected = null;
+            var snap = GameManager.Instance?.CurrentSnapshot;
+            if (prev._saberSimple != null && snap != null && snap.Active == "player" && prev._card != null && prev._card.mana_cost <= snap.Player.Mana)
+            {
+                prev._saberSimple.ApplyCardPlayablePreset();
+                prev._saberSimple.SetActive(true);
+            }
+            else
+            {
+                prev._saberSimple?.SetActive(false);
+            }
         }
 
         public static Sprite GetCurrentSelectedArtSprite() => _currentSelected?.artImage?.sprite;
@@ -188,12 +198,22 @@ namespace ForgeOfMagic.Board
         public void Deselect()
         {
             GameManager.Instance?.ClearHandSelection();
-            // Orijinal z-order'a dön
             transform.SetSiblingIndex(_originalSiblingIndex);
             AnimateScale(Vector3.one);
-            _saberSimple?.SetActive(false);
             minionFrameShadow?.SetActive(true);
             if (_currentSelected == this) _currentSelected = null;
+
+            // Playable glow'u restore et
+            var snap = GameManager.Instance?.CurrentSnapshot;
+            if (_saberSimple != null && snap != null && snap.Active == "player" && _card != null && _card.mana_cost <= snap.Player.Mana)
+            {
+                _saberSimple.ApplyCardPlayablePreset();
+                _saberSimple.SetActive(true);
+            }
+            else
+            {
+                _saberSimple?.SetActive(false);
+            }
         }
 
         void AnimateScale(Vector3 target)
