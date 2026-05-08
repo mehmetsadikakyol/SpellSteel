@@ -262,6 +262,18 @@ namespace ForgeOfMagic.Board
             noiseScale = 1f; windDir = new Vector2(0.2f, -0.7f);
         }
 
+        public void ApplyCardPlayablePreset()
+        {
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(0f, 0.580f, 1f, 1f);
+            secondaryColor = new Color(0.094f, 0.322f, 0.529f, 1f);
+            coreIntensity  = 4f;    coreRadius  = 0.02f;  coreContrast  = 0.5f;
+            glowIntensity  = 2.6f;  glowRadius  = 0.08f;  glowContrast  = 4.89f;
+            glowBrightness = 0.65f;
+            noiseType = 1; noiseAmount = 0.05f; noiseSpeed = 0.1f;
+            noiseScale = 3f; windDir = new Vector2(0.3f, 0.6f);
+        }
+
         void OnDestroy()
         {
             if (_mat != null) Destroy(_mat);

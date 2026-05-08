@@ -2094,7 +2094,8 @@ namespace ForgeOfMagic.Board
         void RefreshHand(GameSnapshot snap)
         {
             ClearChildren(playerHandZone);
-            var cardObjects = new List<GameObject>();
+            var cardObjects  = new List<GameObject>();
+            bool isMyTurn    = snap.Active == "player";
 
             for (int i = 0; i < snap.Player.Hand.Count; i++)
             {
@@ -2104,6 +2105,17 @@ namespace ForgeOfMagic.Board
                 cardView?.Setup(snap.Player.Hand[i], capturedIndex);
                 if (cardView != null && cardView.minionFrameShadow != null)
                     cardView.minionFrameShadow.SetActive(true);
+
+                if (isMyTurn && snap.Player.Hand[i].mana_cost <= snap.Player.Mana)
+                {
+                    var saber = cardGO.GetComponent<ForgeOfMagic.Board.SaberSimpleController>();
+                    if (saber != null)
+                    {
+                        saber.ApplyCardPlayablePreset();
+                        saber.SetActive(true);
+                    }
+                }
+
                 cardObjects.Add(cardGO);
             }
 
@@ -2115,6 +2127,7 @@ namespace ForgeOfMagic.Board
         {
             ClearChildren(playerHandZone);
             var cardObjects = new List<GameObject>();
+            bool isMyTurn   = snap.Status == "active";
             int n = Mathf.Min(count, snap.Player.Hand.Count);
             for (int i = 0; i < n; i++)
             {
@@ -2123,16 +2136,21 @@ namespace ForgeOfMagic.Board
                 cardView?.Setup(snap.Player.Hand[i], i);
                 if (cardView != null && cardView.minionFrameShadow != null)
                     cardView.minionFrameShadow.SetActive(true);
+                if (isMyTurn && snap.Player.Hand[i].mana_cost <= snap.Player.Mana)
+                {
+                    var saber = cardGO.GetComponent<ForgeOfMagic.Board.SaberSimpleController>();
+                    if (saber != null) { saber.ApplyCardPlayablePreset(); saber.SetActive(true); }
+                }
                 cardObjects.Add(cardGO);
             }
             handLayout?.ArrangeCards(cardObjects);
         }
 
-        // Yeni çekilen kartı hariç tutar — opponent animasyonu bitince DrawCardAnimation ekler
         void RefreshHandExcludingLast(GameSnapshot snap, int excludeCount = 1)
         {
             ClearChildren(playerHandZone);
             var cardObjects = new List<GameObject>();
+            bool isMyTurn   = snap.Status == "active";
             int count = Mathf.Max(0, snap.Player.Hand.Count - excludeCount);
 
             for (int i = 0; i < count; i++)
@@ -2142,6 +2160,11 @@ namespace ForgeOfMagic.Board
                 cardView?.Setup(snap.Player.Hand[i], i);
                 if (cardView != null && cardView.minionFrameShadow != null)
                     cardView.minionFrameShadow.SetActive(true);
+                if (isMyTurn && snap.Player.Hand[i].mana_cost <= snap.Player.Mana)
+                {
+                    var saber = cardGO.GetComponent<ForgeOfMagic.Board.SaberSimpleController>();
+                    if (saber != null) { saber.ApplyCardPlayablePreset(); saber.SetActive(true); }
+                }
                 cardObjects.Add(cardGO);
             }
 
