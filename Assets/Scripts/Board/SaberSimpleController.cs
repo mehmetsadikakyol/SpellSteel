@@ -204,10 +204,10 @@ namespace ForgeOfMagic.Board
         public void ApplyReadyToAttackPreset()
         {
             blendMode      = GlowBlendMode.Normal;
-            glowColor      = new Color(0.118f, 1f, 0.675f, 1f);
-            secondaryColor = new Color(0f, 1f, 0.333f, 0.251f);
-            coreIntensity  = 30f;   coreRadius  = 0.027f; coreContrast  = 12f;
-            glowIntensity  = 2.4f;  glowRadius  = 0.082f; glowContrast  = 2.3f;
+            glowColor      = new Color(1f, 1f, 1f, 1f);
+            secondaryColor = new Color(0.188f, 1f, 0f, 1f);
+            coreIntensity  = 30f;   coreRadius  = 0.058f; coreContrast  = 12f;
+            glowIntensity  = 2.4f;  glowRadius  = 0.201f; glowContrast  = 2.3f;
             glowBrightness = 1.41f;
             noiseType = 4; noiseAmount = 0.033f; noiseSpeed = 0.81f;
             noiseScale = 9.6f; windDir = new Vector2(0.5f, -0.7f);
