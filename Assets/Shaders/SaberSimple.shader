@@ -297,19 +297,20 @@ Shader "ForgeOfMagic/SaberSimple"
                 float dist = abs(rawSDF + noise * _NoiseAmount);
 
                 // ── Core: thin bright ring ────────────────────────────────
-                float cRaw  = saberGlow(dist, _CoreIntensity, _CoreRadius);
-                float cMask = saturate(pow(cRaw, 1.0 / max(0.001, _CoreContrast)));
                 float cDist = 1.0 - smoothstep(0.0, max(0.0001, _CoreRadius), dist);
 
                 // ── Glow: wide soft halo ──────────────────────────────────
-                float gRaw  = saberGlow(dist, _GlowIntensity, _GlowRadius);
-                float gMask = pow(saturate(gRaw), 1.0 / max(0.001, _GlowContrast)) * _GlowBrightness;
                 float gDist = 1.0 - smoothstep(0.0, max(0.0001, _GlowRadius), dist);
-               
-                float4 glowCol = cMask * cDist * _GlowColor + gMask * _SecondaryColor;
 
-                glowCol.a = gDist * gDist;
-              
+                float bDist = 1.0 - smoothstep(0.0, max(0.0001, _GlowRadius * 3.0), dist);
+               
+                
+                float4 glowCol = cDist * cDist * cDist * float4(1.0, 1.0, 1.0, 1.0) + gDist * gDist * _GlowColor + bDist * _SecondaryColor;
+
+            
+            glowCol.a = bDist*bDist+cDist*cDist*cDist+gDist*gDist;
+                
+
                 return glowCol;
             }
 
