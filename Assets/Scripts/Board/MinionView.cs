@@ -46,6 +46,7 @@ namespace ForgeOfMagic.Board
         [Header("Ability Icons")]
         public AbilityIconEntry[] abilityIcons;
         public float   abilityIconSize    = 18f;
+        public Sprite  tooltipBackground;
         public float   abilityIconSpacing = 2f;
         public Vector2 abilityIconOffset  = new Vector2(-2f, -2f);
 
@@ -556,9 +557,18 @@ namespace ForgeOfMagic.Board
             tipGO.transform.SetParent(iconGO.transform, false);
             tipGO.SetActive(false);
 
-            var bg         = tipGO.AddComponent<Image>();
-            bg.color       = new Color(0.05f, 0.05f, 0.05f, 0.82f);
+            var bg           = tipGO.AddComponent<Image>();
             bg.raycastTarget = false;
+            if (tooltipBackground != null)
+            {
+                bg.sprite = tooltipBackground;
+                bg.type   = Image.Type.Simple;
+                bg.color  = new Color(1f, 1f, 1f, 128f / 255f);
+            }
+            else
+            {
+                bg.color = new Color(0.05f, 0.05f, 0.05f, 0.82f);
+            }
 
             var tipRT           = tipGO.GetComponent<RectTransform>();
             tipRT.pivot         = new Vector2(1f, 0.5f);
