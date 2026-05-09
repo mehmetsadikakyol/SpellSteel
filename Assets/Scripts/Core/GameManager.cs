@@ -26,9 +26,13 @@ namespace ForgeOfMagic.Core
         string     _selectedMinionId    = null;   // seçili board minionu
 
         // ── Config ───────────────────────────────────────
-        [Header("Starting Config")]
+        [Header("Starting Config — Player")]
         public string startingRace   = "human";
         public string startingHeroId = "hero_human_001";
+
+        [Header("Starting Config — Opponent (Test)")]
+        public string opponentRace   = "undead";
+        public string opponentHeroId = "hero_undead_001";
 
         // ── Lifecycle ────────────────────────────────────
 
@@ -52,50 +56,32 @@ namespace ForgeOfMagic.Core
             var api = ApiClient.Instance;
             if (api == null) { Debug.LogError("ApiClient not found in scene!"); return; }
 
-            List<CardData> loadedCards = null;
-            List<CardData> allCards    = null;
-            HeroData       loadedHero  = null;
-            int            pending     = 3;
+            List<CardData> loadedCards    = null;
+            List<CardData> loadedOppCards = null;
+            List<CardData> allCards       = null;
+            HeroData       loadedHero     = null;
+            HeroData       loadedOppHero  = null;
+            int            pending        = 5;
 
-            api.GetCards(startingRace, cards =>
-            {
-                loadedCards = cards;
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            },
-            err =>
-            {
-                Debug.LogError($"[GameManager] Deck load failed: {err}");
-                OnError?.Invoke($"Cards load failed: {err}");
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            });
+            void TryStart() { if (--pending == 0) StartGame(loadedCards, loadedOppCards, allCards, loadedHero, loadedOppHero); }
 
-            // Tüm kartları çek (token summon gibi efektler için registry)
-            api.GetCards(null, cards =>
-            {
-                allCards = cards;
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            },
-            err =>
-            {
-                Debug.LogWarning($"[GameManager] AllCards load failed (using deck as fallback): {err}");
-                allCards = loadedCards;
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            });
+            api.GetCards(startingRace, cards => { loadedCards = cards;    TryStart(); },
+                err => { Debug.LogError($"[GameManager] Deck load failed: {err}"); OnError?.Invoke($"Cards load failed: {err}"); TryStart(); });
 
-            api.GetHero(startingHeroId, hero =>
-            {
-                loadedHero = hero;
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            },
-            err =>
-            {
-                Debug.LogError($"[GameManager] Hero load failed: {err}");
-                OnError?.Invoke($"Hero load failed: {err}");
-                if (--pending == 0) StartGame(loadedCards, allCards, loadedHero);
-            });
+            api.GetCards(opponentRace, cards => { loadedOppCards = cards; TryStart(); },
+                err => { Debug.LogWarning($"[GameManager] Opponent deck load failed: {err}"); TryStart(); });
+
+            api.GetCards(null, cards => { allCards = cards; TryStart(); },
+                err => { Debug.LogWarning($"[GameManager] AllCards load failed (using deck as fallback): {err}"); allCards = loadedCards; TryStart(); });
+
+            api.GetHero(startingHeroId, hero => { loadedHero = hero;    TryStart(); },
+                err => { Debug.LogError($"[GameManager] Hero load failed: {err}"); OnError?.Invoke($"Hero load failed: {err}"); TryStart(); });
+
+            api.GetHero(opponentHeroId, hero => { loadedOppHero = hero; TryStart(); },
+                err => { Debug.LogWarning($"[GameManager] Opponent hero load failed: {err}"); TryStart(); });
         }
 
-        void StartGame(List<CardData> deck, List<CardData> allCards, HeroData hero)
+        void StartGame(List<CardData> deck, List<CardData> oppDeck, List<CardData> allCards, HeroData hero, HeroData oppHero)
         {
             if (deck == null || deck.Count == 0)
             {
@@ -109,7 +95,9 @@ namespace ForgeOfMagic.Core
                 OnError?.Invoke("Failed to load hero from server.");
                 return;
             }
-            _engine = new GameEngine(deck, hero, opponentHero: hero, allCards: allCards);
+            var finalOppDeck = (oppDeck != null && oppDeck.Count > 0) ? oppDeck : deck;
+            var finalOppHero = oppHero ?? hero;
+            _engine = new GameEngine(deck, hero, opponentHero: finalOppHero, allCards: allCards, opponentDeck: finalOppDeck);
             ClearSelection();
 
             // Oyun başlamadan önce tüm kart resimlerini preload et

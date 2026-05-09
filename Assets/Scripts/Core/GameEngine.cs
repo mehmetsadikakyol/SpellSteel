@@ -53,8 +53,10 @@ namespace ForgeOfMagic.Core
 
         // ── Constructor ──────────────────────────────────
 
-        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null)
+        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null)
         {
+            var oppDeckSource = (opponentDeck != null && opponentDeck.Count > 0) ? opponentDeck : playerDeck;
+
             // Card registry: summon gibi efektler için ID'den kart araması
             var sourceList = allCards ?? playerDeck;
             foreach (var c in sourceList)
@@ -62,7 +64,7 @@ namespace ForgeOfMagic.Core
 
             // Her kart için bağımsız clone — player/opponent birbirini etkilemesin
             var playerCopies   = playerDeck.ConvertAll(c => c.Clone());
-            var opponentCopies = playerDeck.ConvertAll(c => c.Clone());
+            var opponentCopies = oppDeckSource.ConvertAll(c => c.Clone());
 
             // Base değerlerini klonlar üzerinde kilitle
             foreach (var c in playerCopies)   c.LockBaseValues();
