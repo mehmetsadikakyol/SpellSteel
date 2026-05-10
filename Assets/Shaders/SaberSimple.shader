@@ -305,7 +305,7 @@ Shader "ForgeOfMagic/SaberSimple"
                 float4 glowCol = cDist * cDist * cDist * float4(1.0, 1.0, 1.0, 1.0) + gDist * gDist * _GlowColor +  _SecondaryColor;
 
             
-            glowCol.a = bDist*bDist*bDist+cDist*cDist*cDist+gDist*gDist;
+                glowCol.a = min(1.0, bDist*bDist*bDist+cDist*cDist*cDist+gDist*gDist);
                 
 
                 glowCol.a = saturate(glowCol.a * _GlowAlpha);

@@ -24,6 +24,7 @@ namespace ForgeOfMagic.Board
 
         [Header("Layout")]
         public bool  startActive = false;
+        public float kBase    = 60f;
         public float paddingX = 28f;
         public float paddingY = 28f;
 
@@ -35,7 +36,7 @@ namespace ForgeOfMagic.Board
         public Color secondaryColor = new Color(1f, 0.4f, 0f); // same = no gradient
 
         [Header("Glow")]
-        [Range(0.001f, 0.15f)] public float coreRadius = 0.012f;
+        [Range(0f, 0.15f)] public float coreRadius = 0.012f;
         [Range(0.01f, 0.4f)]   public float glowRadius = 0.08f;
         [Range(0f, 1f)]        public float glowAlpha  = 1f;
 
@@ -120,7 +121,7 @@ namespace ForgeOfMagic.Board
 
             // Overlay margin: always extends enough to show outward glow.
             // Base 28px so the overlay has room even when padding is 0 or negative.
-            const float kBase = 60f;
+            float kBase = this.kBase;
             float marginX = Mathf.Max(paddingX, 0f) + kBase;
             float marginY = Mathf.Max(paddingY, 0f) + kBase;
             var glowSize = new Vector2(cardSize.x + marginX * 2f, cardSize.y + marginY * 2f);
