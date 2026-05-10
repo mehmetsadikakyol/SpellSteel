@@ -46,6 +46,7 @@ namespace ForgeOfMagic.Board
             _saberGlow            = GetComponent<SaberGlowController>();
             _saberSimple          = GetComponent<SaberSimpleController>();
             _nameTextOriginalSize = nameText != null ? nameText.fontSize : 24f;
+
         }
 
         public void Refresh(HeroData hero, int health, int armor)
@@ -131,7 +132,9 @@ namespace ForgeOfMagic.Board
             }
         }
 
-        bool _heroPowerBindingDone = false;
+        bool      _heroPowerBindingDone = false;
+        Transform _tooltipOriginalParent;
+        Vector3   _tooltipOriginalPosition;
 
         public void SetupHeroPower(HeroPower hp, bool interactable)
         {
@@ -153,18 +156,45 @@ heroPowerButton.interactable = interactable;
                 if (!_heroPowerBindingDone)
                 {
                     _heroPowerBindingDone = true;
+
                     var trigger = heroPowerButton.GetComponent<EventTrigger>()
                                   ?? heroPowerButton.gameObject.AddComponent<EventTrigger>();
                     trigger.triggers.Clear();
 
                     var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-                    enter.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(true); });
+                    enter.callback.AddListener(_ => ShowTooltip());
                     trigger.triggers.Add(enter);
 
                     var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-                    exit.callback.AddListener(_ => { if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false); });
+                    exit.callback.AddListener(_ => HideTooltip());
                     trigger.triggers.Add(exit);
                 }
+            }
+        }
+
+        void ShowTooltip()
+        {
+            if (heroPowerTooltipPanel == null) return;
+            var rootCanvas = FindObjectOfType<Canvas>();
+            if (rootCanvas != null && _tooltipOriginalParent == null)
+            {
+                _tooltipOriginalParent   = heroPowerTooltipPanel.transform.parent;
+                _tooltipOriginalPosition = heroPowerTooltipPanel.transform.position;
+                heroPowerTooltipPanel.transform.SetParent(rootCanvas.transform, true);
+                heroPowerTooltipPanel.transform.SetAsLastSibling();
+            }
+            heroPowerTooltipPanel.SetActive(true);
+        }
+
+        void HideTooltip()
+        {
+            if (heroPowerTooltipPanel == null) return;
+            heroPowerTooltipPanel.SetActive(false);
+            if (_tooltipOriginalParent != null)
+            {
+                heroPowerTooltipPanel.transform.SetParent(_tooltipOriginalParent, true);
+                heroPowerTooltipPanel.transform.position = _tooltipOriginalPosition;
+                _tooltipOriginalParent = null;
             }
         }
 
