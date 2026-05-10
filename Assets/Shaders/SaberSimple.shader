@@ -9,13 +9,9 @@ Shader "ForgeOfMagic/SaberSimple"
     {
         _GlowColor      ("Color (border)",        Color)  = (1, 0.4, 0, 1)
         _SecondaryColor ("Secondary Color (edge)", Color)  = (1, 0.4, 0, 1)
-        _CoreIntensity  ("Core Intensity",        Float)  = 15.0
         _CoreRadius     ("Core Radius (UV)",      Float)  = 0.012
-        _CoreContrast   ("Core Contrast",         Float)  = 6.28
-        _GlowIntensity  ("Glow Intensity",        Float)  = 9.5
         _GlowRadius     ("Glow Radius (UV)",      Float)  = 0.08
-        _GlowContrast   ("Glow Contrast",         Float)  = 4.89
-        _GlowBrightness ("Glow Brightness",       Float)  = 0.65
+        _GlowAlpha      ("Glow Alpha",            Float)  = 1.0
         _NoiseAmount    ("Noise Amount",          Float)  = 0.06
         _NoiseSpeed     ("Noise Speed",           Float)  = 0.40
         _NoiseScale     ("Noise Scale",           Float)  = 9.0
@@ -80,8 +76,9 @@ Shader "ForgeOfMagic/SaberSimple"
             CBUFFER_START(UnityPerMaterial)
                 float4 _GlowColor;
                 float4 _SecondaryColor;
-                float  _CoreIntensity, _CoreRadius, _CoreContrast;
-                float  _GlowIntensity, _GlowRadius, _GlowContrast, _GlowBrightness;
+                float  _CoreRadius;
+                float  _GlowRadius;
+                float  _GlowAlpha;
                 float  _NoiseAmount, _NoiseSpeed, _NoiseScale, _NoiseType;
                 float4 _WindDir;
                 float  _PadU, _PadV;
@@ -311,6 +308,7 @@ Shader "ForgeOfMagic/SaberSimple"
             glowCol.a = bDist*bDist*bDist+cDist*cDist*cDist+gDist*gDist;
                 
 
+                glowCol.a = saturate(glowCol.a * _GlowAlpha);
                 return glowCol;
             }
 

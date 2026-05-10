@@ -23,8 +23,7 @@ namespace ForgeOfMagic.Board
         public Sprite cardFrame;
 
         [Header("Layout")]
-        // Positive → glow extends outside card border.  Negative → glow moves inside.
-        // X = horizontal, Y = vertical. Independent control.
+        public bool  startActive = false;
         public float paddingX = 28f;
         public float paddingY = 28f;
 
@@ -35,16 +34,10 @@ namespace ForgeOfMagic.Board
         public Color glowColor      = new Color(1f, 0.4f, 0f);
         public Color secondaryColor = new Color(1f, 0.4f, 0f); // same = no gradient
 
-        [Header("Core (thin bright ring)")]
-        [Range(0f, 30f)]  public float coreIntensity = 15f;
+        [Header("Glow")]
         [Range(0.001f, 0.15f)] public float coreRadius = 0.012f;
-        [Range(0.5f, 12f)] public float coreContrast = 6.28f;
-
-        [Header("Glow (wide soft halo)")]
-        [Range(0f, 30f)]  public float glowIntensity = 9.5f;
-        [Range(0.01f, 0.4f)] public float glowRadius = 0.08f;
-        [Range(0.5f, 12f)] public float glowContrast = 4.89f;
-        [Range(0f, 5f)]   public float glowBrightness = 0.65f;
+        [Range(0.01f, 0.4f)]   public float glowRadius = 0.08f;
+        [Range(0f, 1f)]        public float glowAlpha  = 1f;
 
         [Header("Noise")]
         [Range(0, 4)]     public int   noiseType = 2;   // 0=none  1=fbm  2=pattern  3=turbulence  4=ripple
@@ -58,13 +51,9 @@ namespace ForgeOfMagic.Board
         static readonly int ID_DstBlend       = Shader.PropertyToID("_DstBlend");
         static readonly int ID_GlowColor      = Shader.PropertyToID("_GlowColor");
         static readonly int ID_SecondaryColor = Shader.PropertyToID("_SecondaryColor");
-        static readonly int ID_CoreIntensity  = Shader.PropertyToID("_CoreIntensity");
         static readonly int ID_CoreRadius     = Shader.PropertyToID("_CoreRadius");
-        static readonly int ID_CoreContrast   = Shader.PropertyToID("_CoreContrast");
-        static readonly int ID_GlowIntensity  = Shader.PropertyToID("_GlowIntensity");
         static readonly int ID_GlowRadius     = Shader.PropertyToID("_GlowRadius");
-        static readonly int ID_GlowContrast   = Shader.PropertyToID("_GlowContrast");
-        static readonly int ID_GlowBrightness = Shader.PropertyToID("_GlowBrightness");
+        static readonly int ID_GlowAlpha      = Shader.PropertyToID("_GlowAlpha");
         static readonly int ID_NoiseType      = Shader.PropertyToID("_NoiseType");
         static readonly int ID_NoiseAmount    = Shader.PropertyToID("_NoiseAmount");
         static readonly int ID_NoiseSpeed     = Shader.PropertyToID("_NoiseSpeed");
@@ -114,6 +103,7 @@ namespace ForgeOfMagic.Board
             _glowImage.maskable      = false;   // don't clip to parent RectMask2D
             _glowImage.color         = Color.white;
             go.SetActive(false);
+            if (startActive) SetActive(true);
         }
 
         void LateUpdate()
@@ -161,13 +151,9 @@ namespace ForgeOfMagic.Board
 
             _mat.SetColor(ID_GlowColor,      glowColor);
             _mat.SetColor(ID_SecondaryColor, secondaryColor);
-            _mat.SetFloat(ID_CoreIntensity,  coreIntensity);
             _mat.SetFloat(ID_CoreRadius,     coreRadius);
-            _mat.SetFloat(ID_CoreContrast,   coreContrast);
-            _mat.SetFloat(ID_GlowIntensity,  glowIntensity);
             _mat.SetFloat(ID_GlowRadius,     glowRadius);
-            _mat.SetFloat(ID_GlowContrast,   glowContrast);
-            _mat.SetFloat(ID_GlowBrightness, glowBrightness);
+            _mat.SetFloat(ID_GlowAlpha,      glowAlpha);
             _mat.SetFloat(ID_NoiseType,      noiseType);
             _mat.SetFloat(ID_NoiseAmount,    noiseAmount);
             _mat.SetFloat(ID_NoiseSpeed,     noiseSpeed);
@@ -206,9 +192,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(0.404f, 1f, 0.043f, 1f);
             secondaryColor = new Color(0.227f, 0.659f, 0.129f, 1f);
-            coreIntensity  = 30f;   coreRadius  = 0.028f; coreContrast  = 12f;
-            glowIntensity  = 2.4f;  glowRadius  = 0.082f; glowContrast  = 2.3f;
-            glowBrightness = 1.41f;
+            coreRadius = 0.028f; glowRadius = 0.082f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.066f; noiseSpeed = 0.11f;
             noiseScale = 9.6f; windDir = new Vector2(0.5f, -0.7f);
         }
@@ -218,9 +202,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(1f, 0f, 0f, 1f);
             secondaryColor = new Color(1f, 0.420f, 0.361f, 0.251f);
-            coreIntensity  = 1.5f;  coreRadius  = 0.03f;  coreContrast  = 1.8f;
-            glowIntensity  = 30f;   glowRadius  = 0.101f; glowContrast  = 6f;
-            glowBrightness = 1.25f;
+            coreRadius = 0.03f; glowRadius = 0.101f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.07f; noiseSpeed = 0.15f;
             noiseScale = 8f; windDir = new Vector2(0.2f, 0.7f);
         }
@@ -230,9 +212,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(1f, 0f, 0f, 1f);
             secondaryColor = new Color(1f, 0.420f, 0.361f, 0.251f);
-            coreIntensity  = 1.5f;  coreRadius  = 0.03f;  coreContrast  = 1.8f;
-            glowIntensity  = 30f;   glowRadius  = 0.101f; glowContrast  = 6f;
-            glowBrightness = 1.25f;
+            coreRadius = 0.03f; glowRadius = 0.101f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.07f; noiseSpeed = 0.15f;
             noiseScale = 8f; windDir = new Vector2(0.2f, 0.7f);
         }
@@ -242,9 +222,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Additive;
             glowColor      = new Color(1f, 0.765f, 0f, 1f);
             secondaryColor = new Color(1f, 0.212f, 0f, 0.314f);
-            coreIntensity  = 0.8f;  coreRadius  = 0.038f; coreContrast  = 1.5f;
-            glowIntensity  = 11.4f; glowRadius  = 0.077f; glowContrast  = 4.6f;
-            glowBrightness = 1.35f;
+            coreRadius = 0.038f; glowRadius = 0.077f; glowAlpha = 1f;
             noiseType = 3; noiseAmount = 0.081f; noiseSpeed = 0.14f;
             noiseScale = 10.8f; windDir = new Vector2(0.2f, -0.7f);
         }
@@ -255,9 +233,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Additive;
             glowColor      = new Color(0.020f, 0.392f, 0.631f, 1f);
             secondaryColor = new Color(0f, 0.200f, 0.416f, 1f);
-            coreIntensity  = 2.4f;  coreRadius  = 0.01f;  coreContrast  = 1.5f;
-            glowIntensity  = 20f;   glowRadius  = 0.043f; glowContrast  = 12f;
-            glowBrightness = 1f;
+            coreRadius = 0.01f; glowRadius = 0.043f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.007f; noiseSpeed = 0.3f;
             noiseScale = 1f; windDir = new Vector2(0.2f, -0.7f);
         }
@@ -267,9 +243,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Normal;
             glowColor      = new Color(0f, 0.969f, 1f, 1f);
             secondaryColor = new Color(0.165f, 0.494f, 1f, 1f);
-            coreIntensity  = 4f;    coreRadius  = 0.02f;  coreContrast  = 0.5f;
-            glowIntensity  = 2.6f;  glowRadius  = 0.06f;  glowContrast  = 4.89f;
-            glowBrightness = 0.65f;
+            coreRadius = 0.02f; glowRadius = 0.06f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.05f; noiseSpeed = 0.1f;
             noiseScale = 3f; windDir = new Vector2(0.3f, 0.6f);
         }
