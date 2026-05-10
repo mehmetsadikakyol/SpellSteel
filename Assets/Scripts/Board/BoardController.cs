@@ -463,7 +463,7 @@ namespace ForgeOfMagic.Board
             {
                 var s = _pendingBoardRefreshSnap;
                 _pendingBoardRefreshSnap = null;
-                StartCoroutine(SlideThenRefreshBothBoards(s));
+                EnqueueAnim(SlideThenRefreshBothBoards(s));
             }
             UpdateGlows();
         }
