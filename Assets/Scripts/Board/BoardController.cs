@@ -43,6 +43,7 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI playerDeckCountText;
         public TextMeshProUGUI opponentDeckCountText;
         public Sprite          cardBackSprite;
+        public Sprite          opponentCardBackSprite;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -1284,7 +1285,8 @@ namespace ForgeOfMagic.Board
             }
 
             // ── 1. Kart çekme animasyonu ──────────────────
-            if (didDraw && opponentDeckPileRect != null && cardBackSprite != null)
+            var oppBack = opponentCardBackSprite ?? cardBackSprite;
+            if (didDraw && opponentDeckPileRect != null && oppBack != null)
             {
                 // Draw öncesi görsel el sayısını yakala
                 int visualHandBefore = opponentHandZone != null ? opponentHandZone.childCount : 0;
@@ -1376,7 +1378,7 @@ namespace ForgeOfMagic.Board
                     flyGO.transform.SetParent(canvas.transform, false);
                     flyGO.transform.SetAsLastSibling();
                     var flyImg    = flyGO.AddComponent<Image>();
-                    flyImg.sprite = cardBackSprite;
+                    flyImg.sprite = oppBack;
                     var flyRT     = flyGO.GetComponent<RectTransform>();
                     flyRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
                     flyRT.pivot      = new Vector2(0.5f, 0.5f);
@@ -2229,7 +2231,7 @@ namespace ForgeOfMagic.Board
             backGO.transform.SetParent(canvas.transform, false);
             backGO.transform.SetAsLastSibling();
             var backImg    = backGO.AddComponent<Image>();
-            backImg.sprite = cardBackSprite;
+            backImg.sprite = opponentCardBackSprite ?? cardBackSprite;
             var backRT     = backGO.GetComponent<RectTransform>();
             backRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
             backRT.pivot      = new Vector2(0.5f, 0.5f);
@@ -2408,7 +2410,7 @@ namespace ForgeOfMagic.Board
                 go.transform.SetParent(opponentHandZone, false);
 
                 var img    = go.AddComponent<Image>();
-                img.sprite = cardBackSprite;
+                img.sprite = opponentCardBackSprite ?? cardBackSprite;
 
                 var shadow = go.AddComponent<UnityEngine.UI.Shadow>();
                 shadow.effectColor    = new Color(0f, 0f, 0f, 0.5f);

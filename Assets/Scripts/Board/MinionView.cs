@@ -24,6 +24,7 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI      healthText;
         public Image                artImage;
         public Image                minionFrame;
+        public Sprite               opponentFrameSprite;
         public Image                divineShieldGlow;
         public Image                tauntBorder;
         public Button               minionButton;
@@ -105,6 +106,9 @@ namespace ForgeOfMagic.Board
         {
             _minion     = minion;
             _isOpponent = isOpponent;
+
+            if (isOpponent && opponentFrameSprite != null && minionFrame != null)
+                minionFrame.sprite = opponentFrameSprite;
             // Record HP at play time for shadow minions so Reveal shows correct pre-damage stats
             if (isOpponent && minion.Shadow)
                 _shadowSpawnHealth = minion.Health;
