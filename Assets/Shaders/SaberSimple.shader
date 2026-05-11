@@ -9,6 +9,7 @@ Shader "ForgeOfMagic/SaberSimple"
     {
         _GlowColor      ("Color (border)",        Color)  = (1, 0.4, 0, 1)
         _SecondaryColor ("Secondary Color (edge)", Color)  = (1, 0.4, 0, 1)
+        _CoreColor      ("Core Color",            Color)  = (1, 1, 1, 1)
         _CoreRadius     ("Core Radius (UV)",      Float)  = 0.012
         _GlowRadius     ("Glow Radius (UV)",      Float)  = 0.08
         _GlowAlpha      ("Glow Alpha",            Float)  = 1.0
@@ -76,6 +77,7 @@ Shader "ForgeOfMagic/SaberSimple"
             CBUFFER_START(UnityPerMaterial)
                 float4 _GlowColor;
                 float4 _SecondaryColor;
+                float4 _CoreColor;
                 float  _CoreRadius;
                 float  _GlowRadius;
                 float  _GlowAlpha;
@@ -302,7 +304,7 @@ Shader "ForgeOfMagic/SaberSimple"
                 float bDist = 1.0 - smoothstep(0.0, max(0.0001, _GlowRadius * 3.0), dist);
                
                 
-                float4 glowCol = cDist * cDist * cDist * float4(1.0, 1.0, 1.0, 1.0) + gDist * gDist * _GlowColor +  _SecondaryColor;
+                float4 glowCol = cDist * cDist * cDist * _CoreColor + gDist * gDist * _GlowColor + _SecondaryColor;
 
             
                 glowCol.a = min(1.0, bDist*bDist*bDist+cDist*cDist*cDist+gDist*gDist);

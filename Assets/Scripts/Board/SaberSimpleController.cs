@@ -32,12 +32,13 @@ namespace ForgeOfMagic.Board
         public GlowBlendMode blendMode = GlowBlendMode.Normal;
 
         [Header("Color")]
+        public Color coreColor      = Color.white;
         public Color glowColor      = new Color(1f, 0.4f, 0f);
         public Color secondaryColor = new Color(1f, 0.4f, 0f); // same = no gradient
 
         [Header("Glow")]
-        [Range(0f, 0.15f)] public float coreRadius = 0.012f;
-        [Range(0.01f, 0.4f)]   public float glowRadius = 0.08f;
+        [Range(0f, 1f)] public float coreRadius = 0.012f;
+        [Range(0f, 1f)] public float glowRadius = 0.08f;
         [Range(0f, 1f)]        public float glowAlpha  = 1f;
 
         [Header("Noise")]
@@ -50,6 +51,7 @@ namespace ForgeOfMagic.Board
         // ── Shader property IDs ───────────────────────────────────────────
         static readonly int ID_SrcBlend       = Shader.PropertyToID("_SrcBlend");
         static readonly int ID_DstBlend       = Shader.PropertyToID("_DstBlend");
+        static readonly int ID_CoreColor      = Shader.PropertyToID("_CoreColor");
         static readonly int ID_GlowColor      = Shader.PropertyToID("_GlowColor");
         static readonly int ID_SecondaryColor = Shader.PropertyToID("_SecondaryColor");
         static readonly int ID_CoreRadius     = Shader.PropertyToID("_CoreRadius");
@@ -150,6 +152,7 @@ namespace ForgeOfMagic.Board
                 _mat.SetFloat(ID_DstBlend, blendMode == GlowBlendMode.Additive ? 1f : 10f);
             }
 
+            _mat.SetColor(ID_CoreColor,      coreColor);
             _mat.SetColor(ID_GlowColor,      glowColor);
             _mat.SetColor(ID_SecondaryColor, secondaryColor);
             _mat.SetFloat(ID_CoreRadius,     coreRadius);
