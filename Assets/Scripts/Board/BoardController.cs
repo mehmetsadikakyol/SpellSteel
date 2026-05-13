@@ -45,6 +45,10 @@ namespace ForgeOfMagic.Board
         public Sprite          cardBackSprite;
         public Sprite          opponentCardBackSprite;
 
+        [Header("Audio")]
+        public AudioSource audioSource;
+        public AudioClip   minionAttackClip;
+
         [Header("Prefabs")]
         public GameObject cardPrefab;
         public GameObject minionPrefab;
@@ -326,6 +330,8 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = targetLocal;
 
             // Impact: saldırgan hedefe ulaştı
+            if (audioSource != null && minionAttackClip != null)
+                audioSource.PlayOneShot(minionAttackClip);
             onImpact?.Invoke();
 
             float p3 = 0.45f; elapsed = 0f;
@@ -413,6 +419,9 @@ namespace ForgeOfMagic.Board
             // 1) Hedef hasarı göster
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
+
+            if (audioSource != null && minionAttackClip != null)
+                audioSource.PlayOneShot(minionAttackClip);
 
             // 2) Engine'i tetikle (lifesteal burada hesaplanır)
             onAttack?.Invoke();
