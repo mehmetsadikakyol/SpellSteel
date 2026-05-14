@@ -53,6 +53,8 @@ namespace ForgeOfMagic.Board
         public AudioClip   spellHealClip;
         public AudioClip   spellBuffClip;
         public AudioClip   spellDebuffClip;
+        public AudioClip   spellTacticClip;
+        public AudioClip   summonClip;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -178,6 +180,7 @@ namespace ForgeOfMagic.Board
             else
             {
                 // Hedef yok: direkt çalıştır
+                PlayHeroPowerSound(hp);
                 GameManager.Instance.UseHeroPower();
             }
         }
@@ -190,6 +193,7 @@ namespace ForgeOfMagic.Board
             if (_heroPowerTargeting)
             {
                 _heroPowerTargeting = false;
+                PlayHeroPowerSound(GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power);
                 GameManager.Instance.UseHeroPower("hero");
                 return;
             }
@@ -666,13 +670,37 @@ namespace ForgeOfMagic.Board
             bool hasDamage  = card.special_abilities.Exists(a => a.type == "damage");
             bool hasHeal    = card.special_abilities.Exists(a => a.type == "heal" || a.type == "restore_health");
             bool hasDebuff  = card.special_abilities.Exists(a => a.type.StartsWith("debuff"));
-            bool hasBuff    = card.special_abilities.Exists(a => a.type.StartsWith("buff") || a.type == "draw");
+            bool hasBuff    = card.special_abilities.Exists(a => a.type.StartsWith("buff"));
+            bool hasTactic  = card.special_abilities.Exists(a => a.type == "draw");
 
             AudioClip clip = hasDamage  ? spellDamageClip  :
                              hasHeal    ? spellHealClip    :
                              hasDebuff  ? spellDebuffClip  :
-                             hasBuff    ? spellBuffClip    : null;
+                             hasBuff    ? spellBuffClip    :
+                             hasTactic  ? spellTacticClip  : null;
             if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
+        void PlayHeroPowerSound(HeroPower hp)
+        {
+            if (audioSource == null || hp == null) return;
+            AudioClip clip = hp.type switch
+            {
+                "armor"  => spellBuffClip,
+                "heal"   => spellHealClip,
+                "damage" => spellDamageClip,
+                "summon" => summonClip,
+                "buff"   => spellBuffClip,
+                "debuff" => spellDebuffClip,
+                _        => spellTacticClip,
+            };
+            if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
+        void PlaySummonSound()
+        {
+            if (audioSource != null && summonClip != null)
+                audioSource.PlayOneShot(summonClip);
         }
 
         void EnableEndTurnButton()
@@ -1882,6 +1910,7 @@ namespace ForgeOfMagic.Board
                                     existingRTs[j].anchoredPosition = newPos[j];
 
                             // Spawn summoned minion
+                            PlaySummonSound();
                             var summonGO = Instantiate(minionPrefab, spawnZone);
                             var summonMV = summonGO.GetComponent<MinionView>();
                             summonMV?.Setup(summon, isOpponent: isOppSummon);
