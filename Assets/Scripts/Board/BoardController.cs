@@ -330,8 +330,6 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = targetLocal;
 
             // Impact: saldırgan hedefe ulaştı
-            if (audioSource != null && minionAttackClip != null)
-                audioSource.PlayOneShot(minionAttackClip);
             onImpact?.Invoke();
 
             float p3 = 0.45f; elapsed = 0f;
@@ -352,6 +350,9 @@ namespace ForgeOfMagic.Board
         {
             _attackAnimating = true;
             SetAnimLocked(true);
+
+            if (audioSource != null && minionAttackClip != null)
+                audioSource.PlayOneShot(minionAttackClip);
 
             // Saldıran kart animasyon boyunca her şeyin üstünde
             // SetSelected zaten bir Canvas eklemiş olabilir — duplicate ekleme
@@ -419,9 +420,6 @@ namespace ForgeOfMagic.Board
             // 1) Hedef hasarı göster
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
-
-            if (audioSource != null && minionAttackClip != null)
-                audioSource.PlayOneShot(minionAttackClip);
 
             // 2) Engine'i tetikle (lifesteal burada hesaplanır)
             onAttack?.Invoke();
@@ -1772,6 +1770,8 @@ namespace ForgeOfMagic.Board
                     {
                         onImpact = () => playerHeroView?.ShowDamage(oppAtkDamage);
                     }
+                    if (audioSource != null && minionAttackClip != null)
+                        audioSource.PlayOneShot(minionAttackClip);
                     yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false, onImpact));
 
                     if (oppAddedCanvas)
