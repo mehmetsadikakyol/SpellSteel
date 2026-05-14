@@ -49,6 +49,10 @@ namespace ForgeOfMagic.Board
         public AudioSource audioSource;
         public AudioClip   minionAttackClip;
         public AudioClip   minionHitClip;
+        public AudioClip   spellDamageClip;
+        public AudioClip   spellHealClip;
+        public AudioClip   spellBuffClip;
+        public AudioClip   spellDebuffClip;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -656,6 +660,21 @@ namespace ForgeOfMagic.Board
             if (targetAlpha <= 0f) playerSideDimOverlay.gameObject.SetActive(false);
         }
 
+        void PlaySpellSound(CardData card)
+        {
+            if (audioSource == null || card?.special_abilities == null) return;
+            bool hasDamage  = card.special_abilities.Exists(a => a.type == "damage");
+            bool hasHeal    = card.special_abilities.Exists(a => a.type == "heal" || a.type == "restore_health");
+            bool hasDebuff  = card.special_abilities.Exists(a => a.type.StartsWith("debuff"));
+            bool hasBuff    = card.special_abilities.Exists(a => a.type.StartsWith("buff") || a.type == "draw");
+
+            AudioClip clip = hasDamage  ? spellDamageClip  :
+                             hasHeal    ? spellHealClip    :
+                             hasDebuff  ? spellDebuffClip  :
+                             hasBuff    ? spellBuffClip    : null;
+            if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
         void EnableEndTurnButton()
         {
             endTurnButton.SetInteractable(true);
@@ -1008,6 +1027,7 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
             flyGO.transform.position = targetWorld;
+            PlaySpellSound(card);
 
             // Büyüyü uygula (Refresh → hand yeniden kurulur)
             if (targetMinionId != null)
@@ -1569,6 +1589,7 @@ namespace ForgeOfMagic.Board
                     Vector3 spellStartWorld = opponentHandZone != null
                         ? ((RectTransform)opponentHandZone).position
                         : Vector3.zero;
+                    PlaySpellSound(ev.SpellCard);
                     yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld, spellCard: ev.SpellCard));
 
                     // Badge'ler: opponent caster
