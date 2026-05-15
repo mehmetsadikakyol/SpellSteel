@@ -63,6 +63,8 @@ namespace ForgeOfMagic.Board
         public AudioClip   victoryClip;
         public AudioClip   defeatClip;
         public AudioClip   aegisAbsorbClip;
+        public AudioClip   cardPlayNormalClip;
+        public AudioClip   cardPlayEpicClip;
 
         bool _gameOverSoundPlayed;
 
@@ -715,6 +717,14 @@ namespace ForgeOfMagic.Board
             if (clip != null) audioSource.PlayOneShot(clip);
         }
 
+        void PlayCardPlaceSound(CardData card)
+        {
+            if (audioSource == null || card == null) return;
+            bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
+            var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
+            if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
         void PlayGameOverSound()
         {
             if (_gameOverSoundPlayed || audioSource == null) return;
@@ -1044,6 +1054,7 @@ namespace ForgeOfMagic.Board
             var flyGO   = canvas != null ? Instantiate(cardPrefab, canvas.transform) : null;
             if (flyGO == null) { gm.PlaySelectedCard(); yield break; }
 
+            PlayCardPlaceSound(card);
             flyGO.transform.SetAsLastSibling();
             var flyView = flyGO.GetComponent<CardView>();
             if (flyView != null)
@@ -1245,6 +1256,8 @@ namespace ForgeOfMagic.Board
             float     descriptionAreaOffset = 50f;
             Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - descriptionAreaOffset, 0f));
 
+            PlayCardPlaceSound(snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null);
+
             // Flying card: canvas'a bağlı, kart görünümünde
             var flyGO   = Instantiate(cardPrefab, canvas.transform);
             flyGO.transform.SetAsLastSibling();
@@ -1329,7 +1342,6 @@ namespace ForgeOfMagic.Board
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
 
-            // Warcry sesi: board'a en son eklenen kartın warcry ability'si varsa
             CardData boardCard = snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null;
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
@@ -1468,6 +1480,9 @@ namespace ForgeOfMagic.Board
                         oldPos[j] = boardPieces[j] != null ? boardPieces[j].anchoredPosition : Vector2.zero;
 
                     // Uçan kart-back
+                    int mIdx = prevBoardCount + i;
+                    var mCard = mIdx < preAttackBoard.Count ? preAttackBoard[mIdx]?.Card : null;
+                    PlayCardPlaceSound(mCard);
                     var flyGO  = new GameObject("OppFlyCard");
                     flyGO.transform.SetParent(canvas.transform, false);
                     flyGO.transform.SetAsLastSibling();
