@@ -478,8 +478,10 @@ namespace ForgeOfMagic.Core
                 List<string>     perAttackDirgeDeadPlayer    = null;
                 List<string>     perAttackDirgeDeadOpponent  = null;
                 List<BoardMinion> perAttackDirgeSummons      = null;
+                List<string>     perAttackAegisAbsorbed      = null;
                 int              perAttackPlayerHealthAfterDirge = 0;
                 int              perAttackPlayerArmorAfterDirge  = 0;
+                _aegisAbsorbedIds.Clear();
                 if (bestTarget != null)
                 {
                     targetId = bestTarget.InstanceId;
@@ -521,6 +523,7 @@ namespace ForgeOfMagic.Core
                     perAttackDirgeDeadPlayer          = atkDirgeDeadPlayer.Count > 0 ? atkDirgeDeadPlayer : null;
                     perAttackDirgeDeadOpponent        = atkDirgeDeadOpponent.Count > 0 ? atkDirgeDeadOpponent : null;
                     perAttackDirgeSummons             = atkDirgeSummons.Count > 0 ? atkDirgeSummons : null;
+                    perAttackAegisAbsorbed            = _aegisAbsorbedIds.Count > 0 ? new List<string>(_aegisAbsorbedIds) : null;
                     perAttackPlayerHealthAfterDirge   = playerHealthAfterDirge;
                     perAttackPlayerArmorAfterDirge    = playerArmorAfterDirge;
                 }
@@ -551,6 +554,7 @@ namespace ForgeOfMagic.Core
                     AttackDirgeDeadPlayerIds    = perAttackDirgeDeadPlayer,
                     AttackDirgeDeadOpponentIds  = perAttackDirgeDeadOpponent,
                     AttackDirgeSummons          = perAttackDirgeSummons,
+                    AttackAegisAbsorbedIds      = perAttackAegisAbsorbed,
                     PlayerHealthAfterDirge      = perAttackPlayerHealthAfterDirge,
                     PlayerArmorAfterDirge       = perAttackPlayerArmorAfterDirge,
                 });

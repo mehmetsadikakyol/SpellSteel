@@ -60,6 +60,7 @@ namespace ForgeOfMagic.Core
         public int             PlayerArmorAfterDirge       { get; set; }
         // Bu saldırının dirge'i sonucunda summon edilen minyonlar
         public List<BoardMinion> AttackDirgeSummons        { get; set; }
+        public List<string>      AttackAegisAbsorbedIds    { get; set; }
     }
 
     public class GameSnapshot

@@ -349,12 +349,6 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = targetLocal;
 
             // Impact: saldırgan hedefe ulaştı
-            if (audioSource != null)
-            {
-                bool oppAegis = GameManager.Instance?.CurrentSnapshot?.AegisAbsorbedIds?.Count > 0;
-                var hitClip = (oppAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
-                if (hitClip != null) audioSource.PlayOneShot(hitClip);
-            }
             onImpact?.Invoke();
 
             float p3 = 0.45f; elapsed = 0f;
@@ -1825,16 +1819,23 @@ namespace ForgeOfMagic.Board
                     }
 
                     // Impact anında HP'yi güncelle + badge'leri göster
+                    bool atkAegis = attackEvents[i].AttackAegisAbsorbedIds?.Count > 0;
                     System.Action onImpact = null;
                     if (attackEvents[i].TargetId == "hero" && playerHeroView != null)
                     {
                         int healthAfter = attackEvents[i].PlayerHealthAfter;
                         int armorAfter  = attackEvents[i].PlayerArmorAfter;
                         var hero        = snap.Player.Hero;
+                        bool capturedAegis = atkAegis;
                         onImpact = () =>
                         {
                             playerHeroView.Refresh(hero, healthAfter, armorAfter);
                             playerHeroView.ShowDamage(oppAtkDamage);
+                            if (audioSource != null)
+                            {
+                                var c = (capturedAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
+                                if (c != null) audioSource.PlayOneShot(c);
+                            }
                         };
                     }
                     else if (attackEvents[i].TargetId != "hero")
@@ -1862,11 +1863,25 @@ namespace ForgeOfMagic.Board
                                 capturedAttackerMV?.ShowDamage(capturedCounter);
                                 capturedAttackerMV?.UpdateHealth(attackerHealthAfter);
                             }
+                            if (audioSource != null)
+                            {
+                                var c2 = (atkAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
+                                if (c2 != null) audioSource.PlayOneShot(c2);
+                            }
                         };
                     }
                     else
                     {
-                        onImpact = () => playerHeroView?.ShowDamage(oppAtkDamage);
+                        bool capturedAegis2 = atkAegis;
+                        onImpact = () =>
+                        {
+                            playerHeroView?.ShowDamage(oppAtkDamage);
+                            if (audioSource != null)
+                            {
+                                var c = (capturedAegis2 && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
+                                if (c != null) audioSource.PlayOneShot(c);
+                            }
+                        };
                     }
                     if (audioSource != null && minionAttackClip != null)
                         audioSource.PlayOneShot(minionAttackClip);
