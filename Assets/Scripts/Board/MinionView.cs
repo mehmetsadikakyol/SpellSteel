@@ -72,6 +72,7 @@ namespace ForgeOfMagic.Board
         int _shadowSpawnHealth = -1; // HP at the moment shadow was played; -1 = not set
 
         public string MinionId        => _minion?.InstanceId;
+        public BoardMinion GetMinion() => _minion;
         public int    Attack          => _minion?.Attack ?? 0;
         public bool   IsOpponentShadow => _isOpponent && (_minion?.Shadow == true);
         public bool   CanAttack       => _minion != null && !_minion.HasAttacked && !_minion.IsFrozen && _minion.Attack > 0;

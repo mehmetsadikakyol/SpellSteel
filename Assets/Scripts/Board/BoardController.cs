@@ -57,6 +57,9 @@ namespace ForgeOfMagic.Board
         public AudioClip   summonClip;
         public AudioClip   cardDrawClip;
         public AudioClip   minionDeathClip;
+        public AudioClip   cardSelectClip;
+        public AudioClip   warcryClip;
+        public AudioClip   dirgeClip;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -1305,7 +1308,12 @@ namespace ForgeOfMagic.Board
 
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
-            // Crossfade bitti — tüm board minionlarının shadowunu aç
+
+            // Warcry sesi: board'a en son eklenen kartın warcry ability'si varsa
+            CardData boardCard = snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null;
+            if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
+                audioSource.PlayOneShot(warcryClip);
+
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
             UpdateGlows();
@@ -1592,6 +1600,8 @@ namespace ForgeOfMagic.Board
                             SetChildrenAlpha(landedGO, 1f);
                             var lv = landedGO.GetComponent<MinionView>();
                             if (lv?.minionFrameShadow != null) lv.minionFrameShadow.SetActive(true);
+                            if (lv?.GetMinion()?.Card?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
+                                audioSource.PlayOneShot(warcryClip);
                         }
 
                         yield return new WaitForSeconds(0.5f);
@@ -2647,6 +2657,8 @@ namespace ForgeOfMagic.Board
         void ShowDirgeBadges(List<DirgeEvent> dirgeEvents)
         {
             if (dirgeEvents == null || dirgeEvents.Count == 0) return;
+            if (audioSource != null && dirgeClip != null)
+                audioSource.PlayOneShot(dirgeClip);
             foreach (var de in dirgeEvents)
             {
                 if (de.TargetId == "player_hero")

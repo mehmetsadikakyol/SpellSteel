@@ -167,6 +167,10 @@ namespace ForgeOfMagic.Board
             _originalSiblingIndex = transform.GetSiblingIndex();
             transform.SetAsLastSibling();
 
+            var bc = BoardController.Instance;
+            if (bc?.audioSource != null && bc.cardSelectClip != null)
+                bc.audioSource.PlayOneShot(bc.cardSelectClip);
+
             AnimateScale(new Vector3(1.8f, 1.8f, 1f));
             _currentSelected = this;
             minionFrameShadow?.SetActive(false);

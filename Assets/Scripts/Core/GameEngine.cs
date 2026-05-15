@@ -163,6 +163,7 @@ namespace ForgeOfMagic.Core
             _dirgeEvents.Clear();
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
+            _dirgeSummons.Clear();
 
             var hp = _player.Hero.hero_power;
             _player.Mana -= hp.mana_cost;
@@ -287,6 +288,7 @@ namespace ForgeOfMagic.Core
             _dirgeEvents.Clear();
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
+            _dirgeSummons.Clear();
             _attackerLifestealHeal = 0;
             if (!CanAttack(attackerInstanceId)) return Snapshot();
 
@@ -387,6 +389,7 @@ namespace ForgeOfMagic.Core
             if (_status != "active") return;
             _opponentEvents.Clear();
             _dirgeEvents.Clear();
+            _dirgeSummons.Clear();
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
             // Player'ın tur başındaki HP'sini kaydet — animasyon başlangıcında gösterilecek
