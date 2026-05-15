@@ -7,13 +7,10 @@ namespace ForgeOfMagic.Effects
     {
         public static CameraShake Instance { get; private set; }
 
-        [Tooltip("Shake uygulanacak Canvas RectTransform")]
-        public RectTransform canvasRT;
+        [Tooltip("Sallanacak tüm objeler — Battlefield, Board, HUD, EndTurnButton vb.")]
+        public RectTransform[] targets;
 
-        void Awake()
-        {
-            Instance = this;
-        }
+        void Awake() => Instance = this;
 
         public void ShakeLight()  => StartCoroutine(DoShake(2f,  0.2f));
         public void ShakeMedium() => StartCoroutine(DoShake(4f,  0.3f));
@@ -22,22 +19,28 @@ namespace ForgeOfMagic.Effects
 
         IEnumerator DoShake(float magnitude, float duration)
         {
-            if (canvasRT == null) yield break;
+            if (targets == null || targets.Length == 0) yield break;
 
-            Vector3 original = canvasRT.localPosition;
+            var originals = new Vector3[targets.Length];
+            for (int i = 0; i < targets.Length; i++)
+                if (targets[i] != null) originals[i] = targets[i].localPosition;
+
             float elapsed = 0f;
-
             while (elapsed < duration)
             {
                 float dampen = 1f - (elapsed / duration);
                 float x = Random.Range(-1f, 1f) * magnitude * dampen;
                 float y = Random.Range(-1f, 1f) * magnitude * dampen;
-                canvasRT.localPosition = original + new Vector3(x, y, 0f);
+                for (int i = 0; i < targets.Length; i++)
+                    if (targets[i] != null)
+                        targets[i].localPosition = originals[i] + new Vector3(x, y, 0f);
                 elapsed += Time.deltaTime;
                 yield return null;
             }
 
-            canvasRT.localPosition = original;
+            for (int i = 0; i < targets.Length; i++)
+                if (targets[i] != null)
+                    targets[i].localPosition = originals[i];
         }
     }
 }

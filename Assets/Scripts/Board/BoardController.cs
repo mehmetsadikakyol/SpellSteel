@@ -717,13 +717,19 @@ namespace ForgeOfMagic.Board
             if (clip != null) audioSource.PlayOneShot(clip);
         }
 
+        IEnumerator DelayedShake(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
+        }
+
         void PlayCardPlaceSound(CardData card)
         {
             if (card == null) return;
             bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
-            if (isEpic) ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
+            if (isEpic) StartCoroutine(DelayedShake(0.3f));
         }
 
         void PlayGameOverSound()
