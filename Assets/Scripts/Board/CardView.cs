@@ -195,6 +195,9 @@ namespace ForgeOfMagic.Board
         {
             GameManager.Instance?.ClearHandSelection();
             transform.SetSiblingIndex(_originalSiblingIndex);
+            var bc = BoardController.Instance;
+            if (bc?.audioSource != null && bc.cardSelectClip != null)
+                bc.audioSource.PlayOneShot(bc.cardSelectClip);
             AnimateScale(Vector3.one);
             _saberSimple?.SetActive(false);
             minionFrameShadow?.SetActive(true);
