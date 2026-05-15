@@ -1860,6 +1860,8 @@ namespace ForgeOfMagic.Board
                         int    attackerHealthAfter = attackEvents[i].AttackerHealthAfter;
                         int    capturedCounter     = playerMinionCounterAtk;
                         var    capturedAttackerMV  = attackerMV;
+                        bool   capturedAegis3      = atkAegis;
+                        var    capturedAegisIds    = attackEvents[i].AttackAegisAbsorbedIds;
                         onImpact = () =>
                         {
                             foreach (Transform child in playerBoardZone)
@@ -1873,9 +1875,9 @@ namespace ForgeOfMagic.Board
                                 }
                             }
                             // Aegis kırılan minyonun ikonunu temizle (target veya attacker olabilir)
-                            if (atkAegis)
+                            if (capturedAegis3)
                             {
-                                var aegisIds = attackEvents[i].AttackAegisAbsorbedIds;
+                                var aegisIds = capturedAegisIds;
                                 foreach (Transform z in new[] { playerBoardZone, opponentBoardZone })
                                     foreach (Transform child in z)
                                     {
@@ -1892,7 +1894,7 @@ namespace ForgeOfMagic.Board
                             }
                             if (audioSource != null)
                             {
-                                var c2 = (atkAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
+                                var c2 = (capturedAegis3 && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
                                 if (c2 != null) audioSource.PlayOneShot(c2);
                             }
                         };
