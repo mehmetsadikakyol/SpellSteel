@@ -1857,6 +1857,18 @@ namespace ForgeOfMagic.Board
                                     break;
                                 }
                             }
+                            // Aegis kırılan minyonun ikonunu temizle (target veya attacker olabilir)
+                            if (atkAegis)
+                            {
+                                var aegisIds = attackEvents[i].AttackAegisAbsorbedIds;
+                                foreach (Transform z in new[] { playerBoardZone, opponentBoardZone })
+                                    foreach (Transform child in z)
+                                    {
+                                        var mv = child.GetComponent<MinionView>();
+                                        if (mv != null && aegisIds.Contains(mv.MinionId))
+                                            mv.ClearAegisVisual();
+                                    }
+                            }
                             // Saldıran da hasar alır — badge + stat güncelle (frenzy için her saldırıda gerekli)
                             if (capturedCounter > 0)
                             {
