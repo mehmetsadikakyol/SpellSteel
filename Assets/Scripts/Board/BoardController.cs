@@ -55,6 +55,8 @@ namespace ForgeOfMagic.Board
         public AudioClip   spellDebuffClip;
         public AudioClip   spellTacticClip;
         public AudioClip   summonClip;
+        public AudioClip   cardDrawClip;
+        public AudioClip   minionDeathClip;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -591,6 +593,8 @@ namespace ForgeOfMagic.Board
         IEnumerator ScaleDownAndDestroy(GameObject go, float duration)
         {
             if (go == null) yield break;
+            if (go.GetComponent<MinionView>() != null && audioSource != null && minionDeathClip != null)
+                audioSource.PlayOneShot(minionDeathClip);
             var rt = go.GetComponent<RectTransform>();
             if (rt == null) { Destroy(go); yield break; }
             Vector3 startScale = rt.localScale;
@@ -2012,6 +2016,9 @@ namespace ForgeOfMagic.Board
 
             for (int drawIndex = 0; drawIndex < drawCount; drawIndex++)
             {
+                if (audioSource != null && cardDrawClip != null)
+                    audioSource.PlayOneShot(cardDrawClip);
+
                 int cardIndex    = initialCount + drawIndex;
                 int newHandCount = initialCount + drawIndex + 1;
 
@@ -2264,6 +2271,9 @@ namespace ForgeOfMagic.Board
         {
             int n = snap.Opponent.HandCount;
             if (n <= 0) { RefreshOpponentHand(snap); yield break; }
+
+            if (audioSource != null && cardDrawClip != null)
+                audioSource.PlayOneShot(cardDrawClip);
 
             var oppHandRT = (RectTransform)opponentHandZone;
             var hl        = opponentHandLayout != null ? opponentHandLayout : handLayout;
