@@ -1,6 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using Cinemachine;
 
 namespace ForgeOfMagic.Effects
 {
@@ -8,34 +7,37 @@ namespace ForgeOfMagic.Effects
     {
         public static CameraShake Instance { get; private set; }
 
-        [SerializeField] CinemachineImpulseSource impulseSource;
+        [Tooltip("Shake uygulanacak Canvas RectTransform")]
+        public RectTransform canvasRT;
 
         void Awake()
         {
             Instance = this;
-            if (impulseSource == null)
-                impulseSource = GetComponent<CinemachineImpulseSource>();
         }
 
-        // ── Public API ───────────────────────────────────
+        public void ShakeLight()  => StartCoroutine(DoShake(2f,  0.2f));
+        public void ShakeMedium() => StartCoroutine(DoShake(4f,  0.3f));
+        public void ShakeHeavy()  => StartCoroutine(DoShake(7f,  0.45f));
+        public void ShakeEpic()   => StartCoroutine(DoShake(12f, 0.8f));
 
-        /// <summary>Hafif — kart oynamak, minyon yerleştirmek</summary>
-        public void ShakeLight()  => Shake(0.1f);
-
-        /// <summary>Orta — saldırı</summary>
-        public void ShakeMedium() => Shake(0.3f);
-
-        /// <summary>Güçlü — büyü, ölüm</summary>
-        public void ShakeHeavy()  => Shake(0.6f);
-
-        /// <summary>Deprem — epic/legendary büyüler</summary>
-        public void ShakeEpic()   => Shake(1.2f);
-
-        // ── Internal ─────────────────────────────────────
-
-        void Shake(float force)
+        IEnumerator DoShake(float magnitude, float duration)
         {
-            impulseSource?.GenerateImpulse(force);
+            if (canvasRT == null) yield break;
+
+            Vector3 original = canvasRT.localPosition;
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                float dampen = 1f - (elapsed / duration);
+                float x = Random.Range(-1f, 1f) * magnitude * dampen;
+                float y = Random.Range(-1f, 1f) * magnitude * dampen;
+                canvasRT.localPosition = original + new Vector3(x, y, 0f);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            canvasRT.localPosition = original;
         }
     }
 }

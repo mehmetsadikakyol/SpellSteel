@@ -719,10 +719,11 @@ namespace ForgeOfMagic.Board
 
         void PlayCardPlaceSound(CardData card)
         {
-            if (audioSource == null || card == null) return;
+            if (card == null) return;
             bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
-            if (clip != null) audioSource.PlayOneShot(clip);
+            if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+            if (isEpic) ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
         void PlayGameOverSound()
