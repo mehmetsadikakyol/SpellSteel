@@ -202,6 +202,7 @@ namespace ForgeOfMagic.Board
             _saberSimple?.SetActive(false);
             minionFrameShadow?.SetActive(true);
             if (_currentSelected == this) _currentSelected = null;
+            BoardController.Instance?.UpdateGlows();
         }
 
         void AnimateScale(Vector3 target)

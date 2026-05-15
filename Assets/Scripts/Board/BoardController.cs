@@ -737,7 +737,7 @@ namespace ForgeOfMagic.Board
             }
         }
 
-        void UpdateGlows()
+        public void UpdateGlows()
         {
             var gm = GameManager.Instance;
             if (gm == null) return;
