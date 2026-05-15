@@ -634,6 +634,8 @@ namespace ForgeOfMagic.Board
                 yield return new WaitForSeconds(0.85f);
             }
 
+            if (snap.DirgeSummons?.Count > 0) PlaySummonSound();
+
             // ── Faz C: Dirge kurbanları + hayatta kalanları kaydır ──
             var c1 = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
             var c2 = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));

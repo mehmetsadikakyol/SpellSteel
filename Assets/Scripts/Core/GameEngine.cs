@@ -139,6 +139,7 @@ namespace ForgeOfMagic.Core
             PlayerHealthAfterSpells           = _playerHealthAfterSpells,
             PlayerArmorAfterSpells            = _playerArmorAfterSpells,
             DirgeEvents                       = new List<DirgeEvent>(_dirgeEvents),
+            DirgeSummons                      = new List<BoardMinion>(_dirgeSummons),
             CombatDeadPlayerIds               = new List<string>(_combatDeadPlayerIds),
             CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
             AttackerLifestealHeal             = _attackerLifestealHeal,
