@@ -37,6 +37,7 @@ namespace ForgeOfMagic.Core
         readonly List<BoardMinion>   _playerBoardBeforeAttacks   = new();
         readonly List<DirgeEvent>    _dirgeEvents              = new();
         readonly List<BoardMinion>   _dirgeSummons             = new();
+        readonly List<string>        _aegisAbsorbedIds         = new();
         int                          _attackerLifestealHeal     = 0;
         readonly Dictionary<string, int> _regenHeals           = new();
         readonly Dictionary<string, int> _opponentRegenHeals   = new();
@@ -140,6 +141,7 @@ namespace ForgeOfMagic.Core
             PlayerArmorAfterSpells            = _playerArmorAfterSpells,
             DirgeEvents                       = new List<DirgeEvent>(_dirgeEvents),
             DirgeSummons                      = new List<BoardMinion>(_dirgeSummons),
+            AegisAbsorbedIds                  = new List<string>(_aegisAbsorbedIds),
             CombatDeadPlayerIds               = new List<string>(_combatDeadPlayerIds),
             CombatDeadOpponentIds             = new List<string>(_combatDeadOpponentIds),
             AttackerLifestealHeal             = _attackerLifestealHeal,
@@ -289,6 +291,7 @@ namespace ForgeOfMagic.Core
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
             _dirgeSummons.Clear();
+            _aegisAbsorbedIds.Clear();
             _attackerLifestealHeal = 0;
             if (!CanAttack(attackerInstanceId)) return Snapshot();
 
@@ -390,6 +393,7 @@ namespace ForgeOfMagic.Core
             _opponentEvents.Clear();
             _dirgeEvents.Clear();
             _dirgeSummons.Clear();
+            _aegisAbsorbedIds.Clear();
             _combatDeadPlayerIds.Clear();
             _combatDeadOpponentIds.Clear();
             // Player'ın tur başındaki HP'sini kaydet — animasyon başlangıcında gösterilecek
@@ -875,7 +879,7 @@ namespace ForgeOfMagic.Core
         void DealDamageToMinion(BoardMinion m, int dmg)
         {
             if (dmg <= 0) return;
-            if (m.DivineShield) { m.DivineShield = false; _log.Add($"{m.Card.name}'s Aegis absorbed the hit."); return; }
+            if (m.DivineShield) { m.DivineShield = false; _aegisAbsorbedIds.Add(m.InstanceId); _log.Add($"{m.Card.name}'s Aegis absorbed the hit."); return; }
             m.Health -= dmg;
         }
 

@@ -60,6 +60,11 @@ namespace ForgeOfMagic.Board
         public AudioClip   cardSelectClip;
         public AudioClip   warcryClip;
         public AudioClip   dirgeClip;
+        public AudioClip   victoryClip;
+        public AudioClip   defeatClip;
+        public AudioClip   aegisAbsorbClip;
+
+        bool _gameOverSoundPlayed;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -344,8 +349,12 @@ namespace ForgeOfMagic.Board
             if (attacker != null) attacker.localPosition = targetLocal;
 
             // Impact: saldırgan hedefe ulaştı
-            if (audioSource != null && minionHitClip != null)
-                audioSource.PlayOneShot(minionHitClip);
+            if (audioSource != null)
+            {
+                bool oppAegis = GameManager.Instance?.CurrentSnapshot?.AegisAbsorbedIds?.Count > 0;
+                var hitClip = (oppAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
+                if (hitClip != null) audioSource.PlayOneShot(hitClip);
+            }
             onImpact?.Invoke();
 
             float p3 = 0.45f; elapsed = 0f;
@@ -436,11 +445,17 @@ namespace ForgeOfMagic.Board
             // 1) Hedef hasarı göster
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
-            if (audioSource != null && minionHitClip != null)
-                audioSource.PlayOneShot(minionHitClip);
 
-            // 2) Engine'i tetikle (lifesteal burada hesaplanır)
+            // 2) Engine'i tetikle (lifesteal burada hesaplanır) — önce tetikle, sonra yeni snapshot'tan aegis oku
             onAttack?.Invoke();
+
+            var atkSnap = GameManager.Instance?.CurrentSnapshot;
+            bool aegisFired = atkSnap?.AegisAbsorbedIds?.Count > 0;
+            if (audioSource != null)
+            {
+                if (aegisFired && aegisAbsorbClip != null) audioSource.PlayOneShot(aegisAbsorbClip);
+                else if (minionHitClip != null) audioSource.PlayOneShot(minionHitClip);
+            }
 
             // 3) Lifesteal heal badge (varsa) — animasyon tamamen bitince devam et
             int lifestealHeal = GameManager.Instance?.CurrentSnapshot?.AttackerLifestealHeal ?? 0;
@@ -862,6 +877,12 @@ namespace ForgeOfMagic.Board
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
             bool isPlayerTurn = snap.Status == "active";
+            if (snap.Status == "finished" && !_gameOverSoundPlayed)
+            {
+                _gameOverSoundPlayed = true;
+                var clip = snap.Winner == "player" ? victoryClip : defeatClip;
+                if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+            }
             SetTurnLocked(!isPlayerTurn);
             if (!isPlayerTurn)
             {
@@ -1650,6 +1671,8 @@ namespace ForgeOfMagic.Board
                     {
                         RefreshOpponentBoardStatsOnly(snap);
                         RefreshPlayerBoardStatsOnly(snap);
+                        if (snap.AegisAbsorbedIds?.Count > 0 && audioSource != null && aegisAbsorbClip != null)
+                            audioSource.PlayOneShot(aegisAbsorbClip);
                     }
 
                     // Draw animasyonları: spell "draw" ability içeriyorsa her kart için ayrı anim

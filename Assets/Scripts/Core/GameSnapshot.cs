@@ -83,6 +83,7 @@ namespace ForgeOfMagic.Core
         public int                  PlayerArmorAfterSpells         { get; set; }
         public List<DirgeEvent>     DirgeEvents                    { get; set; }
         public List<BoardMinion>    DirgeSummons                   { get; set; }
+        public List<string>         AegisAbsorbedIds               { get; set; }
         // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için
         public List<string>         CombatDeadPlayerIds            { get; set; }
         public List<string>         CombatDeadOpponentIds          { get; set; }

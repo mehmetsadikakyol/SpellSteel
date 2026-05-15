@@ -319,6 +319,7 @@ namespace ForgeOfMagic.Board
             _minion = updated;
             ApplyStat(attackText, updated.Attack, updated.Card.attack);
             ApplyStat(healthText, updated.Health, updated.Card.health);
+            if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(updated.DivineShield);
         }
 
         public void ShowDamage(int amount)
