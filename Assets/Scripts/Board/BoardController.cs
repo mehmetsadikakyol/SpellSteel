@@ -721,6 +721,16 @@ namespace ForgeOfMagic.Board
             if (clip != null) audioSource.PlayOneShot(clip);
         }
 
+        void PlayGameOverSound()
+        {
+            if (_gameOverSoundPlayed || audioSource == null) return;
+            var snap = GameManager.Instance?.CurrentSnapshot;
+            if (snap?.Status != "finished") return;
+            _gameOverSoundPlayed = true;
+            var clip = snap.Winner == "player" ? victoryClip : defeatClip;
+            if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
         void PlaySummonSound()
         {
             if (audioSource != null && summonClip != null)
@@ -877,12 +887,6 @@ namespace ForgeOfMagic.Board
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
             bool isPlayerTurn = snap.Status == "active";
-            if (snap.Status == "finished" && !_gameOverSoundPlayed)
-            {
-                _gameOverSoundPlayed = true;
-                var clip = snap.Winner == "player" ? victoryClip : defeatClip;
-                if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
-            }
             SetTurnLocked(!isPlayerTurn);
             if (!isPlayerTurn)
             {
@@ -999,6 +1003,7 @@ namespace ForgeOfMagic.Board
             }
             _animProcessor = null;
             SetAnimLocked(false);
+            PlayGameOverSound();
             if (GameManager.Instance?.CurrentSnapshot?.Active == "player")
                 EnableEndTurnButton();
             UpdateGlows();
@@ -1980,6 +1985,13 @@ namespace ForgeOfMagic.Board
                 RefreshPlayerBoard(snap);
             }
 
+            // Oyun bittiyse kart çekme ve turn geçişini atla
+            if (snap.Status == "finished")
+            {
+                PlayGameOverSound();
+                yield break;
+            }
+
             // ── 6. Sıra player'a geçti: mana ve kart çekme ──
             manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
 
@@ -2214,6 +2226,7 @@ namespace ForgeOfMagic.Board
                     yield return new WaitForSeconds(0.4f);
             }
 
+            PlayGameOverSound();
             EnableEndTurnButton();
             UpdateGlows();
         }
