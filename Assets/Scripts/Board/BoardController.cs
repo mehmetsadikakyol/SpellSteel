@@ -47,6 +47,15 @@ namespace ForgeOfMagic.Board
 
         [Header("Audio")]
         public AudioSource audioSource;
+
+        [Header("Background Music")]
+        public AudioClip[]  backgroundMusic;
+        [Range(0f, 1f)]
+        public float        bgMusicVolume = 0.5f;
+
+        AudioSource   _bgSource;
+        AudioClip[]   _bgShuffled;
+        int           _bgIndex;
         public AudioClip   minionAttackClip;
         public AudioClip   minionHitClip;
         public AudioClip   spellDamageClip;
@@ -137,6 +146,7 @@ namespace ForgeOfMagic.Board
         void Start()
         {
             InitDimOverlay();
+            StartBgMusic();
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
             endTurnButton.AddClickListener(() =>
@@ -715,6 +725,54 @@ namespace ForgeOfMagic.Board
                 _        => spellTacticClip,
             };
             if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
+        void Update()
+        {
+            if (_bgSource != null) _bgSource.volume = bgMusicVolume;
+        }
+
+        void StartBgMusic()
+        {
+            if (backgroundMusic == null || backgroundMusic.Length == 0) return;
+
+            _bgSource = gameObject.AddComponent<AudioSource>();
+            _bgSource.loop        = false;
+            _bgSource.playOnAwake = false;
+            _bgSource.volume      = bgMusicVolume;
+
+            _bgShuffled = Shuffle(backgroundMusic);
+            _bgIndex    = 0;
+            StartCoroutine(BgMusicLoop());
+        }
+
+        IEnumerator BgMusicLoop()
+        {
+            while (true)
+            {
+                if (_bgIndex >= _bgShuffled.Length)
+                {
+                    _bgShuffled = Shuffle(backgroundMusic);
+                    _bgIndex    = 0;
+                }
+                var clip = _bgShuffled[_bgIndex++];
+                if (clip == null) continue;
+                _bgSource.volume = bgMusicVolume;
+                _bgSource.clip   = clip;
+                _bgSource.Play();
+                yield return new WaitForSeconds(clip.length);
+            }
+        }
+
+        AudioClip[] Shuffle(AudioClip[] src)
+        {
+            var arr = (AudioClip[])src.Clone();
+            for (int i = arr.Length - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (arr[i], arr[j]) = (arr[j], arr[i]);
+            }
+            return arr;
         }
 
         IEnumerator DelayedShake(float delay)
