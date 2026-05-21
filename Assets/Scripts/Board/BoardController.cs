@@ -788,12 +788,13 @@ namespace ForgeOfMagic.Board
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
             if (isEpic) StartCoroutine(DelayedShake(0.3f));
+        }
 
-            if (!string.IsNullOrEmpty(card.play_sound) && audioSource != null)
-            {
-                var cardClip = Resources.Load<AudioClip>($"Sounds/Cards/{card.play_sound}");
-                if (cardClip != null) audioSource.PlayOneShot(cardClip);
-            }
+        void PlayCardSpecificSound(CardData card)
+        {
+            if (card == null || string.IsNullOrEmpty(card.play_sound) || audioSource == null) return;
+            var cardClip = Resources.Load<AudioClip>($"Sounds/Cards/{card.play_sound}");
+            if (cardClip != null) audioSource.PlayOneShot(cardClip);
         }
 
         void PlayGameOverSound()
@@ -1414,6 +1415,7 @@ namespace ForgeOfMagic.Board
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
 
             CardData boardCard = snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null;
+            PlayCardSpecificSound(boardCard);
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
 

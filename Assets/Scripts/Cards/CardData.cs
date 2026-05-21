@@ -98,6 +98,7 @@ namespace ForgeOfMagic.Cards
                 rarity     = rarity,
                 race       = race,
                 image_url  = image_url,
+                play_sound = play_sound,
                 special_abilities = new List<Ability>(special_abilities),
             };
             return c;
