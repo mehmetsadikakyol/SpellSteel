@@ -30,6 +30,7 @@ namespace ForgeOfMagic.Cards
         public string       rarity;
         public string       race;
         public string       image_url;
+        public string       play_sound;
         public List<Ability> special_abilities = new();
 
         // ── Base values (buff/nerf renk karşılaştırması için) ─

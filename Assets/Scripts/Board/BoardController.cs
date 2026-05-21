@@ -788,6 +788,12 @@ namespace ForgeOfMagic.Board
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
             if (isEpic) StartCoroutine(DelayedShake(0.3f));
+
+            if (!string.IsNullOrEmpty(card.play_sound) && audioSource != null)
+            {
+                var cardClip = Resources.Load<AudioClip>($"Sounds/Cards/{card.play_sound}");
+                if (cardClip != null) audioSource.PlayOneShot(cardClip);
+            }
         }
 
         void PlayGameOverSound()
