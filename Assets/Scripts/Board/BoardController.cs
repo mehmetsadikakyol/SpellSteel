@@ -9,6 +9,14 @@ using ForgeOfMagic.Core;
 
 namespace ForgeOfMagic.Board
 {
+    [System.Serializable]
+    public struct BgMusicEntry
+    {
+        public AudioClip clip;
+        [Range(0f, 1f)]
+        public float volume;
+    }
+
     public class BoardController : MonoBehaviour
     {
         [Header("Zones")]
@@ -49,13 +57,11 @@ namespace ForgeOfMagic.Board
         public AudioSource audioSource;
 
         [Header("Background Music")]
-        public AudioClip[]  backgroundMusic;
-        [Range(0f, 1f)]
-        public float        bgMusicVolume = 0.5f;
+        public BgMusicEntry[] backgroundMusic;
 
-        AudioSource   _bgSource;
-        AudioClip[]   _bgShuffled;
-        int           _bgIndex;
+        AudioSource      _bgSource;
+        BgMusicEntry[]   _bgShuffled;
+        int              _bgIndex;
         public AudioClip   minionAttackClip;
         public AudioClip   minionHitClip;
         public AudioClip   spellDamageClip;
@@ -729,7 +735,7 @@ namespace ForgeOfMagic.Board
 
         void Update()
         {
-            if (_bgSource != null) _bgSource.volume = bgMusicVolume;
+            // volume BgMusicLoop içinde her şarkı başında set ediliyor
         }
 
         void StartBgMusic()
@@ -739,7 +745,6 @@ namespace ForgeOfMagic.Board
             _bgSource = gameObject.AddComponent<AudioSource>();
             _bgSource.loop        = false;
             _bgSource.playOnAwake = false;
-            _bgSource.volume      = bgMusicVolume;
 
             _bgShuffled = Shuffle(backgroundMusic);
             _bgIndex    = 0;
@@ -755,18 +760,18 @@ namespace ForgeOfMagic.Board
                     _bgShuffled = Shuffle(backgroundMusic);
                     _bgIndex    = 0;
                 }
-                var clip = _bgShuffled[_bgIndex++];
-                if (clip == null) continue;
-                _bgSource.volume = bgMusicVolume;
-                _bgSource.clip   = clip;
+                var entry = _bgShuffled[_bgIndex++];
+                if (entry.clip == null) continue;
+                _bgSource.volume = entry.volume;
+                _bgSource.clip   = entry.clip;
                 _bgSource.Play();
-                yield return new WaitForSeconds(clip.length);
+                yield return new WaitForSeconds(entry.clip.length);
             }
         }
 
-        AudioClip[] Shuffle(AudioClip[] src)
+        BgMusicEntry[] Shuffle(BgMusicEntry[] src)
         {
-            var arr = (AudioClip[])src.Clone();
+            var arr = (BgMusicEntry[])src.Clone();
             for (int i = arr.Length - 1; i > 0; i--)
             {
                 int j = UnityEngine.Random.Range(0, i + 1);
