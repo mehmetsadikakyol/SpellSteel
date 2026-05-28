@@ -94,6 +94,9 @@ namespace ForgeOfMagic.Board
         public void UseHeroPowerOnMinion(string minionId)
         {
             _heroPowerTargeting = false;
+            var hp = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power;
+            PlayHeroPowerSound(hp);
+            FlashHeroPowerEffect(hp, targetMinionId: minionId);
             GameManager.Instance.UseHeroPower(minionId);
         }
 
@@ -209,6 +212,7 @@ namespace ForgeOfMagic.Board
             {
                 // Hedef yok: direkt çalıştır
                 PlayHeroPowerSound(hp);
+                FlashHeroPowerEffect(hp);
                 GameManager.Instance.UseHeroPower();
             }
         }
@@ -221,7 +225,9 @@ namespace ForgeOfMagic.Board
             if (_heroPowerTargeting)
             {
                 _heroPowerTargeting = false;
-                PlayHeroPowerSound(GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power);
+                var hpHero = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power;
+                PlayHeroPowerSound(hpHero);
+                FlashHeroPowerEffect(hpHero, targetIsHero: true);
                 GameManager.Instance.UseHeroPower("hero");
                 return;
             }
@@ -715,6 +721,37 @@ namespace ForgeOfMagic.Board
                              hasBuff    ? spellBuffClip    :
                              hasTactic  ? spellTacticClip  : null;
             if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
+        void FlashHeroPowerEffect(HeroPower hp, string targetMinionId = null, bool targetIsHero = false)
+        {
+            if (hp == null) return;
+            switch (hp.type)
+            {
+                case "armor":
+                case "buff":
+                    playerHeroView?.FlashGlow(SaberPreset.SpellBuff);
+                    if (hp.type == "buff")
+                        foreach (Transform c in playerBoardZone)
+                            c.GetComponent<MinionView>()?.FlashGlow(SaberPreset.SpellBuff);
+                    break;
+                case "heal":
+                    playerHeroView?.FlashGlow(SaberPreset.SpellRegen);
+                    foreach (Transform c in playerBoardZone)
+                        c.GetComponent<MinionView>()?.FlashGlow(SaberPreset.SpellRegen);
+                    break;
+                case "damage":
+                    if (targetIsHero)
+                        opponentHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                    else if (targetMinionId != null)
+                        foreach (Transform c in opponentBoardZone)
+                        { var mv = c.GetComponent<MinionView>(); if (mv?.MinionId == targetMinionId) { mv.FlashGlow(SaberPreset.SpellDamage); break; } }
+                    break;
+                case "debuff":
+                    foreach (Transform c in opponentBoardZone)
+                        c.GetComponent<MinionView>()?.FlashGlow(SaberPreset.SpellDebuff);
+                    break;
+            }
         }
 
         void PlayHeroPowerSound(HeroPower hp)

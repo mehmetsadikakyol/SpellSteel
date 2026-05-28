@@ -226,7 +226,14 @@ heroPowerButton.interactable = interactable;
 
         public void FlashGlow(SaberPreset preset, float duration = 0.8f)
         {
-            StartCoroutine(FlashGlowRoutine(preset, duration));
+            StartCoroutine(DelayedFlashGlow(preset, duration));
+        }
+
+        System.Collections.IEnumerator DelayedFlashGlow(SaberPreset preset, float duration)
+        {
+            yield return null; // UpdateGlows geçsin
+            yield return null; // bir frame daha bekle
+            yield return StartCoroutine(FlashGlowRoutine(preset, duration));
         }
 
         System.Collections.IEnumerator FlashGlowRoutine(SaberPreset preset, float duration)
@@ -243,16 +250,18 @@ heroPowerButton.interactable = interactable;
             };
             Color original = Color.white;
 
-            if (_saberSimple != null)
+            // _saberSimple yoksa heroPowerSaber'ı fallback olarak kullan
+            var saber = _saberSimple ?? heroPowerSaber;
+            if (saber != null)
             {
                 switch (preset)
                 {
-                    case SaberPreset.SpellDamage: _saberSimple.ApplySpellDamagePreset(); break;
-                    case SaberPreset.SpellBuff:   _saberSimple.ApplySpellBuffPreset();   break;
-                    case SaberPreset.SpellDebuff: _saberSimple.ApplySpellDebuffPreset(); break;
-                    case SaberPreset.SpellRegen:  _saberSimple.ApplySpellRegenPreset();  break;
+                    case SaberPreset.SpellDamage: saber.ApplySpellDamagePreset(); break;
+                    case SaberPreset.SpellBuff:   saber.ApplySpellBuffPreset();   break;
+                    case SaberPreset.SpellDebuff: saber.ApplySpellDebuffPreset(); break;
+                    case SaberPreset.SpellRegen:  saber.ApplySpellRegenPreset();  break;
                 }
-                _saberSimple.SetActive(true);
+                saber.SetActive(true);
             }
 
             float elapsed = 0f;
@@ -260,12 +269,12 @@ heroPowerButton.interactable = interactable;
             {
                 float factor = Mathf.Sin((elapsed / duration) * Mathf.PI);
                 img.color = Color.Lerp(original, tint, factor);
-                if (_saberSimple != null) _saberSimple.glowAlpha = factor;
+                if (saber != null) saber.glowAlpha = factor;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
             img.color = original;
-            if (_saberSimple != null) { _saberSimple.SetActive(false); _saberSimple.glowAlpha = 1f; }
+            if (saber != null) { saber.SetActive(false); saber.glowAlpha = 1f; }
         }
     }
 }
