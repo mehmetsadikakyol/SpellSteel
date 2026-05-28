@@ -845,6 +845,7 @@ namespace ForgeOfMagic.Board
             var snap = GameManager.Instance?.CurrentSnapshot;
             if (snap?.Status != "finished") return;
             _gameOverSoundPlayed = true;
+            if (_bgSource != null) { _bgSource.Stop(); StopCoroutine(nameof(BgMusicLoop)); }
             var clip = snap.Winner == "player" ? victoryClip : defeatClip;
             if (clip != null) audioSource.PlayOneShot(clip);
         }
