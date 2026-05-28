@@ -263,6 +263,9 @@ namespace ForgeOfMagic.Board
 
         void ShowCardPreview()
         {
+            // Rakip shadow minyonun kartını gösterme
+            if (_isOpponent && _minion?.Shadow == true) return;
+
             // Başka bir MinionView'ın açık preview'ını kapat
             if (_activePreviewOwner != null && _activePreviewOwner != this)
                 _activePreviewOwner.HideCardPreview();
@@ -629,10 +632,14 @@ namespace ForgeOfMagic.Board
                 {
                     switch (preset)
                     {
-                        case SaberPreset.Electric: _saberSimple.ApplyMinionSelectedPreset();   break;
-                        case SaberPreset.Burning:  _saberSimple.ApplyMinionAttackablePreset(); break;
-                        case SaberPreset.Neon:     _saberSimple.ApplyReadyToAttackPreset();    break;
-                        default:                   _saberSimple.ApplyMinionSelectedPreset();   break;
+                        case SaberPreset.Electric:    _saberSimple.ApplyMinionSelectedPreset();   break;
+                        case SaberPreset.Burning:     _saberSimple.ApplyMinionAttackablePreset(); break;
+                        case SaberPreset.Neon:        _saberSimple.ApplyReadyToAttackPreset();    break;
+                        case SaberPreset.SpellDamage: _saberSimple.ApplySpellDamagePreset();      break;
+                        case SaberPreset.SpellBuff:   _saberSimple.ApplySpellBuffPreset();        break;
+                        case SaberPreset.SpellDebuff: _saberSimple.ApplySpellDebuffPreset();      break;
+                        case SaberPreset.SpellRegen:  _saberSimple.ApplySpellRegenPreset();       break;
+                        default:                      _saberSimple.ApplyMinionSelectedPreset();   break;
                     }
                 }
                 _saberSimple.SetActive(active);
@@ -641,6 +648,43 @@ namespace ForgeOfMagic.Board
             if (_saberGlow == null) return;
             if (active) _saberGlow.SetPreset(preset);
             _saberGlow.SetActive(active);
+        }
+
+        public void FlashGlow(SaberPreset preset, float duration = 0.8f)
+        {
+            StartCoroutine(FlashGlowRoutine(preset, duration));
+        }
+
+        static Color PresetToColor(SaberPreset preset) => preset switch
+        {
+            SaberPreset.SpellDamage => new Color(1f, 0.310f, 0.275f),
+            SaberPreset.SpellBuff   => new Color(0.275f, 0.878f, 1f),
+            SaberPreset.SpellDebuff => new Color(1f, 0.310f, 0.275f),
+            SaberPreset.SpellRegen  => new Color(0.553f, 1f, 0.275f),
+            _                       => Color.white,
+        };
+
+        IEnumerator FlashGlowRoutine(SaberPreset preset, float duration)
+        {
+            if (artImage == null) yield break;
+            Color tint     = PresetToColor(preset);
+            Color original = Color.white;
+
+            // Saber glow'u hazırla (alpha=0 ile başlar, animate edeceğiz)
+            SetGlowActive(true, preset);
+
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                float factor = Mathf.Sin((elapsed / duration) * Mathf.PI);
+                artImage.color = Color.Lerp(original, tint, factor);
+                if (_saberSimple != null) _saberSimple.SetGlowAlpha(factor);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            artImage.color = original;
+            SetGlowActive(false, preset);
+            if (_saberSimple != null) _saberSimple.SetGlowAlpha(1f);
         }
 
         IEnumerator SleepLoop()

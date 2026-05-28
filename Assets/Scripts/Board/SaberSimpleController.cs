@@ -252,6 +252,46 @@ namespace ForgeOfMagic.Board
             noiseScale = 3f; windDir = new Vector2(0.3f, 0.6f);
         }
 
+        public void ApplySpellDamagePreset()
+        {
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(1f, 0.310f, 0.275f, 1f);
+            secondaryColor = new Color(1f, 0.2f, 0.2f, 0.4f);
+            coreRadius = 0.03f; glowRadius = 0.1f; glowAlpha = 0f;
+            noiseType = 1; noiseAmount = 0.05f; noiseSpeed = 0.2f;
+            noiseScale = 8f; windDir = new Vector2(0f, 0.5f);
+        }
+
+        public void ApplySpellBuffPreset()
+        {
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(0.275f, 0.878f, 1f, 1f);
+            secondaryColor = new Color(0.1f, 0.6f, 1f, 0.4f);
+            coreRadius = 0.03f; glowRadius = 0.1f; glowAlpha = 0f;
+            noiseType = 1; noiseAmount = 0.05f; noiseSpeed = 0.2f;
+            noiseScale = 8f; windDir = new Vector2(0f, 0.5f);
+        }
+
+        public void ApplySpellDebuffPreset()
+        {
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(1f, 0.310f, 0.275f, 1f);
+            secondaryColor = new Color(1f, 0.2f, 0.2f, 0.4f);
+            coreRadius = 0.03f; glowRadius = 0.101f; glowAlpha = 0f;
+            noiseType = 1; noiseAmount = 0.07f; noiseSpeed = 0.15f;
+            noiseScale = 8f; windDir = new Vector2(0.2f, 0.7f);
+        }
+
+        public void ApplySpellRegenPreset()
+        {
+            blendMode      = GlowBlendMode.Normal;
+            glowColor      = new Color(0.553f, 1f, 0.275f, 1f);
+            secondaryColor = new Color(0.3f, 0.8f, 0.1f, 0.4f);
+            coreRadius = 0.028f; glowRadius = 0.082f; glowAlpha = 0f;
+            noiseType = 1; noiseAmount = 0.066f; noiseSpeed = 0.11f;
+            noiseScale = 9.6f; windDir = new Vector2(0.5f, -0.7f);
+        }
+
         void OnDestroy()
         {
             if (_mat != null) Destroy(_mat);

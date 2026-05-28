@@ -1216,18 +1216,21 @@ namespace ForgeOfMagic.Board
                 {
                     case "damage":
                         any = true;
-                        // Hedef: enemy_hero veya all_enemies_and_hero → karşı hero
                         if (ab.target == "enemy_hero" || ab.target == "all_enemies_and_hero")
                         {
                             var heroView = playerIsCasting ? opponentHeroView : playerHeroView;
                             heroView?.ShowDamage(val);
+                            heroView?.FlashGlow(SaberPreset.SpellDamage);
                         }
-                        // Hedef: all_enemies veya all_enemies_and_hero → karşı minyonlar
                         if (ab.target == "all_enemies" || ab.target == "all_enemies_and_hero")
                         {
                             var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
                             foreach (Transform child in zone)
-                                child.GetComponent<MinionView>()?.ShowDamage(val);
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                mv?.ShowDamage(val);
+                                mv?.FlashGlow(SaberPreset.SpellDamage);
+                            }
                         }
                         break;
 
@@ -1237,12 +1240,17 @@ namespace ForgeOfMagic.Board
                         {
                             var heroView = playerIsCasting ? playerHeroView : opponentHeroView;
                             heroView?.ShowHeal(val);
+                            heroView?.FlashGlow(SaberPreset.SpellRegen);
                         }
                         if (ab.target == "all_friendly")
                         {
                             var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
                             foreach (Transform child in zone)
-                                child.GetComponent<MinionView>()?.ShowHeal(val);
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                mv?.ShowHeal(val);
+                                mv?.FlashGlow(SaberPreset.SpellRegen);
+                            }
                         }
                         break;
 
@@ -1252,7 +1260,11 @@ namespace ForgeOfMagic.Board
                         {
                             var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
                             foreach (Transform child in zone)
-                                child.GetComponent<MinionView>()?.ShowStatChange(val);
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                mv?.ShowStatChange(val);
+                                mv?.FlashGlow(SaberPreset.SpellBuff);
+                            }
                         }
                         break;
 
@@ -1260,19 +1272,27 @@ namespace ForgeOfMagic.Board
                         any = true;
                         if (ab.target == "enemy_minion" && targetMinionId != null)
                         {
-                            // Show negative stat badge on the specific targeted minion
                             var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
                             foreach (Transform child in zone)
                             {
                                 var mv = child.GetComponent<MinionView>();
-                                if (mv?.MinionId == targetMinionId) { mv.ShowStatChange(-val); break; }
+                                if (mv?.MinionId == targetMinionId)
+                                {
+                                    mv.ShowStatChange(-val);
+                                    mv.FlashGlow(SaberPreset.SpellDebuff);
+                                    break;
+                                }
                             }
                         }
                         else if (ab.target == "all_enemies")
                         {
                             var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
                             foreach (Transform child in zone)
-                                child.GetComponent<MinionView>()?.ShowStatChange(-val);
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                mv?.ShowStatChange(-val);
+                                mv?.FlashGlow(SaberPreset.SpellDebuff);
+                            }
                         }
                         break;
                 }

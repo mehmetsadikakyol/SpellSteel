@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace ForgeOfMagic.Board
 {
-    public enum SaberPreset { Burning, Electric, Fusion, Haze, Neon, Patronus }
+    public enum SaberPreset { Burning, Electric, Fusion, Haze, Neon, Patronus, SpellDamage, SpellBuff, SpellDebuff, SpellRegen }
 
     /// <summary>
     /// Multi-pass saber glow effect — faithful port of AVESaberRenderer pipeline.

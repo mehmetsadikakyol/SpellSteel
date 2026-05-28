@@ -223,5 +223,49 @@ heroPowerButton.interactable = interactable;
             if (active) _saberGlow.SetPreset(preset);
             _saberGlow.SetActive(active);
         }
+
+        public void FlashGlow(SaberPreset preset, float duration = 0.8f)
+        {
+            StartCoroutine(FlashGlowRoutine(preset, duration));
+        }
+
+        System.Collections.IEnumerator FlashGlowRoutine(SaberPreset preset, float duration)
+        {
+            var img = portraitImage ?? portrait;
+            if (img == null) yield break;
+            Color tint = preset switch
+            {
+                SaberPreset.SpellDamage => new Color(1f, 0.310f, 0.275f),
+                SaberPreset.SpellBuff   => new Color(0.275f, 0.878f, 1f),
+                SaberPreset.SpellDebuff => new Color(1f, 0.310f, 0.275f),
+                SaberPreset.SpellRegen  => new Color(0.553f, 1f, 0.275f),
+                _                       => Color.white,
+            };
+            Color original = Color.white;
+
+            if (_saberSimple != null)
+            {
+                switch (preset)
+                {
+                    case SaberPreset.SpellDamage: _saberSimple.ApplySpellDamagePreset(); break;
+                    case SaberPreset.SpellBuff:   _saberSimple.ApplySpellBuffPreset();   break;
+                    case SaberPreset.SpellDebuff: _saberSimple.ApplySpellDebuffPreset(); break;
+                    case SaberPreset.SpellRegen:  _saberSimple.ApplySpellRegenPreset();  break;
+                }
+                _saberSimple.SetActive(true);
+            }
+
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                float factor = Mathf.Sin((elapsed / duration) * Mathf.PI);
+                img.color = Color.Lerp(original, tint, factor);
+                if (_saberSimple != null) _saberSimple.SetGlowAlpha(factor);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            img.color = original;
+            if (_saberSimple != null) { _saberSimple.SetActive(false); _saberSimple.SetGlowAlpha(1f); }
+        }
     }
 }
