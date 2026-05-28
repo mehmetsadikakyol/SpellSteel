@@ -71,9 +71,10 @@ namespace ForgeOfMagic.Core
             foreach (var c in playerCopies)   c.LockBaseValues();
             foreach (var c in opponentCopies) c.LockBaseValues();
 
-            // Player deck
+            // Player deck — toplam 30 kart (el + kapalı deste)
+            const int DeckSize = 30;
             var deck = Shuffle(playerCopies);
-            foreach (var c in deck) _player.Deck.Enqueue(c);
+            foreach (var c in deck.Take(DeckSize)) _player.Deck.Enqueue(c);
             _player.Hero    = playerHero;
             _player.Health  = playerHero.health > 0 ? playerHero.health : 30;
             _player.Armor   = playerHero.armor;
@@ -84,9 +85,9 @@ namespace ForgeOfMagic.Core
             _playerHealthAfterSpells   = _player.Health;
             _playerArmorAfterSpells    = _player.Armor;
 
-            // Opponent deck
+            // Opponent deck — toplam 30 kart
             var oppDeck = Shuffle(opponentCopies);
-            foreach (var c in oppDeck) _opponent.Deck.Enqueue(c);
+            foreach (var c in oppDeck.Take(DeckSize)) _opponent.Deck.Enqueue(c);
             _opponent.Hero   = opponentHero ?? new HeroData { id = "cpu", name = "CPU Mage", title = "Arcane Intelligence" };
             _opponent.Health = _opponent.Hero.health > 0 ? _opponent.Hero.health : 30;
             _opponent.Armor  = _opponent.Hero.armor;

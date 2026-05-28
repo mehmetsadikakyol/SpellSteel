@@ -650,7 +650,7 @@ namespace ForgeOfMagic.Board
             _saberGlow.SetActive(active);
         }
 
-        public void FlashGlow(SaberPreset preset, float duration = 0.8f)
+        public void FlashGlow(SaberPreset preset, float duration = 1.0f)
         {
             StartCoroutine(FlashGlowRoutine(preset, duration));
         }

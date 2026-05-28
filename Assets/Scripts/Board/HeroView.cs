@@ -224,7 +224,7 @@ heroPowerButton.interactable = interactable;
             _saberGlow.SetActive(active);
         }
 
-        public void FlashGlow(SaberPreset preset, float duration = 0.8f)
+        public void FlashGlow(SaberPreset preset, float duration = 1.0f)
         {
             StartCoroutine(DelayedFlashGlow(preset, duration));
         }
