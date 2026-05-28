@@ -1298,6 +1298,9 @@ namespace ForgeOfMagic.Board
 
                     case "draw":
                         any = true;
+                        // Sadece başka effect yoksa (pure draw spell) hero'yu flash et
+                        bool hasDraw = card.special_abilities.Count == 1;
+                        if (hasDraw)
                         {
                             var casterHero = playerIsCasting ? playerHeroView : opponentHeroView;
                             casterHero?.FlashGlow(SaberPreset.SpellBuff);
