@@ -678,13 +678,13 @@ namespace ForgeOfMagic.Board
             {
                 float factor = Mathf.Sin((elapsed / duration) * Mathf.PI);
                 artImage.color = Color.Lerp(original, tint, factor);
-                if (_saberSimple != null) _saberSimple.SetGlowAlpha(factor);
+                if (_saberSimple != null) _saberSimple.glowAlpha = factor;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
             artImage.color = original;
             SetGlowActive(false, preset);
-            if (_saberSimple != null) _saberSimple.SetGlowAlpha(1f);
+            if (_saberSimple != null) _saberSimple.glowAlpha = 1f;
         }
 
         IEnumerator SleepLoop()

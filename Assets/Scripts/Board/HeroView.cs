@@ -260,12 +260,12 @@ heroPowerButton.interactable = interactable;
             {
                 float factor = Mathf.Sin((elapsed / duration) * Mathf.PI);
                 img.color = Color.Lerp(original, tint, factor);
-                if (_saberSimple != null) _saberSimple.SetGlowAlpha(factor);
+                if (_saberSimple != null) _saberSimple.glowAlpha = factor;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
             img.color = original;
-            if (_saberSimple != null) { _saberSimple.SetActive(false); _saberSimple.SetGlowAlpha(1f); }
+            if (_saberSimple != null) { _saberSimple.SetActive(false); _saberSimple.glowAlpha = 1f; }
         }
     }
 }

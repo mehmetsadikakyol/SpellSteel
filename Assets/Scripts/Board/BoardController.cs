@@ -1295,6 +1295,14 @@ namespace ForgeOfMagic.Board
                             }
                         }
                         break;
+
+                    case "draw":
+                        any = true;
+                        {
+                            var casterHero = playerIsCasting ? playerHeroView : opponentHeroView;
+                            casterHero?.FlashGlow(SaberPreset.SpellBuff);
+                        }
+                        break;
                 }
             }
             if (any) yield return new WaitForSeconds(BadgeAnimDuration);
