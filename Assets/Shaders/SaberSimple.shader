@@ -200,19 +200,19 @@ Shader "ForgeOfMagic/SaberSimple"
                 float  ca      = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, saturate(cardUV)).a;
                 bool   inside  = ca > 0.5;
 
-                // Step size covers the full glow margin (_PadU = kBase/glowWidth)
-                float2 pixStep = float2(_PadU, _PadV) / 30.0;
+                // Pixel-adaptive step size (smooth, no banding) with enough steps to cover full padU
+                float2 pixStep = fwidth(glowUV) * 2.0;
                 float  stepLen = length(pixStep);
 
                 float minDist = 1.0; // cap at 1.0 (full UV width)
 
-                // 8 directions, up to 30 steps each, early-exit on edge crossing
+                // 8 directions, up to 50 steps each — ensures full padU coverage at all resolutions
                 const float ANGLE_STEP = 0.78539816; // PI/4
                 for (int i = 0; i < 8; i++)
                 {
                     float  ang = float(i) * ANGLE_STEP;
                     float2 dir = float2(cos(ang), sin(ang));
-                    for (int k = 1; k <= 30; k++)
+                    for (int k = 1; k <= 50; k++)
                     {
                         float2 sGlow = glowUV + dir * pixStep * float(k);
                         float2 sCard = (sGlow - float2(_PadU, _PadV)) / scale;
