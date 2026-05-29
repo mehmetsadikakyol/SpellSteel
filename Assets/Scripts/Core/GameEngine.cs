@@ -48,7 +48,8 @@ namespace ForgeOfMagic.Core
         int                          _playerHealthAfterSpells    = 30;
         int                          _playerArmorAfterSpells     = 0;
         Dictionary<string, CardData> _cardRegistry             = new();
-        bool                         _heroPowerUsedThisTurn    = false;
+        bool                         _heroPowerUsedThisTurn         = false;
+        bool                         _opponentHeroPowerUsedThisTurn = false;
 
         static readonly System.Random _rng = new();
 
@@ -407,13 +408,14 @@ namespace ForgeOfMagic.Core
 
             _opponent.MaxMana = Math.Min(_opponent.MaxMana + 1, 10);
             _opponent.Mana    = _opponent.MaxMana;
+            _opponentHeroPowerUsedThisTurn = false;
             foreach (var m in _opponent.Board) { m.HasAttacked = false; m.IsFrozen = false; m.AttacksThisTurn = 0; }
 
             _opponentRegenHeals.Clear();
             TriggerRegen(_opponent);
             DrawCard(_opponent);
 
-            // Play affordable cards — maximize mana usage via subset search
+            // Play affordable cards + hero power — maximize mana usage via subset search
             bool anyPlayed = true;
             while (anyPlayed && _status == "active")
             {
@@ -425,34 +427,58 @@ namespace ForgeOfMagic.Core
                                 && SpellHasValidTarget(x.c, strict: true))
                     .ToList();
 
-                if (playable.Count == 0) break;
+                var oppHp    = _opponent.Hero?.hero_power;
+                bool hpAvail = oppHp != null && !_opponentHeroPowerUsedThisTurn
+                               && _opponent.Mana >= oppHp.mana_cost
+                               && OpponentHeroPowerEfficient(oppHp);
 
-                // Subset search: hangi kombinasyon en çok mana harcar?
-                int n = Math.Min(playable.Count, 15); // 2^15 = 32768 iterasyon, yeterince hızlı
+                if (playable.Count == 0 && !hpAvail) break;
+
+                // Subset search: kart bitleri + hero power biti (en sona)
+                int nCards   = Math.Min(playable.Count, 14);
+                int nOptions = nCards + (hpAvail ? 1 : 0);
+                int hpBit    = nCards;
+
                 int bestSpend = 0, bestMask = 0;
-                for (int mask = 1; mask < (1 << n); mask++)
+                for (int mask = 1; mask < (1 << nOptions); mask++)
                 {
                     int spend = 0;
-                    for (int b = 0; b < n; b++)
+                    for (int b = 0; b < nCards; b++)
                         if ((mask >> b & 1) != 0) spend += playable[b].c.mana_cost;
+                    if (hpAvail && (mask >> hpBit & 1) != 0) spend += oppHp.mana_cost;
                     if (spend <= _opponent.Mana && spend > bestSpend) { bestSpend = spend; bestMask = mask; }
                 }
 
                 if (bestMask == 0) break;
 
-                // Seçilen kartları en pahalıdan başlayarak oyna
-                var toPlay = new List<CardData>();
-                for (int b = 0; b < n; b++)
-                    if ((bestMask >> b & 1) != 0) toPlay.Add(playable[b].c);
-                toPlay.Sort((a, b) => b.mana_cost.CompareTo(a.mana_cost));
+                // Seçilen kartları + hero power'ı en pahalıdan başlayarak oyna
+                var toPlay = new List<(CardData card, bool isHeroPower)>();
+                for (int b = 0; b < nCards; b++)
+                    if ((bestMask >> b & 1) != 0) toPlay.Add((playable[b].c, false));
+                if (hpAvail && (bestMask >> hpBit & 1) != 0)
+                    toPlay.Add((null, true));
 
-                foreach (var card in toPlay)
+                toPlay.Sort((a, b) => {
+                    int ma = a.isHeroPower ? oppHp.mana_cost : a.card.mana_cost;
+                    int mb = b.isHeroPower ? oppHp.mana_cost : b.card.mana_cost;
+                    return mb.CompareTo(ma);
+                });
+
+                foreach (var (card, isHeroPower) in toPlay)
                 {
                     if (_status != "active") break;
-                    if (card.mana_cost > _opponent.Mana) continue;
-                    if (!SpellHasValidTarget(card, strict: true)) continue;
-                    int idx = _opponent.Hand.IndexOf(card);
-                    if (idx >= 0) { PlayOpponentCard(idx); anyPlayed = true; }
+                    if (isHeroPower)
+                    {
+                        if (!_opponentHeroPowerUsedThisTurn && _opponent.Mana >= oppHp.mana_cost)
+                        { UseHeroPowerOpponent(); anyPlayed = true; }
+                    }
+                    else
+                    {
+                        if (card.mana_cost > _opponent.Mana) continue;
+                        if (!SpellHasValidTarget(card, strict: true)) continue;
+                        int idx = _opponent.Hand.IndexOf(card);
+                        if (idx >= 0) { PlayOpponentCard(idx); anyPlayed = true; }
+                    }
                 }
             }
 
@@ -692,6 +718,111 @@ namespace ForgeOfMagic.Core
                 }
             }
             return true;
+        }
+
+        // Hero power'ın bu tur kullanılmaya değer olup olmadığını kontrol et
+        bool OpponentHeroPowerEfficient(HeroPower hp)
+        {
+            if (hp.type == "heal_hero")
+            {
+                int maxHp   = _opponent.Hero?.health > 0 ? _opponent.Hero.health : 30;
+                int missing = maxHp - _opponent.Health;
+                return missing >= hp.value * 0.75f;
+            }
+            if (hp.type == "damage")
+                return _player.Board.Count > 0 || _player.Health > 0; // her zaman hedef var
+            return true;
+        }
+
+        void UseHeroPowerOpponent()
+        {
+            var hp = _opponent.Hero?.hero_power;
+            if (hp == null || _opponentHeroPowerUsedThisTurn || _opponent.Mana < hp.mana_cost) return;
+
+            _opponent.Mana -= hp.mana_cost;
+            _opponentHeroPowerUsedThisTurn = true;
+            Log($"[OppHeroPower] {hp.name} type={hp.type} value={hp.value}");
+
+            switch (hp.type)
+            {
+                case "armor":
+                    _opponent.Armor += hp.value;
+                    _log.Add($"Opponent used {hp.name}: Gained {hp.value} Armor.");
+                    _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
+                    break;
+
+                case "summon":
+                    if (!string.IsNullOrEmpty(hp.summon_card_id)
+                        && _cardRegistry.TryGetValue(hp.summon_card_id, out var summonCard)
+                        && _opponent.Board.Count < 7)
+                    {
+                        var minion = new BoardMinion(summonCard.Clone(), "opponent");
+                        _opponent.Board.Add(minion);
+                        _log.Add($"Opponent used {hp.name}: Summoned {summonCard.name}.");
+                        _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
+                        _opponentEvents.Add(new OpponentEvent { EventType = "minion", Name = summonCard.name, ImageUrl = summonCard.image_url });
+                        Log($"[OppHeroPower] summoned {summonCard.name} id={minion.InstanceId}");
+                    }
+                    break;
+
+                case "damage":
+                {
+                    // En tehlikeli player minyonuna (en yüksek ATK) ya da hero'ya vur
+                    var targets = _player.Board.FindAll(m => m.Health > 0 && !m.Shadow);
+                    string targetId;
+                    if (targets.Count > 0)
+                    {
+                        var t = targets.OrderByDescending(m => m.Attack).First();
+                        DealDamageToMinion(t, hp.value);
+                        _log.Add($"Opponent used {hp.name}: Dealt {hp.value} damage to {t.Card.name}.");
+                        var dead = _player.Board.FindAll(m => m.Health <= 0);
+                        foreach (var m in dead) if (!_combatDeadPlayerIds.Contains(m.InstanceId)) _combatDeadPlayerIds.Add(m.InstanceId);
+                        TriggerDirges(dead, _opponent);
+                        LogAndRemoveDead(_player.Board,   "PLAYER");
+                        LogAndRemoveDead(_opponent.Board, "OPPONENT");
+                        targetId = t.InstanceId;
+                    }
+                    else
+                    {
+                        DealDamageToHero(_player, hp.value);
+                        _log.Add($"Opponent used {hp.name}: Dealt {hp.value} damage to your hero.");
+                        targetId = "hero";
+                    }
+                    _opponentEvents.Add(new OpponentEvent
+                    {
+                        EventType        = "hero_power",
+                        Name             = hp.name,
+                        TargetId         = targetId,
+                        PlayerHealthAfter = targetId == "hero" ? _player.Health : 0,
+                        PlayerArmorAfter  = targetId == "hero" ? _player.Armor  : 0,
+                    });
+                    CheckWin();
+                    break;
+                }
+
+                case "buff_attack_all":
+                    foreach (var m in _opponent.Board) m.Attack += hp.value;
+                    _log.Add($"Opponent used {hp.name}: All minions gained +{hp.value} Attack.");
+                    _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
+                    break;
+
+                case "heal_hero":
+                {
+                    int maxHp = _opponent.Hero.health > 0 ? _opponent.Hero.health : 30;
+                    _opponent.Health = Math.Min(maxHp, _opponent.Health + hp.value);
+                    _log.Add($"Opponent used {hp.name}: Restored {hp.value} HP.");
+                    _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
+                    break;
+                }
+
+                case "self_damage_draw":
+                    DealDamageToHero(_opponent, hp.value);
+                    DrawCard(_opponent);
+                    _log.Add($"Opponent used {hp.name}: Took {hp.value} damage and drew a card.");
+                    _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
+                    CheckWin();
+                    break;
+            }
         }
 
         void DrawCard(InternalPlayer p)

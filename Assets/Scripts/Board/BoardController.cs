@@ -1049,7 +1049,10 @@ namespace ForgeOfMagic.Board
             var attackEvents = (isNewTurn && snap.OpponentEvents != null)
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "attack")
                 : new List<OpponentEvent>();
-            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0);
+            var heroPowerEvents = (isNewTurn && snap.OpponentEvents != null)
+                ? snap.OpponentEvents.FindAll(e => e.EventType == "hero_power")
+                : new List<OpponentEvent>();
+            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0);
 
             // Mana: player sırası ve opponent animasyonu yoksa hemen güncelle.
             // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda güncellenir.
@@ -1092,7 +1095,7 @@ namespace ForgeOfMagic.Board
             bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
 
             if (hasOpponentTurnAnim)
-                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, playerDrewAfterOpponent ? drawCount : 0));
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, heroPowerEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
@@ -1517,6 +1520,7 @@ namespace ForgeOfMagic.Board
                                                bool didDraw, List<OpponentEvent> minionEvents,
                                                List<OpponentEvent> spellEvents,
                                                List<OpponentEvent> attackEvents,
+                                               List<OpponentEvent> heroPowerEvents,
                                                int playerDrawCount = 0)
         {
             var canvas        = GetComponentInParent<Canvas>();
@@ -1883,6 +1887,45 @@ namespace ForgeOfMagic.Board
                 // Tüm spell'ler bitti → hero HP'yi post-spell değerine güncelle
                 // (attack eventi varsa saldırı impact'leri üzerine yazar)
                 playerHeroView?.Refresh(snap.Player.Hero, snap.PlayerHealthAfterSpells, snap.PlayerArmorAfterSpells);
+            }
+
+            // ── 2c. Opponent hero power ───────────────────
+            if (heroPowerEvents.Count > 0)
+            {
+                foreach (var ev in heroPowerEvents)
+                {
+                    yield return StartCoroutine(CpuThinkDelay());
+
+                    // Hero power butonunu kısa flash ile göster
+                    opponentHeroView?.FlashGlow(SaberPreset.SpellBuff, 0.6f);
+
+                    // Damage tipi: player minyonu veya hero'ya badge göster
+                    if (!string.IsNullOrEmpty(ev.TargetId))
+                    {
+                        if (ev.TargetId == "hero")
+                        {
+                            playerHeroView?.ShowDamage(snap.Opponent.Hero?.hero_power?.value ?? 0);
+                            playerHeroView?.Refresh(snap.Player.Hero, ev.PlayerHealthAfter, ev.PlayerArmorAfter);
+                        }
+                        else
+                        {
+                            foreach (Transform child in playerBoardZone)
+                            {
+                                var mv = child.GetComponent<MinionView>();
+                                if (mv != null && mv.MinionId == ev.TargetId)
+                                {
+                                    var m = snap.Player.Board.Find(b => b.InstanceId == ev.TargetId);
+                                    if (m != null) { mv.ShowDamage(snap.Opponent.Hero?.hero_power?.value ?? 0); mv.UpdateHealth(m.Health); }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    RefreshPlayerBoard(snap);
+                    RefreshOpponentBoard(snap);
+                    yield return new WaitForSeconds(0.5f);
+                }
             }
 
             // ── 3. Opponent saldırı animasyonları ─────────
