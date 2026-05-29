@@ -421,7 +421,7 @@ namespace ForgeOfMagic.Core
                 var affordable = _opponent.Hand
                     .Select((c, i) => (c, i))
                     .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
-                                && SpellHasValidTarget(x.c, strict: false))
+                                && SpellHasValidTarget(x.c, strict: true))
                     .OrderByDescending(x => x.c.mana_cost)
                     .ToList();
 
@@ -467,7 +467,13 @@ namespace ForgeOfMagic.Core
                     ? guardTargets
                     : _player.Board.Where(m => !m.Shadow && m.Health > 0).ToList();
 
+                // Lethal: guard yoksa ve hala saldırabilecek minyonların toplam atağı heroyu öldürüyorsa face'e git
+                bool lethalAvailable = guardTargets.Count == 0 &&
+                    _opponent.Board.Where(m => !m.IsFrozen && m.Attack > 0 && m.AttacksThisTurn < m.MaxAttacks)
+                                   .Sum(m => m.Attack) >= _player.Health + _player.Armor;
+
                 BoardMinion bestTarget = null;
+                if (!lethalAvailable)
                 {
                     int bestScore = int.MinValue;
                     foreach (var candidate in allMinions)
@@ -652,13 +658,13 @@ namespace ForgeOfMagic.Core
                         break;
                 }
 
-                // Heal verimliliği: heal miktarının yarısından daha az fayda sağlıyorsa oynama
+                // Heal verimliliği: %75'inden az fayda sağlıyorsa oynama
                 if (strict && (ab.type == "heal" || ab.type == "restore_health") && ab.target == "hero")
                 {
-                    int maxHp     = _opponent.Hero?.health > 0 ? _opponent.Hero.health : 30;
-                    int missing   = maxHp - _opponent.Health;
-                    int healAmt   = ab.value > 0 ? ab.value : 1;
-                    if (missing < healAmt / 2) return false; // yarısından azı dolacaksa değmez
+                    int maxHp   = _opponent.Hero?.health > 0 ? _opponent.Hero.health : 30;
+                    int missing = maxHp - _opponent.Health;
+                    int healAmt = ab.value > 0 ? ab.value : 1;
+                    if (missing < healAmt * 0.75f) return false;
                 }
             }
             return true;
