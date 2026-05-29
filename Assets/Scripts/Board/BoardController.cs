@@ -39,6 +39,10 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI      battleLogText;
         public TurnTimerController  turnTimer;
 
+        [Header("CPU Timing")]
+        public float cpuMinDelay = 5f;
+        public float cpuMaxDelay = 10f;
+
         [Header("Play Zone")]
         public Button playerBoardDropZone;
         public Image  playerBoardGlowOverlay;
@@ -817,6 +821,12 @@ namespace ForgeOfMagic.Board
             return arr;
         }
 
+        IEnumerator CpuThinkDelay()
+        {
+            float wait = cpuMinDelay + UnityEngine.Random.value * (cpuMaxDelay - cpuMinDelay);
+            yield return new WaitForSeconds(wait);
+        }
+
         IEnumerator DelayedShake(float delay)
         {
             yield return new WaitForSeconds(delay);
@@ -1564,6 +1574,7 @@ namespace ForgeOfMagic.Board
 
                 for (int i = 0; i < minionEvents.Count; i++)
                 {
+                    yield return StartCoroutine(CpuThinkDelay());
                     bool isLast   = i == minionEvents.Count - 1;
                     int  newCount = prevBoardCount + i + 1;
                     int  minionBoardIdxCheck = prevBoardCount + i;
@@ -1803,14 +1814,13 @@ namespace ForgeOfMagic.Board
             // ── 2b. Opponent spell animasyonları ─────────
             if (spellEvents.Count > 0)
             {
-                if (minionEvents.Count > 0 || didDraw) yield return new WaitForSeconds(0.5f);
-
                 // Spell öncesi: hero HP'yi tur-başı değerine çek — badge anlamlı gözüksün
                 playerHeroView?.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
 
                 foreach (var ev in spellEvents)
                 {
                     if (ev.SpellCard == null) { yield return null; continue; }
+                    yield return StartCoroutine(CpuThinkDelay());
 
                     Vector3 spellStartWorld = opponentHandZone != null
                         ? ((RectTransform)opponentHandZone).position
@@ -1876,13 +1886,13 @@ namespace ForgeOfMagic.Board
             // ── 3. Opponent saldırı animasyonları ─────────
             if (attackEvents.Count > 0)
             {
-                if (minionEvents.Count > 0 || spellEvents.Count > 0) yield return new WaitForSeconds(0.5f);
 
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 
                 // Diagnostic: opponentBoardZone'daki tüm MinionView'ları logla
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
+                    yield return StartCoroutine(CpuThinkDelay());
                     // Saldıran minyonu InstanceId ile bul; ölmüşse skip
                     RectTransform attackerRT = null;
                     foreach (Transform child in opponentBoardZone)
