@@ -413,22 +413,46 @@ namespace ForgeOfMagic.Core
             TriggerRegen(_opponent);
             DrawCard(_opponent);
 
-            // Play affordable cards — greedy (most expensive first)
-            bool changed = true;
-            while (changed && _status == "active")
+            // Play affordable cards — maximize mana usage via subset search
+            bool anyPlayed = true;
+            while (anyPlayed && _status == "active")
             {
-                changed = false;
-                var affordable = _opponent.Hand
+                anyPlayed = false;
+
+                var playable = _opponent.Hand
                     .Select((c, i) => (c, i))
                     .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
                                 && SpellHasValidTarget(x.c, strict: true))
-                    .OrderByDescending(x => x.c.mana_cost)
                     .ToList();
 
-                if (affordable.Count > 0)
+                if (playable.Count == 0) break;
+
+                // Subset search: hangi kombinasyon en çok mana harcar?
+                int n = Math.Min(playable.Count, 15); // 2^15 = 32768 iterasyon, yeterince hızlı
+                int bestSpend = 0, bestMask = 0;
+                for (int mask = 1; mask < (1 << n); mask++)
                 {
-                    PlayOpponentCard(affordable[0].i);
-                    changed = true;
+                    int spend = 0;
+                    for (int b = 0; b < n; b++)
+                        if ((mask >> b & 1) != 0) spend += playable[b].c.mana_cost;
+                    if (spend <= _opponent.Mana && spend > bestSpend) { bestSpend = spend; bestMask = mask; }
+                }
+
+                if (bestMask == 0) break;
+
+                // Seçilen kartları en pahalıdan başlayarak oyna
+                var toPlay = new List<CardData>();
+                for (int b = 0; b < n; b++)
+                    if ((bestMask >> b & 1) != 0) toPlay.Add(playable[b].c);
+                toPlay.Sort((a, b) => b.mana_cost.CompareTo(a.mana_cost));
+
+                foreach (var card in toPlay)
+                {
+                    if (_status != "active") break;
+                    if (card.mana_cost > _opponent.Mana) continue;
+                    if (!SpellHasValidTarget(card, strict: true)) continue;
+                    int idx = _opponent.Hand.IndexOf(card);
+                    if (idx >= 0) { PlayOpponentCard(idx); anyPlayed = true; }
                 }
             }
 
