@@ -54,8 +54,12 @@ namespace ForgeOfMagic.Core
 
         // ── Constructor ──────────────────────────────────
 
-        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null)
+        int _difficulty = 3; // 1=beginner, 5=optimal
+        float DiffCoeff => (_difficulty - 1) / 4f; // 0.0 → 1.0
+
+        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null, int difficulty = 3)
         {
+            _difficulty = Math.Clamp(difficulty, 1, 5);
             var oppDeckSource = (opponentDeck != null && opponentDeck.Count > 0) ? opponentDeck : playerDeck;
 
             // Card registry: summon gibi efektler için ID'den kart araması
@@ -414,12 +418,22 @@ namespace ForgeOfMagic.Core
             while (changed && _status == "active")
             {
                 changed = false;
+                float cardNoise = (5 - _difficulty) * 3f;
                 var affordable = _opponent.Hand
                     .Select((c, i) => (c, i))
                     .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
-                                && SpellHasValidTarget(x.c))
-                    .OrderByDescending(x => x.c.mana_cost)
+                                && SpellHasValidTarget(x.c, strict: true))
+                    .OrderByDescending(x => x.c.mana_cost + (_rng.NextDouble() * 2 - 1) * cardNoise)
                     .ToList();
+
+                // Strict filtreden çıkan kart yoksa, heal verimliliği görmezden gelerek dene
+                if (affordable.Count == 0)
+                    affordable = _opponent.Hand
+                        .Select((c, i) => (c, i))
+                        .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
+                                    && SpellHasValidTarget(x.c, strict: false))
+                        .OrderByDescending(x => x.c.mana_cost + (_rng.NextDouble() * 2 - 1) * cardNoise)
+                        .ToList();
 
                 if (affordable.Count > 0)
                 {
@@ -463,12 +477,28 @@ namespace ForgeOfMagic.Core
                     ? guardTargets
                     : _player.Board.Where(m => !m.Shadow && m.Health > 0).ToList();
 
+                // Lethal kontrolü: difficulty'ye göre hero'yu öldürebiliyorsak face git
+                bool lethalAvailable = guardTargets.Count == 0 &&
+                    _opponent.Board.Where(m => !m.IsFrozen && m.Attack > 0)
+                                   .Sum(m => m.Attack) >= _player.Health + _player.Armor;
+                float lethalProb = DiffCoeff; // level1=0%, level5=100%
+                bool goLethal = lethalAvailable && _rng.NextDouble() < lethalProb;
+
+                // Lethal varsa veya düşük difficulty'de bazen face'e git
+                float faceChance = (5 - _difficulty) * 0.15f;
+                bool goFace = goLethal ||
+                              (guardTargets.Count == 0 && allMinions.Count > 0 && _rng.NextDouble() < faceChance);
+
                 BoardMinion bestTarget = null;
-                int         bestScore  = int.MinValue;
-                foreach (var candidate in allMinions)
+                if (!goFace)
                 {
-                    int s = MinionAttackScore(minion, candidate);
-                    if (s > bestScore) { bestScore = s; bestTarget = candidate; }
+                    int attackNoise = (5 - _difficulty) * 8;
+                    int bestScore  = int.MinValue;
+                    foreach (var candidate in allMinions)
+                    {
+                        int s = MinionAttackScore(minion, candidate) + (_rng.Next(-attackNoise, attackNoise + 1));
+                        if (s > bestScore) { bestScore = s; bestTarget = candidate; }
+                    }
                 }
 
                 string targetId;
@@ -486,7 +516,7 @@ namespace ForgeOfMagic.Core
                 if (bestTarget != null)
                 {
                     targetId = bestTarget.InstanceId;
-                    Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → MINION {bestTarget.Card.name}({bestTarget.InstanceId}) ATK={bestTarget.Attack} HP={bestTarget.Health} score={bestScore}");
+                    Log($"[OppTurn] {minion.Card.name}({minion.InstanceId}) ATK={minion.Attack} HP={minion.Health} → MINION {bestTarget.Card.name}({bestTarget.InstanceId}) ATK={bestTarget.Attack} HP={bestTarget.Health}");
                     int effectiveDmg = Math.Min(minion.Attack, bestTarget.Health);
                     DealDamageToMinion(bestTarget, minion.Attack);
                     DealDamageToMinion(minion,     bestTarget.Attack);
@@ -628,27 +658,31 @@ namespace ForgeOfMagic.Core
 
         // Büyü kartının oynandığında etki edeceği en az bir hedefi var mı?
         // Minyon olmayan büyüleri (hero damage, draw vb.) her zaman geçerli sayar.
-        bool SpellHasValidTarget(CardData card)
+        bool SpellHasValidTarget(CardData card, bool strict = true)
         {
-            if (card.CardType != CardType.Spell) return true; // minyon/silah: normal kural
+            if (card.CardType != CardType.Spell) return true;
 
             foreach (var ab in card.special_abilities)
             {
                 switch (ab.target)
                 {
                     case "all_friendly":
-                        if (_opponent.Board.Count == 0) return false;
-                        break;
                     case "friendly_minion":
                         if (_opponent.Board.Count == 0) return false;
                         break;
                     case "all_enemies":
-                        if (_player.Board.Count == 0) return false;
-                        break;
                     case "enemy_minion":
                         if (_player.Board.Count == 0) return false;
                         break;
-                    // "enemy_hero", "all_enemies_and_hero", "self", "all", null vb. → her zaman geçerli
+                }
+
+                // Heal verimliliği: heal miktarının yarısından daha az fayda sağlıyorsa oynama
+                if (strict && (ab.type == "heal" || ab.type == "restore_health") && ab.target == "hero")
+                {
+                    int maxHp     = _opponent.Hero?.health > 0 ? _opponent.Hero.health : 30;
+                    int missing   = maxHp - _opponent.Health;
+                    int healAmt   = ab.value > 0 ? ab.value : 1;
+                    if (missing < healAmt / 2) return false; // yarısından azı dolacaksa değmez
                 }
             }
             return true;

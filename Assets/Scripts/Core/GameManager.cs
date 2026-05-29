@@ -34,6 +34,10 @@ namespace ForgeOfMagic.Core
         public string opponentRace   = "undead";
         public string opponentHeroId = "hero_undead_001";
 
+        [Header("AI Difficulty")]
+        [Range(1, 5)]
+        public int difficulty = 3;
+
         // ── Lifecycle ────────────────────────────────────
 
         void Awake()
@@ -97,7 +101,7 @@ namespace ForgeOfMagic.Core
             }
             var finalOppDeck = (oppDeck != null && oppDeck.Count > 0) ? oppDeck : deck;
             var finalOppHero = oppHero ?? hero;
-            _engine = new GameEngine(deck, hero, opponentHero: finalOppHero, allCards: allCards, opponentDeck: finalOppDeck);
+            _engine = new GameEngine(deck, hero, opponentHero: finalOppHero, allCards: allCards, opponentDeck: finalOppDeck, difficulty: difficulty);
             ClearSelection();
 
             // Oyun başlamadan önce tüm kart resimlerini preload et
