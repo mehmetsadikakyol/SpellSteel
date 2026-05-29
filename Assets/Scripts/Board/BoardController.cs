@@ -1922,8 +1922,16 @@ namespace ForgeOfMagic.Board
                         }
                     }
 
-                    RefreshPlayerBoard(snap);
-                    RefreshOpponentBoard(snap);
+                    if (attackEvents.Count == 0)
+                    {
+                        RefreshPlayerBoard(snap);
+                        RefreshOpponentBoard(snap);
+                    }
+                    else
+                    {
+                        RefreshPlayerBoardStatsOnly(snap);
+                        RefreshOpponentBoardStatsOnly(snap);
+                    }
                     yield return new WaitForSeconds(0.5f);
                 }
             }
