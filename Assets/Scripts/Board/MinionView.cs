@@ -668,7 +668,7 @@ namespace ForgeOfMagic.Board
         {
             if (artImage == null) yield break;
             Color tint     = PresetToColor(preset);
-            Color original = Color.white;
+            Color original = artImage.color; // mevcut rengi kaydet (shadow mor tinti dahil)
 
             // Saber glow'u hazırla (alpha=0 ile başlar, animate edeceğiz)
             SetGlowActive(true, preset);

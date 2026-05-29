@@ -938,7 +938,9 @@ namespace ForgeOfMagic.Board
                 }
             }
 
-            bool isPlayerTurn = GameManager.Instance?.CurrentSnapshot?.Status == "active";
+            bool isPlayerTurn = GameManager.Instance?.CurrentSnapshot?.Active == "player"
+                             && !IsInputLocked
+                             && (endTurnButton?.button?.interactable == true);
 
             // Player minionları: seçili → Electric, saldırabilir → Neon, friendly spell hedef → Neon, diğer → kapalı
             foreach (Transform child in playerBoardZone)
