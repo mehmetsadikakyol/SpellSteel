@@ -418,22 +418,12 @@ namespace ForgeOfMagic.Core
             while (changed && _status == "active")
             {
                 changed = false;
-                float cardNoise = (5 - _difficulty) * 3f;
                 var affordable = _opponent.Hand
                     .Select((c, i) => (c, i))
                     .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
-                                && SpellHasValidTarget(x.c, strict: true))
-                    .OrderByDescending(x => x.c.mana_cost + (_rng.NextDouble() * 2 - 1) * cardNoise)
+                                && SpellHasValidTarget(x.c, strict: false))
+                    .OrderByDescending(x => x.c.mana_cost)
                     .ToList();
-
-                // Strict filtreden çıkan kart yoksa, heal verimliliği görmezden gelerek dene
-                if (affordable.Count == 0)
-                    affordable = _opponent.Hand
-                        .Select((c, i) => (c, i))
-                        .Where(x => x.c.mana_cost <= _opponent.Mana && x.c.CardType != CardType.Weapon
-                                    && SpellHasValidTarget(x.c, strict: false))
-                        .OrderByDescending(x => x.c.mana_cost + (_rng.NextDouble() * 2 - 1) * cardNoise)
-                        .ToList();
 
                 if (affordable.Count > 0)
                 {
@@ -471,32 +461,18 @@ namespace ForgeOfMagic.Core
                 // Attacking removes shadow from attacker
                 minion.Shadow = false;
 
-                // Target selection: guard forces targeting; otherwise pick best-scored minion
+                // Target selection: guard forces targeting; otherwise best MinionAttackScore, else hero
                 var guardTargets = _player.Board.Where(m => m.Taunt && !m.Shadow && m.Health > 0).ToList();
                 var allMinions   = guardTargets.Count > 0
                     ? guardTargets
                     : _player.Board.Where(m => !m.Shadow && m.Health > 0).ToList();
 
-                // Lethal kontrolü: difficulty'ye göre hero'yu öldürebiliyorsak face git
-                bool lethalAvailable = guardTargets.Count == 0 &&
-                    _opponent.Board.Where(m => !m.IsFrozen && m.Attack > 0)
-                                   .Sum(m => m.Attack) >= _player.Health + _player.Armor;
-                float lethalProb = DiffCoeff; // level1=0%, level5=100%
-                bool goLethal = lethalAvailable && _rng.NextDouble() < lethalProb;
-
-                // Lethal varsa veya düşük difficulty'de bazen face'e git
-                float faceChance = (5 - _difficulty) * 0.15f;
-                bool goFace = goLethal ||
-                              (guardTargets.Count == 0 && allMinions.Count > 0 && _rng.NextDouble() < faceChance);
-
                 BoardMinion bestTarget = null;
-                if (!goFace)
                 {
-                    int attackNoise = (5 - _difficulty) * 8;
-                    int bestScore  = int.MinValue;
+                    int bestScore = int.MinValue;
                     foreach (var candidate in allMinions)
                     {
-                        int s = MinionAttackScore(minion, candidate) + (_rng.Next(-attackNoise, attackNoise + 1));
+                        int s = MinionAttackScore(minion, candidate);
                         if (s > bestScore) { bestScore = s; bestTarget = candidate; }
                     }
                 }
