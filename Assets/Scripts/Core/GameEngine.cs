@@ -1183,14 +1183,15 @@ namespace ForgeOfMagic.Core
         // + saldırganın toplam hasarı
         static int MinionAttackScore(BoardMinion attacker, BoardMinion target)
         {
-            bool targetDies    = target.Health  <= attacker.Attack;
+            bool hasAegis      = target.DivineShield;
+            int  effectiveHp   = hasAegis ? 0 : target.Health;   // aegis: hasar health'e gitmiyor
+            bool targetDies    = !hasAegis && target.Health <= attacker.Attack;
             bool attackerLives = attacker.Health > target.Attack;
 
-            int score = target.Attack;
-            score -= Math.Abs(target.Health - attacker.Attack);
+            int score = hasAegis ? 0 : target.Attack;             // aegis: tehdit ortadan kalkmıyor
+            score -= Math.Abs(effectiveHp - attacker.Attack);     // aegis: |0-atk| → tam ceza
             if (targetDies)    score += target.Attack;
             if (attackerLives) score += attacker.Health;
-            score += attacker.Attack;
             return score;
         }
 
