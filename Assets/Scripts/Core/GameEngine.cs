@@ -505,7 +505,7 @@ namespace ForgeOfMagic.Core
                     .OrderBy(m => m.Attack)
                     .ToList();
 
-                // Compute combinatorial attack plan for this pass
+                // Compute combinatorial attack plan for this pass — try both orderings, pick best
                 var simPlayerBoard = _player.Board
                     .FindAll(m => !m.Shadow && m.Health > 0)
                     .ConvertAll(m => SimMinion.FromBoard(m));
@@ -517,7 +517,27 @@ namespace ForgeOfMagic.Core
                 };
                 var planAssignment = new string[eligible.Count];
                 if (eligible.Count > 0)
-                    BuildAttackPlan(eligible, 0, simPlayerBoard, heroSim, planAssignment);
+                {
+                    // Low→high order (current eligible order)
+                    var planLow  = new string[eligible.Count];
+                    int scoreLow = BuildAttackPlan(eligible, 0, simPlayerBoard, heroSim, planLow);
+
+                    // High→low order
+                    var eligibleHigh = eligible.OrderByDescending(m => m.Attack).ToList();
+                    var planHigh     = new string[eligible.Count];
+                    int scoreHigh    = BuildAttackPlan(eligibleHigh, 0, simPlayerBoard, heroSim, planHigh);
+
+                    // Pick best; if high wins, reorder eligible to match
+                    if (scoreHigh > scoreLow)
+                    {
+                        eligible = eligibleHigh;
+                        Array.Copy(planHigh, planAssignment, planAssignment.Length);
+                    }
+                    else
+                    {
+                        Array.Copy(planLow, planAssignment, planAssignment.Length);
+                    }
+                }
 
                 foreach (var minion in eligible)
                 {
