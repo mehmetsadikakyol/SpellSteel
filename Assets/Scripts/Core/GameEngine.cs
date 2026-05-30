@@ -1192,8 +1192,10 @@ namespace ForgeOfMagic.Core
 
             int score = hasAegis ? 0 : target.Attack;             // aegis: tehdit ortadan kalkmıyor
             score -= Math.Abs(effectiveHp - attacker.Attack);     // aegis: |0-atk| → tam ceza
-            if (targetDies)    score += target.Attack;
-            if (attackerLives) score += attacker.Health;
+            if (targetDies)                   score += target.Attack;
+            if (targetDies && target.Frenzy)  score += target.Attack;       // frenzy minyonu öldürmek ekstra değerli
+            if (targetDies && target.Card.HasAbility("lifesteal")) score += target.Attack / 2; // lifesteal minyonu öldürmek ekstra değerli
+            if (attackerLives)                score += attacker.Health;
             return score;
         }
 

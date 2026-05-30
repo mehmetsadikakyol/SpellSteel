@@ -66,6 +66,7 @@ namespace ForgeOfMagic.Board
         AudioSource      _bgSource;
         BgMusicEntry[]   _bgShuffled;
         int              _bgIndex;
+        Coroutine        _bgMusicCoroutine;
         public AudioClip   minionAttackClip;
         public AudioClip   minionHitClip;
         public AudioClip   spellDamageClip;
@@ -789,7 +790,7 @@ namespace ForgeOfMagic.Board
 
             _bgShuffled = Shuffle(backgroundMusic);
             _bgIndex    = 0;
-            StartCoroutine(BgMusicLoop());
+            _bgMusicCoroutine = StartCoroutine(BgMusicLoop());
         }
 
         IEnumerator BgMusicLoop()
@@ -855,7 +856,8 @@ namespace ForgeOfMagic.Board
             var snap = GameManager.Instance?.CurrentSnapshot;
             if (snap?.Status != "finished") return;
             _gameOverSoundPlayed = true;
-            if (_bgSource != null) { _bgSource.Stop(); StopCoroutine(nameof(BgMusicLoop)); }
+            if (_bgSource != null) _bgSource.Stop();
+            if (_bgMusicCoroutine != null) { StopCoroutine(_bgMusicCoroutine); _bgMusicCoroutine = null; }
             var clip = snap.Winner == "player" ? victoryClip : defeatClip;
             if (clip != null) audioSource.PlayOneShot(clip);
         }
