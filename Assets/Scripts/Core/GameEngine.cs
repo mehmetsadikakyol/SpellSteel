@@ -500,8 +500,10 @@ namespace ForgeOfMagic.Core
             do
             {
                 anyAttackedThisPass = false;
-                var eligible = _opponent.Board.FindAll(m =>
-                    m.AttacksThisTurn < m.MaxAttacks && !m.IsFrozen && m.Attack > 0);
+                var eligible = _opponent.Board
+                    .FindAll(m => m.AttacksThisTurn < m.MaxAttacks && !m.IsFrozen && m.Attack > 0)
+                    .OrderBy(m => m.Attack)
+                    .ToList();
                 foreach (var minion in eligible)
                 {
                 if (!_opponent.Board.Contains(minion)) { Log($"[OppTurn] SKIP {minion.Card.name}({minion.InstanceId}) — already dead (not on board)"); continue; }
