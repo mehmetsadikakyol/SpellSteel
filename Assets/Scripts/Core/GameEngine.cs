@@ -745,6 +745,16 @@ namespace ForgeOfMagic.Core
                     int healAmt = ab.value > 0 ? ab.value : 1;
                     if (missing < healAmt * 0.75f) return false;
                 }
+
+                // Mass heal verimliliği: tüm minyonlara heal — toplam potansiyelin %75'i sağlanamıyorsa oynama
+                if (strict && (ab.type == "heal" || ab.type == "restore_health") && ab.target == "all_friendly"
+                    && _opponent.Board.Count > 0)
+                {
+                    int healAmt   = ab.value > 0 ? ab.value : 1;
+                    int maxTotal  = healAmt * _opponent.Board.Count;
+                    int actualTotal = _opponent.Board.Sum(m => Math.Min(healAmt, m.Card.base_health - m.Health));
+                    if (actualTotal < maxTotal * 0.75f) return false;
+                }
             }
             return true;
         }
