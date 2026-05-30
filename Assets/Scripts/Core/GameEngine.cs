@@ -504,6 +504,21 @@ namespace ForgeOfMagic.Core
                     .FindAll(m => m.AttacksThisTurn < m.MaxAttacks && !m.IsFrozen && m.Attack > 0)
                     .OrderBy(m => m.Attack)
                     .ToList();
+
+                // Compute combinatorial attack plan for this pass
+                var simPlayerBoard = _player.Board
+                    .FindAll(m => !m.Shadow && m.Health > 0)
+                    .ConvertAll(m => SimMinion.FromBoard(m));
+                var heroSim = new SimMinion
+                {
+                    InstanceId = "hero",
+                    Attack     = 2,
+                    Health     = _player.Health + _player.Armor,
+                };
+                var planAssignment = new string[eligible.Count];
+                if (eligible.Count > 0)
+                    BuildAttackPlan(eligible, 0, simPlayerBoard, heroSim, planAssignment);
+
                 foreach (var minion in eligible)
                 {
                 if (!_opponent.Board.Contains(minion)) { Log($"[OppTurn] SKIP {minion.Card.name}({minion.InstanceId}) — already dead (not on board)"); continue; }
@@ -513,7 +528,7 @@ namespace ForgeOfMagic.Core
                 // Attacking removes shadow from attacker
                 minion.Shadow = false;
 
-                // Target selection: guard forces targeting; otherwise best MinionAttackScore, else hero
+                // Target selection: guard forces targeting; otherwise combinatorial plan, else hero
                 var guardTargets = _player.Board.Where(m => m.Taunt && !m.Shadow && m.Health > 0).ToList();
                 var allMinions   = guardTargets.Count > 0
                     ? guardTargets
@@ -527,11 +542,23 @@ namespace ForgeOfMagic.Core
                 BoardMinion bestTarget = null;
                 if (!lethalAvailable)
                 {
-                    int bestScore = int.MinValue;
-                    foreach (var candidate in allMinions)
+                    // Use precomputed plan; fall back to greedy if plan target no longer on board
+                    int    attackerIdx = eligible.IndexOf(minion);
+                    string plannedId   = (attackerIdx >= 0 && attackerIdx < planAssignment.Length)
+                        ? planAssignment[attackerIdx] : null;
+
+                    if (plannedId != null && plannedId != "hero")
+                        bestTarget = allMinions.Find(m => m.InstanceId == plannedId);
+
+                    // Fallback: planned target gone, or plan says face but guards exist
+                    if (bestTarget == null && allMinions.Count > 0)
                     {
-                        int s = MinionAttackScore(minion, candidate);
-                        if (s > bestScore) { bestScore = s; bestTarget = candidate; }
+                        int bestScore = int.MinValue;
+                        foreach (var candidate in allMinions)
+                        {
+                            int s = MinionAttackScore(minion, candidate);
+                            if (s > bestScore) { bestScore = s; bestTarget = candidate; }
+                        }
                     }
                 }
 
@@ -1186,17 +1213,134 @@ namespace ForgeOfMagic.Core
         static int MinionAttackScore(BoardMinion attacker, BoardMinion target)
         {
             bool hasAegis      = target.DivineShield;
-            int  effectiveHp   = hasAegis ? 0 : target.Health;   // aegis: hasar health'e gitmiyor
+            int  effectiveHp   = hasAegis ? 0 : target.Health;
             bool targetDies    = !hasAegis && target.Health <= attacker.Attack;
             bool attackerLives = attacker.Health > target.Attack;
 
-            int score = hasAegis ? 0 : target.Attack;             // aegis: tehdit ortadan kalkmıyor
-            score -= Math.Abs(effectiveHp - attacker.Attack);     // aegis: |0-atk| → tam ceza
+            int score = hasAegis ? 0 : target.Attack;
+            score -= Math.Abs(effectiveHp - attacker.Attack);
             if (targetDies)                   score += target.Attack;
-            if (targetDies && target.Frenzy)  score += target.Attack;       // frenzy minyonu öldürmek ekstra değerli
-            if (targetDies && target.Card.HasAbility("lifesteal")) score += target.Attack / 2; // lifesteal minyonu öldürmek ekstra değerli
+            if (targetDies && target.Frenzy)  score += target.Attack;
+            if (targetDies && target.Card.HasAbility("lifesteal")) score += target.Attack / 2;
             if (attackerLives)                score += attacker.Health;
             return score;
+        }
+
+        // ── Combinatorial attack planning ────────────────────────────────────────
+
+        struct SimMinion
+        {
+            public string InstanceId;
+            public int    Attack;
+            public int    Health;
+            public bool   DivineShield;
+            public bool   Frenzy;
+            public bool   Lifesteal;
+            public bool   Taunt;
+            public bool   Shadow;
+
+            public static SimMinion FromBoard(BoardMinion m) => new SimMinion
+            {
+                InstanceId   = m.InstanceId,
+                Attack       = m.Attack,
+                Health       = m.Health,
+                DivineShield = m.DivineShield,
+                Frenzy       = m.Frenzy,
+                Lifesteal    = m.Card.HasAbility("lifesteal"),
+                Taunt        = m.Taunt,
+                Shadow       = m.Shadow,
+            };
+        }
+
+        static int SimScore(BoardMinion attacker, SimMinion target)
+        {
+            bool hasAegis    = target.DivineShield;
+            int  effectiveHp = hasAegis ? 0 : target.Health;
+            bool targetDies  = !hasAegis && target.Health <= attacker.Attack;
+            bool attackerLives = attacker.Health > target.Attack;
+            int score = hasAegis ? 0 : target.Attack;
+            score -= Math.Abs(effectiveHp - attacker.Attack);
+            if (targetDies)                    score += target.Attack;
+            if (targetDies && target.Frenzy)   score += target.Attack;
+            if (targetDies && target.Lifesteal) score += target.Attack / 2;
+            if (attackerLives)                 score += attacker.Health;
+            return score;
+        }
+
+        // Simulate one hit: pops aegis or removes dead minion. Hero is never removed.
+        static List<SimMinion> SimHit(List<SimMinion> board, int attackerAtk, SimMinion target)
+        {
+            if (target.InstanceId == "hero") return board;
+            int idx = board.FindIndex(m => m.InstanceId == target.InstanceId);
+            if (idx < 0) return board;
+            var m    = board[idx];
+            var next = new List<SimMinion>(board);
+            if (m.DivineShield)
+            {
+                next[idx] = new SimMinion
+                {
+                    InstanceId = m.InstanceId, Attack = m.Attack, Health = m.Health,
+                    DivineShield = false, Frenzy = m.Frenzy, Lifesteal = m.Lifesteal,
+                    Taunt = m.Taunt, Shadow = m.Shadow,
+                };
+            }
+            else if (m.Health <= attackerAtk)
+            {
+                next.RemoveAt(idx);
+            }
+            return next;
+        }
+
+        // Fills assignment[idx..] with best target IDs; returns best total score.
+        static int BuildAttackPlan(
+            List<BoardMinion> attackers, int idx,
+            List<SimMinion> simBoard, SimMinion heroSim,
+            string[] assignment)
+        {
+            if (idx == attackers.Count) return 0;
+
+            var  attacker = attackers[idx];
+            var  guards   = simBoard.FindAll(m => m.Taunt && !m.Shadow);
+            bool noGuards = guards.Count == 0;
+
+            var candidates = new List<SimMinion>();
+            if (!noGuards)
+                candidates.AddRange(guards);
+            else
+            {
+                candidates.AddRange(simBoard.FindAll(m => !m.Shadow));
+                candidates.Add(heroSim);
+            }
+
+            if (candidates.Count == 0)
+            {
+                assignment[idx] = "hero";
+                return BuildAttackPlan(attackers, idx + 1, simBoard, heroSim, assignment);
+            }
+
+            int    bestScore    = int.MinValue;
+            string bestTargetId = "hero";
+            var    bestSubPlan  = new string[assignment.Length];
+
+            foreach (var target in candidates)
+            {
+                var nextBoard  = SimHit(simBoard, attacker.Attack, target);
+                var subPlan    = new string[assignment.Length];
+                int childScore = BuildAttackPlan(attackers, idx + 1, nextBoard, heroSim, subPlan);
+                int total      = SimScore(attacker, target) + childScore;
+                if (total > bestScore)
+                {
+                    bestScore    = total;
+                    bestTargetId = target.InstanceId;
+                    Array.Copy(subPlan, bestSubPlan, assignment.Length);
+                }
+            }
+
+            assignment[idx] = bestTargetId;
+            for (int i = idx + 1; i < assignment.Length; i++)
+                assignment[i] = bestSubPlan[i];
+
+            return bestScore;
         }
 
         void TriggerDirges(List<BoardMinion> dead, InternalPlayer enemy)
