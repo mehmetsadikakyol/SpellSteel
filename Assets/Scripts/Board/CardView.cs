@@ -205,6 +205,12 @@ namespace ForgeOfMagic.Board
             BoardController.Instance?.UpdateGlows();
         }
 
+        public void SetScaleImmediate(float s)
+        {
+            StopAllCoroutines();
+            if (_rt != null) _rt.localScale = new Vector3(s, s, 1f);
+        }
+
         void AnimateScale(Vector3 target)
         {
             StopAllCoroutines();

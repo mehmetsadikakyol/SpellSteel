@@ -100,7 +100,7 @@ namespace ForgeOfMagic.Board
 
         bool            _mulliganPanelReady = false;
         HashSet<int>    _mulliganSelected   = new();
-        List<(GameObject go, Image frame)> _mulliganCards = new();
+        List<(GameObject go, GameObject overlay)> _mulliganCards = new();
 
         public static BoardController Instance { get; private set; }
 
@@ -1019,6 +1019,7 @@ namespace ForgeOfMagic.Board
         {
             if (mulliganPanel == null) return;
             mulliganPanel.SetActive(true);
+            SetFullScreenDim(0.9f);
             if (_mulliganPanelReady) return;
             _mulliganPanelReady = true;
             _mulliganSelected.Clear();
@@ -1029,15 +1030,70 @@ namespace ForgeOfMagic.Board
             if (mulliganCardZone != null)
             {
                 foreach (Transform ch in mulliganCardZone) Destroy(ch.gameObject);
+                float baseW = handLayout != null ? handLayout.cardWidth  : 120f;
+                float baseH = handLayout != null ? handLayout.cardHeight : 160f;
+                const float Scale = 1.8f;
+
                 for (int i = 0; i < snap.Player.Hand.Count; i++)
                 {
                     int idx = i;
                     var go  = Instantiate(cardPrefab, mulliganCardZone);
-                    var cv  = go.GetComponent<CardView>();
+
+                    // HorizontalLayoutGroup'un spacing'i doğru hesaplaması için
+                    var le = go.AddComponent<LayoutElement>();
+                    le.preferredWidth  = baseW * Scale;
+                    le.preferredHeight = baseH * Scale;
+
+                    var cv = go.GetComponent<CardView>();
                     cv?.Setup(snap.Player.Hand[i], i);
+                    // Setup içindeki AnimateScale(Vector3.one) coroutine'ini iptal edip scale'i uygula
+                    cv?.SetScaleImmediate(Scale);
                     cv?.cardButton?.onClick.RemoveAllListeners();
-                    Image frame = cv?.cardFrame;
-                    _mulliganCards.Add((go, frame));
+
+                    // X overlay — başta gizli, seçilince gösterilir
+                    var overlayGO = new GameObject("CrossOverlay");
+                    overlayGO.transform.SetParent(go.transform, false);
+                    var overlayRT = overlayGO.AddComponent<RectTransform>();
+                    overlayRT.anchorMin = Vector2.zero;
+                    overlayRT.anchorMax = Vector2.one;
+                    overlayRT.offsetMin = Vector2.zero;
+                    overlayRT.offsetMax = Vector2.zero;
+                    var overlayImg = overlayGO.AddComponent<Image>();
+                    overlayImg.color = new Color(0f, 0f, 0f, 0.72f);
+
+                    var crossGO = new GameObject("CrossText");
+                    crossGO.transform.SetParent(overlayGO.transform, false);
+                    var crossRT = crossGO.AddComponent<RectTransform>();
+                    crossRT.anchorMin = Vector2.zero;
+                    crossRT.anchorMax = Vector2.one;
+                    crossRT.offsetMin = Vector2.zero;
+                    crossRT.offsetMax = Vector2.zero;
+                    // Drop shadow katmanı (arkada, offset ile) — sibling 0'a alınır ki crossGO'nun altında kalsın
+                    var shadowGO  = new GameObject("CrossShadow");
+                    shadowGO.transform.SetParent(overlayGO.transform, false);
+                    shadowGO.transform.SetSiblingIndex(0);
+                    var shadowRT  = shadowGO.AddComponent<RectTransform>();
+                    shadowRT.anchorMin  = Vector2.zero;
+                    shadowRT.anchorMax  = Vector2.one;
+                    shadowRT.offsetMin  = new Vector2(10f, -10f);
+                    shadowRT.offsetMax  = new Vector2(10f, -10f);
+                    var shadowTMP = shadowGO.AddComponent<TextMeshProUGUI>();
+                    shadowTMP.text      = "X";
+                    shadowTMP.fontSize  = baseH * 0.45f * 1.25f * 1.25f;
+                    shadowTMP.fontStyle = FontStyles.Bold;
+                    shadowTMP.alignment = TextAlignmentOptions.Center;
+                    shadowTMP.color     = new Color(0f, 0f, 0f, 0.78f);
+
+                    var crossTMP = crossGO.AddComponent<TextMeshProUGUI>();
+                    crossTMP.text      = "X";
+                    crossTMP.fontSize  = baseH * 0.45f * 1.25f * 1.25f;
+                    crossTMP.fontStyle = FontStyles.Bold;
+                    crossTMP.alignment = TextAlignmentOptions.Center;
+                    crossTMP.color     = new Color(1f, 0.22f, 0.22f, 1f);
+
+                    overlayGO.SetActive(false);
+                    _mulliganCards.Add((go, overlayGO));
+
                     var btn = cv?.cardButton ?? go.GetComponent<Button>();
                     btn?.onClick.AddListener(() => ToggleMulliganCard(idx));
                 }
@@ -1053,16 +1109,16 @@ namespace ForgeOfMagic.Board
         void ToggleMulliganCard(int idx)
         {
             if (idx < 0 || idx >= _mulliganCards.Count) return;
-            var frame = _mulliganCards[idx].frame;
+            var overlay = _mulliganCards[idx].overlay;
             if (_mulliganSelected.Contains(idx))
             {
                 _mulliganSelected.Remove(idx);
-                if (frame != null) frame.color = Color.white;
+                overlay?.SetActive(false);
             }
             else
             {
                 _mulliganSelected.Add(idx);
-                if (frame != null) frame.color = new Color(0.35f, 0.35f, 0.35f, 1f);
+                overlay?.SetActive(true);
             }
         }
 
@@ -1074,6 +1130,7 @@ namespace ForgeOfMagic.Board
         void HideMulliganPanel()
         {
             if (mulliganPanel != null) mulliganPanel.SetActive(false);
+            SetFullScreenDim(0f);
         }
 
         void Refresh(GameSnapshot snap)
