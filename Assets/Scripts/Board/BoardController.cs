@@ -1649,6 +1649,7 @@ namespace ForgeOfMagic.Board
                     int mIdx = prevBoardCount + i;
                     var mCard = mIdx < preAttackBoard.Count ? preAttackBoard[mIdx]?.Card : null;
                     PlayCardPlaceSound(mCard);
+                    PlayCardSpecificSound(mCard);
                     var flyGO  = new GameObject("OppFlyCard");
                     flyGO.transform.SetParent(canvas.transform, false);
                     flyGO.transform.SetAsLastSibling();
