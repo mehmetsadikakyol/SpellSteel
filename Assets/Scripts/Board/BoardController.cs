@@ -1898,6 +1898,7 @@ namespace ForgeOfMagic.Board
 
                     // Hero power butonunu kısa flash ile göster
                     opponentHeroView?.FlashGlow(SaberPreset.SpellBuff, 0.6f);
+                    PlayHeroPowerSound(snap.Opponent.Hero?.hero_power);
 
                     // Damage tipi: player minyonu veya hero'ya badge göster
                     if (!string.IsNullOrEmpty(ev.TargetId))
