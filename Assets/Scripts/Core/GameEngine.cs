@@ -50,6 +50,7 @@ namespace ForgeOfMagic.Core
         Dictionary<string, CardData> _cardRegistry             = new();
         bool                         _heroPowerUsedThisTurn         = false;
         bool                         _opponentHeroPowerUsedThisTurn = false;
+        bool                         _isMulliganPhase               = true;
 
         static readonly System.Random _rng = new();
 
@@ -101,6 +102,24 @@ namespace ForgeOfMagic.Core
             for (int i = 0; i < 3; i++) DrawCard(_player);
             for (int i = 0; i < 4; i++) DrawCard(_opponent);
 
+            // CPU mulligan: replace cards with mana_cost > 4 with random deck cards
+            var oppDeckList = new List<CardData>(_opponent.Deck);
+            _opponent.Deck.Clear();
+            var availPos = Enumerable.Range(0, oppDeckList.Count).ToList();
+            for (int i = 0; i < _opponent.Hand.Count; i++)
+            {
+                if (_opponent.Hand[i].mana_cost > 4 && availPos.Count > 0)
+                {
+                    int pick = _rng.Next(availPos.Count);
+                    int pos  = availPos[pick];
+                    availPos.RemoveAt(pick);
+                    var tmp            = _opponent.Hand[i];
+                    _opponent.Hand[i]  = oppDeckList[pos];
+                    oppDeckList[pos]   = tmp;
+                }
+            }
+            foreach (var c in oppDeckList) _opponent.Deck.Enqueue(c);
+
             string playerHandDesc = string.Join(", ", _player.Hand.Select(c => $"{c.name}(mana={c.mana_cost} atk={c.attack} hp={c.health})"));
             Log($"[GameStart] PLAYER starting hand ({_player.Hand.Count} cards): {playerHandDesc}");
             Log($"[GameStart] OPPONENT starting hand: {_opponent.Hand.Count} cards (hidden)");
@@ -112,6 +131,7 @@ namespace ForgeOfMagic.Core
 
         public GameSnapshot Snapshot() => new()
         {
+            IsMulliganPhase = _isMulliganPhase,
             Player = new PlayerSnapshot
             {
                 Hero      = _player.Hero,
@@ -154,6 +174,36 @@ namespace ForgeOfMagic.Core
             RegenHeals                        = new Dictionary<string, int>(_regenHeals),
             OpponentRegenHeals                = new Dictionary<string, int>(_opponentRegenHeals),
         };
+
+        // Player seçtiği el kartlarını desteden rastgele kartlarla değiştirir; mulligan aşamasını kapatır.
+        public GameSnapshot Mulligan(List<int> handIndicesToReplace)
+        {
+            if (!_isMulliganPhase) return Snapshot();
+            _isMulliganPhase = false;
+
+            if (handIndicesToReplace != null && handIndicesToReplace.Count > 0 && _player.Deck.Count > 0)
+            {
+                var deckList  = new List<CardData>(_player.Deck);
+                _player.Deck.Clear();
+                var availPos  = Enumerable.Range(0, deckList.Count).ToList();
+
+                foreach (int handIdx in handIndicesToReplace.Where(i => i >= 0 && i < _player.Hand.Count).Distinct())
+                {
+                    if (availPos.Count == 0) break;
+                    int pick         = _rng.Next(availPos.Count);
+                    int pos          = availPos[pick];
+                    availPos.RemoveAt(pick);
+                    var tmp          = _player.Hand[handIdx];
+                    _player.Hand[handIdx] = deckList[pos];
+                    deckList[pos]    = tmp;
+                }
+
+                foreach (var c in deckList) _player.Deck.Enqueue(c);
+            }
+
+            Log($"[Mulligan] Player replaced {handIndicesToReplace?.Count ?? 0} card(s). New hand: {string.Join(", ", _player.Hand.Select(c => c.name))}");
+            return Snapshot();
+        }
 
         public bool CanUseHeroPower()
         {

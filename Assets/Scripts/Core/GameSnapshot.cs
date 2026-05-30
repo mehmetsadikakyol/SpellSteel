@@ -65,6 +65,7 @@ namespace ForgeOfMagic.Core
 
     public class GameSnapshot
     {
+        public bool                 IsMulliganPhase            { get; set; }
         public PlayerSnapshot       Player                     { get; set; }
         public OpponentSnapshot     Opponent                   { get; set; }
         public string               Active                     { get; set; }  // "player" | "opponent"

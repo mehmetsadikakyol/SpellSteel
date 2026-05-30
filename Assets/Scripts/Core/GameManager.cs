@@ -209,6 +209,12 @@ namespace ForgeOfMagic.Core
             Publish(snap);
         }
 
+        public void SubmitMulligan(List<int> indices)
+        {
+            if (_engine == null) return;
+            Publish(_engine.Mulligan(indices));
+        }
+
         public void RestartGame() => LoadAndStartGame();
 
         // ── Queries ──────────────────────────────────────

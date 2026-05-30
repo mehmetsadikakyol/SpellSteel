@@ -92,6 +92,16 @@ namespace ForgeOfMagic.Board
         public GameObject cardPrefab;
         public GameObject minionPrefab;
 
+        [Header("Mulligan")]
+        public GameObject      mulliganPanel;
+        public Transform       mulliganCardZone;
+        public Button          mulliganConfirmButton;
+        public TextMeshProUGUI mulliganTitleText;
+
+        bool            _mulliganPanelReady = false;
+        HashSet<int>    _mulliganSelected   = new();
+        List<(GameObject go, Image frame)> _mulliganCards = new();
+
         public static BoardController Instance { get; private set; }
 
         public bool IsHeroPowerTargeting => _heroPowerTargeting;
@@ -1005,12 +1015,81 @@ namespace ForgeOfMagic.Board
 
         // ── Refresh ──────────────────────────────────────
 
+        void ShowMulliganPanel(GameSnapshot snap)
+        {
+            if (mulliganPanel == null) return;
+            mulliganPanel.SetActive(true);
+            if (_mulliganPanelReady) return;
+            _mulliganPanelReady = true;
+            _mulliganSelected.Clear();
+            _mulliganCards.Clear();
+
+            if (mulliganTitleText != null) mulliganTitleText.text = "Choose cards to replace";
+
+            if (mulliganCardZone != null)
+            {
+                foreach (Transform ch in mulliganCardZone) Destroy(ch.gameObject);
+                for (int i = 0; i < snap.Player.Hand.Count; i++)
+                {
+                    int idx = i;
+                    var go  = Instantiate(cardPrefab, mulliganCardZone);
+                    var cv  = go.GetComponent<CardView>();
+                    cv?.Setup(snap.Player.Hand[i], i);
+                    cv?.cardButton?.onClick.RemoveAllListeners();
+                    Image frame = cv?.cardFrame;
+                    _mulliganCards.Add((go, frame));
+                    var btn = cv?.cardButton ?? go.GetComponent<Button>();
+                    btn?.onClick.AddListener(() => ToggleMulliganCard(idx));
+                }
+            }
+
+            if (mulliganConfirmButton != null)
+            {
+                mulliganConfirmButton.onClick.RemoveAllListeners();
+                mulliganConfirmButton.onClick.AddListener(ConfirmMulligan);
+            }
+        }
+
+        void ToggleMulliganCard(int idx)
+        {
+            if (idx < 0 || idx >= _mulliganCards.Count) return;
+            var frame = _mulliganCards[idx].frame;
+            if (_mulliganSelected.Contains(idx))
+            {
+                _mulliganSelected.Remove(idx);
+                if (frame != null) frame.color = Color.white;
+            }
+            else
+            {
+                _mulliganSelected.Add(idx);
+                if (frame != null) frame.color = new Color(0.35f, 0.35f, 0.35f, 1f);
+            }
+        }
+
+        void ConfirmMulligan()
+        {
+            GameManager.Instance.SubmitMulligan(new List<int>(_mulliganSelected));
+        }
+
+        void HideMulliganPanel()
+        {
+            if (mulliganPanel != null) mulliganPanel.SetActive(false);
+        }
+
         void Refresh(GameSnapshot snap)
         {
             if (snap == null) return;
 
             playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+
+            if (snap.IsMulliganPhase)
+            {
+                ShowMulliganPanel(snap);
+                return;
+            }
+
+            HideMulliganPanel();
 
             // Hero power setup — her refresh'te çağrılır; null hero_power için method içi guard var
             playerHeroView?.SetupHeroPower(snap.Player.Hero?.hero_power, interactable: false);
