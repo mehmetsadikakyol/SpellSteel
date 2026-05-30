@@ -100,7 +100,7 @@ namespace ForgeOfMagic.Board
 
         bool            _mulliganPanelReady = false;
         HashSet<int>    _mulliganSelected   = new();
-        List<(GameObject go, GameObject overlay)> _mulliganCards = new();
+        List<(GameObject go, GameObject cross, Image artImage)> _mulliganCards = new();
 
         public static BoardController Instance { get; private set; }
 
@@ -1050,33 +1050,23 @@ namespace ForgeOfMagic.Board
                     cv?.SetScaleImmediate(Scale);
                     cv?.cardButton?.onClick.RemoveAllListeners();
 
-                    // X overlay — başta gizli, seçilince gösterilir
-                    var overlayGO = new GameObject("CrossOverlay");
-                    overlayGO.transform.SetParent(go.transform, false);
-                    var overlayRT = overlayGO.AddComponent<RectTransform>();
-                    overlayRT.anchorMin = Vector2.zero;
-                    overlayRT.anchorMax = Vector2.one;
-                    overlayRT.offsetMin = Vector2.zero;
-                    overlayRT.offsetMax = Vector2.zero;
-                    var overlayImg = overlayGO.AddComponent<Image>();
-                    overlayImg.color = new Color(0f, 0f, 0f, 0.72f);
+                    // X işareti container — siyah arka plan yok, sadece metin
+                    var crossContainer = new GameObject("CrossContainer");
+                    crossContainer.transform.SetParent(go.transform, false);
+                    var ccRT = crossContainer.AddComponent<RectTransform>();
+                    ccRT.anchorMin = Vector2.zero;
+                    ccRT.anchorMax = Vector2.one;
+                    ccRT.offsetMin = Vector2.zero;
+                    ccRT.offsetMax = Vector2.zero;
 
-                    var crossGO = new GameObject("CrossText");
-                    crossGO.transform.SetParent(overlayGO.transform, false);
-                    var crossRT = crossGO.AddComponent<RectTransform>();
-                    crossRT.anchorMin = Vector2.zero;
-                    crossRT.anchorMax = Vector2.one;
-                    crossRT.offsetMin = Vector2.zero;
-                    crossRT.offsetMax = Vector2.zero;
-                    // Drop shadow katmanı (arkada, offset ile) — sibling 0'a alınır ki crossGO'nun altında kalsın
-                    var shadowGO  = new GameObject("CrossShadow");
-                    shadowGO.transform.SetParent(overlayGO.transform, false);
+                    var shadowGO = new GameObject("CrossShadow");
+                    shadowGO.transform.SetParent(crossContainer.transform, false);
                     shadowGO.transform.SetSiblingIndex(0);
-                    var shadowRT  = shadowGO.AddComponent<RectTransform>();
-                    shadowRT.anchorMin  = Vector2.zero;
-                    shadowRT.anchorMax  = Vector2.one;
-                    shadowRT.offsetMin  = new Vector2(10f, -10f);
-                    shadowRT.offsetMax  = new Vector2(10f, -10f);
+                    var shadowRT = shadowGO.AddComponent<RectTransform>();
+                    shadowRT.anchorMin = Vector2.zero;
+                    shadowRT.anchorMax = Vector2.one;
+                    shadowRT.offsetMin = new Vector2(10f, -10f);
+                    shadowRT.offsetMax = new Vector2(10f, -10f);
                     var shadowTMP = shadowGO.AddComponent<TextMeshProUGUI>();
                     shadowTMP.text      = "X";
                     shadowTMP.fontSize  = baseH * 0.45f * 1.25f * 1.25f;
@@ -1084,6 +1074,13 @@ namespace ForgeOfMagic.Board
                     shadowTMP.alignment = TextAlignmentOptions.Center;
                     shadowTMP.color     = new Color(0f, 0f, 0f, 0.78f);
 
+                    var crossGO = new GameObject("CrossText");
+                    crossGO.transform.SetParent(crossContainer.transform, false);
+                    var crossRT = crossGO.AddComponent<RectTransform>();
+                    crossRT.anchorMin = Vector2.zero;
+                    crossRT.anchorMax = Vector2.one;
+                    crossRT.offsetMin = Vector2.zero;
+                    crossRT.offsetMax = Vector2.zero;
                     var crossTMP = crossGO.AddComponent<TextMeshProUGUI>();
                     crossTMP.text      = "X";
                     crossTMP.fontSize  = baseH * 0.45f * 1.25f * 1.25f;
@@ -1091,8 +1088,8 @@ namespace ForgeOfMagic.Board
                     crossTMP.alignment = TextAlignmentOptions.Center;
                     crossTMP.color     = new Color(1f, 0.22f, 0.22f, 1f);
 
-                    overlayGO.SetActive(false);
-                    _mulliganCards.Add((go, overlayGO));
+                    crossContainer.SetActive(false);
+                    _mulliganCards.Add((go, crossContainer, cv?.artImage));
 
                     var btn = cv?.cardButton ?? go.GetComponent<Button>();
                     btn?.onClick.AddListener(() => ToggleMulliganCard(idx));
@@ -1106,20 +1103,19 @@ namespace ForgeOfMagic.Board
             }
         }
 
+        static readonly Color MulliganTint   = new Color(0.4f, 0.4f, 0.4f, 1f);
+        static readonly Color MulliganNormal = Color.white;
+
         void ToggleMulliganCard(int idx)
         {
             if (idx < 0 || idx >= _mulliganCards.Count) return;
-            var overlay = _mulliganCards[idx].overlay;
-            if (_mulliganSelected.Contains(idx))
-            {
-                _mulliganSelected.Remove(idx);
-                overlay?.SetActive(false);
-            }
-            else
-            {
-                _mulliganSelected.Add(idx);
-                overlay?.SetActive(true);
-            }
+            bool selecting = !_mulliganSelected.Contains(idx);
+            if (selecting) _mulliganSelected.Add(idx); else _mulliganSelected.Remove(idx);
+
+            var (go, cross, artImage) = _mulliganCards[idx];
+            Color tint = selecting ? MulliganTint : MulliganNormal;
+            if (artImage != null) artImage.color = tint;
+            cross?.SetActive(selecting);
         }
 
         void ConfirmMulligan()
