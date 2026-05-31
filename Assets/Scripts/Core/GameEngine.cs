@@ -562,7 +562,7 @@ namespace ForgeOfMagic.Core
                 var heroSim = new SimMinion
                 {
                     InstanceId = "hero",
-                    Attack     = 2,
+                    Attack     = 0,
                     Health     = _player.Health + _player.Armor,
                 };
                 var planAssignment = new string[eligible.Count];
@@ -1335,17 +1335,23 @@ namespace ForgeOfMagic.Core
 
         static int SimScore(BoardMinion attacker, SimMinion target)
         {
+            if (target.InstanceId == "hero")
+            {
+                int score = attacker.Attack;
+                if (target.Health <= attacker.Attack) score += 20;
+                return score;
+            }
             bool hasAegis    = target.DivineShield;
             int  effectiveHp = hasAegis ? 0 : target.Health;
             bool targetDies  = !hasAegis && target.Health <= attacker.Attack;
             bool attackerLives = attacker.Health > target.Attack;
-            int score = hasAegis ? 0 : target.Attack;
-            score -= Math.Abs(effectiveHp - attacker.Attack);
-            if (targetDies)                    score += target.Attack;
-            if (targetDies && target.Frenzy)   score += target.Attack;
-            if (targetDies && target.Lifesteal) score += target.Attack / 2;
-            if (attackerLives)                 score += attacker.Health;
-            return score;
+            int s = hasAegis ? 0 : Math.Min(attacker.Attack, target.Health) * 2;
+            s -= Math.Abs(effectiveHp - attacker.Attack);
+            if (targetDies)                    s += target.Attack;
+            if (targetDies && target.Frenzy)   s += target.Attack;
+            if (targetDies && target.Lifesteal) s += target.Attack / 2;
+            if (attackerLives)                 s += attacker.Health;
+            return s;
         }
 
         // Simulate one hit: pops aegis or removes dead minion. Hero is never removed.
@@ -1403,12 +1409,37 @@ namespace ForgeOfMagic.Core
             string bestTargetId = "hero";
             var    bestSubPlan  = new string[assignment.Length];
 
+            bool hasFrenzySecond = attacker.Frenzy && attacker.AttacksThisTurn == 0;
+
             foreach (var target in candidates)
             {
                 var nextBoard  = SimHit(simBoard, attacker.Attack, target);
                 var subPlan    = new string[assignment.Length];
                 int childScore = BuildAttackPlan(attackers, idx + 1, nextBoard, heroSim, subPlan);
-                int total      = SimScore(attacker, target) + childScore;
+                int attackScore = SimScore(attacker, target);
+
+                if (hasFrenzySecond)
+                {
+                    int counterDamage   = target.InstanceId == "hero" ? 0 : target.Attack;
+                    bool attackerSurvives = attacker.Health > counterDamage;
+                    if (attackerSurvives)
+                    {
+                        var guards2 = nextBoard.FindAll(m => m.Taunt && !m.Shadow);
+                        var cands2  = guards2.Count > 0
+                            ? guards2
+                            : new List<SimMinion>(nextBoard.FindAll(m => !m.Shadow));
+                        cands2.Add(heroSim);
+                        int best2 = int.MinValue;
+                        foreach (var t2 in cands2)
+                        {
+                            int s2 = SimScore(attacker, t2);
+                            if (s2 > best2) best2 = s2;
+                        }
+                        if (best2 > int.MinValue) attackScore += best2;
+                    }
+                }
+
+                int total = attackScore + childScore;
                 if (total > bestScore)
                 {
                     bestScore    = total;
