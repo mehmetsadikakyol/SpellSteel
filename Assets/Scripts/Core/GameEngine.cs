@@ -620,8 +620,9 @@ namespace ForgeOfMagic.Core
                     if (plannedId != null && plannedId != "hero")
                         bestTarget = allMinions.Find(m => m.InstanceId == plannedId);
 
-                    // Fallback: planned target gone, or plan says face but guards exist
-                    if (bestTarget == null && allMinions.Count > 0)
+                    // Fallback: planned minion target no longer on board, OR guards exist and plan said face
+                    bool planSaysFace = plannedId == "hero";
+                    if (bestTarget == null && allMinions.Count > 0 && !(planSaysFace && guardTargets.Count == 0))
                     {
                         int bestScore = int.MinValue;
                         foreach (var candidate in allMinions)
