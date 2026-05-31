@@ -1715,127 +1715,148 @@ namespace ForgeOfMagic.Board
                 for (int i = 0; i < minionEvents.Count; i++)
                 {
                     yield return StartCoroutine(CpuThinkDelay());
-                    bool isLast   = i == minionEvents.Count - 1;
-                    int  newCount = prevBoardCount + i + 1;
-                    int  minionBoardIdxCheck = prevBoardCount + i;
-                    // Başlangıç: elden bir kart seç ve gizle; kalanları kaydır
-                    Vector3 startWorld;
-                    var oppHandRemaining = new List<RectTransform>();
-                    var oppHandOldPos    = new List<Vector2>();
-                    GameObject hiddenCard = null;
+                    bool isLast         = i == minionEvents.Count - 1;
+                    bool isDirectSummon = minionEvents[i].IsDirectSummon;
+                    int  newCount       = prevBoardCount + i + 1;
+                    int  minionBoardIdx = prevBoardCount + i;
 
-                    if (opponentHandZone != null)
-                    {
-                        // Sadece aktif kartlar arasından ortadakini seç (önceki iterasyonun gizledikleri sayılmasın)
-                        var activeCards = new List<Transform>();
-                        for (int j = 0; j < opponentHandZone.childCount; j++)
-                        {
-                            var c = opponentHandZone.GetChild(j);
-                            if (c.gameObject.activeSelf) activeCards.Add(c);
-                        }
-
-                        if (activeCards.Count > 0)
-                        {
-                            var handCard = activeCards[activeCards.Count / 2];
-                            startWorld   = handCard.position;
-                            handCard.gameObject.SetActive(false);
-                            hiddenCard   = handCard.gameObject;
-                        }
-                        else
-                        {
-                            startWorld = ((RectTransform)opponentHandZone).position;
-                        }
-
-                        // Kalan aktif kartlar
-                        for (int j = 0; j < opponentHandZone.childCount; j++)
-                        {
-                            var child = opponentHandZone.GetChild(j) as RectTransform;
-                            if (child == null || !child.gameObject.activeSelf) continue;
-                            oppHandRemaining.Add(child);
-                        }
-                        oppHandRemaining.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
-                        oppHandOldPos = oppHandRemaining.ConvertAll(r => r.anchoredPosition);
-                    }
-                    else
-                    {
-                        startWorld = boardRT.position + Vector3.up * 300f;
-                    }
-
-                    // Kalan el kartları için hedef pozisyonlar
-                    Vector2[] oppHandTargets = oppHandRemaining.Count > 0
-                        ? CalculateOpponentHandPositions(oppHandRemaining.Count)
-                        : new Vector2[0];
-
-                    // Hedef pozisyon
-                    Vector2[] positions  = opponentBoardLayout.CalculatePositions(newCount);
+                    // Hedef pozisyon (her iki path için ortak)
+                    Vector2[] positions   = opponentBoardLayout.CalculatePositions(newCount);
                     Vector2   targetLocal = positions[newCount - 1];
-                    Vector3   endWorld   = boardRT.TransformPoint(
-                        new Vector3(targetLocal.x, targetLocal.y - 50f, 0f));
+                    Vector3   endWorld    = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - 50f, 0f));
 
                     // Mevcut parçaların eski pozisyonları
                     var oldPos = new Vector2[boardPieces.Count];
                     for (int j = 0; j < boardPieces.Count; j++)
                         oldPos[j] = boardPieces[j] != null ? boardPieces[j].anchoredPosition : Vector2.zero;
 
-                    // Uçan kart-back
-                    int mIdx = prevBoardCount + i;
-                    var mCard = mIdx < preAttackBoard.Count ? preAttackBoard[mIdx]?.Card : null;
-                    PlayCardPlaceSound(mCard);
-                    if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
-                    var flyGO  = new GameObject("OppFlyCard");
-                    flyGO.transform.SetParent(canvas.transform, false);
-                    flyGO.transform.SetAsLastSibling();
-                    var flyImg    = flyGO.AddComponent<Image>();
-                    flyImg.sprite = oppBack;
-                    var flyRT     = flyGO.GetComponent<RectTransform>();
-                    flyRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
-                    flyRT.pivot      = new Vector2(0.5f, 0.5f);
-                    flyRT.localScale = Vector3.one;
-                    flyGO.transform.position = startWorld;
+                    var mCard = minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx]?.Card : null;
 
-                    float   targetScale = opponentBoardLayout.cardWidth / hl.cardWidth;
-                    Vector3 ctrl        = (startWorld + endWorld) / 2f + Vector3.down * 30f;
-                    float   moveDur     = 0.5f;
-                    float   elapsed     = 0f;
+                    // Her iki path da bu değişkenleri kullanır (hand-fly path'te doldurulur)
+                    GameObject hiddenCard = null;
+                    GameObject flyGO      = null;
 
-                    while (elapsed < moveDur)
+                    if (!isDirectSummon)
                     {
-                        elapsed += Time.deltaTime;
-                        float t    = Mathf.Clamp01(elapsed / moveDur);
-                        float ease = 1f - Mathf.Pow(1f - t, 3f);
-                        float u    = ease;
+                        // ── Hand-fly path: elden kart seç ve board'a uçur ──────
+                        Vector3 startWorld;
+                        var oppHandRemaining = new List<RectTransform>();
+                        var oppHandOldPos    = new List<Vector2>();
 
-                        flyGO.transform.position = (1 - u) * (1 - u) * startWorld
-                                                 + 2 * (1 - u) * u * ctrl
-                                                 + u * u * endWorld;
-                        float s = Mathf.Lerp(1f, targetScale, ease);
-                        flyRT.localScale = new Vector3(s, s, 1f);
-
-                        // Board minyonlarını kaydır
-                        for (int j = 0; j < boardPieces.Count && j < positions.Length; j++)
+                        if (opponentHandZone != null)
                         {
-                            if (boardPieces[j] == null) continue;
-                            boardPieces[j].anchoredPosition = Vector2.LerpUnclamped(oldPos[j], positions[j], ease);
+                            var activeCards = new List<Transform>();
+                            for (int j = 0; j < opponentHandZone.childCount; j++)
+                            {
+                                var c = opponentHandZone.GetChild(j);
+                                if (c.gameObject.activeSelf) activeCards.Add(c);
+                            }
+                            if (activeCards.Count > 0)
+                            {
+                                var handCard = activeCards[activeCards.Count / 2];
+                                startWorld   = handCard.position;
+                                handCard.gameObject.SetActive(false);
+                                hiddenCard   = handCard.gameObject;
+                            }
+                            else
+                                startWorld = ((RectTransform)opponentHandZone).position;
+
+                            for (int j = 0; j < opponentHandZone.childCount; j++)
+                            {
+                                var child = opponentHandZone.GetChild(j) as RectTransform;
+                                if (child == null || !child.gameObject.activeSelf) continue;
+                                oppHandRemaining.Add(child);
+                            }
+                            oppHandRemaining.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+                            oppHandOldPos = oppHandRemaining.ConvertAll(r => r.anchoredPosition);
+                        }
+                        else
+                            startWorld = boardRT.position + Vector3.up * 300f;
+
+                        Vector2[] oppHandTargets = oppHandRemaining.Count > 0
+                            ? CalculateOpponentHandPositions(oppHandRemaining.Count)
+                            : new Vector2[0];
+
+                        PlayCardPlaceSound(mCard);
+                        if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
+
+                        flyGO = new GameObject("OppFlyCard");
+                        flyGO.transform.SetParent(canvas.transform, false);
+                        flyGO.transform.SetAsLastSibling();
+                        var flyImg    = flyGO.AddComponent<Image>();
+                        flyImg.sprite = oppBack;
+                        var flyRT     = flyGO.GetComponent<RectTransform>();
+                        flyRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
+                        flyRT.pivot      = new Vector2(0.5f, 0.5f);
+                        flyRT.localScale = Vector3.one;
+                        flyGO.transform.position = startWorld;
+
+                        float   targetScale = opponentBoardLayout.cardWidth / hl.cardWidth;
+                        Vector3 ctrl        = (startWorld + endWorld) / 2f + Vector3.down * 30f;
+                        float   moveDur     = 0.5f;
+                        float   elapsed     = 0f;
+
+                        while (elapsed < moveDur)
+                        {
+                            elapsed += Time.deltaTime;
+                            float t    = Mathf.Clamp01(elapsed / moveDur);
+                            float ease = 1f - Mathf.Pow(1f - t, 3f);
+                            float u    = ease;
+
+                            flyGO.transform.position = (1 - u) * (1 - u) * startWorld
+                                                     + 2 * (1 - u) * u * ctrl
+                                                     + u * u * endWorld;
+                            flyRT.localScale = new Vector3(Mathf.Lerp(1f, targetScale, ease), Mathf.Lerp(1f, targetScale, ease), 1f);
+
+                            for (int j = 0; j < boardPieces.Count && j < positions.Length; j++)
+                            {
+                                if (boardPieces[j] == null) continue;
+                                boardPieces[j].anchoredPosition = Vector2.LerpUnclamped(oldPos[j], positions[j], ease);
+                            }
+                            for (int j = 0; j < oppHandRemaining.Count && j < oppHandTargets.Length; j++)
+                            {
+                                if (oppHandRemaining[j] == null) continue;
+                                oppHandRemaining[j].anchoredPosition = Vector2.LerpUnclamped(oppHandOldPos[j], oppHandTargets[j], ease);
+                            }
+                            yield return null;
+                        }
+                    }
+                    else
+                    {
+                        // ── Direct-summon path: board piece'leri kaydır, kart elden gelmiyor ──
+                        // Hero power glow + sound önce oynar, sonra minyon sahaya çıkar
+                        if (heroPowerEvents.Count > 0)
+                        {
+                            opponentHeroView?.FlashGlow(SaberPreset.SpellBuff, 0.6f);
+                            PlayHeroPowerSound(snap.Opponent.Hero?.hero_power);
+                            yield return new WaitForSeconds(0.5f);
                         }
 
-                        // Kalan el kartlarını kaydır
-                        for (int j = 0; j < oppHandRemaining.Count && j < oppHandTargets.Length; j++)
-                        {
-                            if (oppHandRemaining[j] == null) continue;
-                            oppHandRemaining[j].anchoredPosition = Vector2.LerpUnclamped(oppHandOldPos[j], oppHandTargets[j], ease);
-                        }
+                        PlayCardPlaceSound(mCard);
+                        if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
 
-                        yield return null;
+                        float slideDur = 0.25f;
+                        float elapsed  = 0f;
+                        while (elapsed < slideDur)
+                        {
+                            elapsed += Time.deltaTime;
+                            float ease = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / slideDur), 3f);
+                            for (int j = 0; j < boardPieces.Count && j < positions.Length; j++)
+                            {
+                                if (boardPieces[j] == null) continue;
+                                boardPieces[j].anchoredPosition = Vector2.LerpUnclamped(oldPos[j], positions[j], ease);
+                            }
+                            yield return null;
+                        }
                     }
 
+                    // ── MinionView spawn + crossfade (her iki path için ortak) ──
                     if (isLast)
                     {
-                        int minionBoardIdx = prevBoardCount + i;
                         GameObject newMinionGO = null;
 
                         if (attackEvents.Count > 0 && minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
                         {
-                            // Saldırılar gelecek: preAttackBoard'dan MinionView oluştur, RefreshOpponentBoard'u ertele
                             newMinionGO = Instantiate(minionPrefab, opponentBoardZone);
                             var landedView = newMinionGO.GetComponent<MinionView>();
                             landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
@@ -1846,11 +1867,9 @@ namespace ForgeOfMagic.Board
                         }
                         else
                         {
-                            // Saldırı yok (veya veri eksik): final snapshot ile normal refresh
                             RefreshOpponentBoard(snap);
                             RefreshOpponentHand(snap);
-                            // MinionId ile bul — deferred destroy GO'ları sona itilir, GetChild(last) güvenilmez
-                            string lastId = preAttackBoard.Count > 0 ? preAttackBoard[minionBoardIdx].InstanceId : null;
+                            string lastId = minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx].InstanceId : null;
                             foreach (Transform ch in opponentBoardZone)
                             {
                                 if (!ch.gameObject.activeSelf) continue;
@@ -1865,18 +1884,18 @@ namespace ForgeOfMagic.Board
                             }
                         }
 
-                        float fadeDur = 0.25f;
-                        elapsed = 0f;
-                        while (elapsed < fadeDur)
+                        float fadeDur2 = 0.25f;
+                        float elapsed2 = 0f;
+                        while (elapsed2 < fadeDur2)
                         {
-                            elapsed += Time.deltaTime;
-                            float t = Mathf.Clamp01(elapsed / fadeDur);
-                            SetChildrenAlpha(flyGO, 1f - t);
+                            elapsed2 += Time.deltaTime;
+                            float t = Mathf.Clamp01(elapsed2 / fadeDur2);
+                            if (flyGO != null) SetChildrenAlpha(flyGO, 1f - t);
                             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, t);
                             yield return null;
                         }
 
-                        Destroy(flyGO);
+                        if (flyGO != null) Destroy(flyGO);
                         if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
                         if (newMinionGO != null)
                         {
@@ -1888,8 +1907,7 @@ namespace ForgeOfMagic.Board
                     else
                     {
                         // Ara minyon: gerçek MinionView spawn et + crossfade, sonra bekle
-                        int minionBoardIdx = prevBoardCount + i;
-                        GameObject landedGO = null;
+                        GameObject    landedGO = null;
                         RectTransform landedRT = null;
 
                         if (minionBoardIdx >= preAttackBoard.Count)
@@ -1907,7 +1925,6 @@ namespace ForgeOfMagic.Board
                         }
                         else
                         {
-                            // Fallback: görünmez placeholder
                             var ph = new GameObject("OppBoardPH");
                             ph.transform.SetParent(opponentBoardZone, false);
                             landedRT = ph.AddComponent<RectTransform>();
@@ -1916,18 +1933,17 @@ namespace ForgeOfMagic.Board
                             boardPieces.Add(landedRT);
                         }
 
-                        // Crossfade: fly card kaybolur, minyon belirir
-                        float fadeDur = 0.25f;
-                        elapsed = 0f;
-                        while (elapsed < fadeDur)
+                        float fadeDur2 = 0.25f;
+                        float elapsed2 = 0f;
+                        while (elapsed2 < fadeDur2)
                         {
-                            elapsed += Time.deltaTime;
-                            float t = Mathf.Clamp01(elapsed / fadeDur);
-                            SetChildrenAlpha(flyGO, 1f - t);
+                            elapsed2 += Time.deltaTime;
+                            float t = Mathf.Clamp01(elapsed2 / fadeDur2);
+                            if (flyGO != null) SetChildrenAlpha(flyGO, 1f - t);
                             if (landedGO != null) SetChildrenAlpha(landedGO, t);
                             yield return null;
                         }
-                        Destroy(flyGO);
+                        if (flyGO != null) Destroy(flyGO);
                         if (hiddenCard != null) { Destroy(hiddenCard); hiddenCard = null; }
                         if (landedGO != null)
                         {
@@ -2027,8 +2043,12 @@ namespace ForgeOfMagic.Board
             // ── 2c. Opponent hero power ───────────────────
             if (heroPowerEvents.Count > 0)
             {
+                bool hpIsSummon = snap.Opponent.Hero?.hero_power?.type == "summon";
                 foreach (var ev in heroPowerEvents)
                 {
+                    // Summon tipi hero power: glow + sound zaten direct-summon animasyonunda çalındı
+                    if (hpIsSummon) continue;
+
                     yield return StartCoroutine(CpuThinkDelay());
 
                     // Hero power butonunu kısa flash ile göster

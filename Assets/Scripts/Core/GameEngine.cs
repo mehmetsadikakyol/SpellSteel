@@ -870,7 +870,7 @@ namespace ForgeOfMagic.Core
                         _opponent.Board.Add(minion);
                         _log.Add($"Opponent used {hp.name}: Summoned {summonCard.name}.");
                         _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
-                        _opponentEvents.Add(new OpponentEvent { EventType = "minion", Name = summonCard.name, ImageUrl = summonCard.image_url });
+                        _opponentEvents.Add(new OpponentEvent { EventType = "minion", Name = summonCard.name, ImageUrl = summonCard.image_url, IsDirectSummon = true });
                         Log($"[OppHeroPower] summoned {summonCard.name} id={minion.InstanceId}");
                     }
                     break;
