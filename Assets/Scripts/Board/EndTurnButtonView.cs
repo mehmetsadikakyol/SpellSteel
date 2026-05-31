@@ -33,10 +33,17 @@ namespace ForgeOfMagic.Board
             };
         }
 
+        static readonly Color ActiveTextColor   = Color.white;
+        static readonly Color DisabledTextColor = new Color(192f / 255f, 192f / 255f, 192f / 255f);
+
         public void SetInteractable(bool active)
         {
             if (button)     button.interactable = active;
-            if (buttonText) buttonText.text     = active ? activeText : disabledText;
+            if (buttonText)
+            {
+                buttonText.text  = active ? activeText : disabledText;
+                buttonText.color = active ? ActiveTextColor : DisabledTextColor;
+            }
         }
 
         public void AddClickListener(UnityEngine.Events.UnityAction action)
