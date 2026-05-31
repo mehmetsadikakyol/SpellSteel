@@ -1019,7 +1019,7 @@ namespace ForgeOfMagic.Board
         {
             if (mulliganPanel == null) return;
             mulliganPanel.SetActive(true);
-            SetFullScreenDim(0.9f);
+            SetFullScreenDim(0.8f);
             if (_mulliganPanelReady) return;
             _mulliganPanelReady = true;
             _mulliganSelected.Clear();
