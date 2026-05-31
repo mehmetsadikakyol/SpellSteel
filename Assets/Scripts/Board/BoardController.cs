@@ -2267,10 +2267,13 @@ namespace ForgeOfMagic.Board
                     }
                     else
                     {
-                        bool capturedAegis2 = atkAegis;
+                        bool capturedAegis2       = atkAegis;
+                        var  capturedAttackerMV2  = attackerMV;
+                        int  capturedAttackerHP2  = attackEvents[i].AttackerHealthAfter;
                         onImpact = () =>
                         {
                             playerHeroView?.ShowDamage(oppAtkDamage);
+                            capturedAttackerMV2?.UpdateHealth(capturedAttackerHP2);
                             if (audioSource != null)
                             {
                                 var c = (capturedAegis2 && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
