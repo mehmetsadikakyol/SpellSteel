@@ -996,6 +996,7 @@ namespace ForgeOfMagic.Board
             // Hand cards: playable glow — hero power ile aynı koşul
             bool showPlayableGlow = !IsInputLocked && gm.CurrentSnapshot?.Active == "player";
             var  handSnap         = gm.CurrentSnapshot;
+            bool anyPlayableCard  = false;
             foreach (Transform child in playerHandZone)
             {
                 var cv    = child.GetComponent<CardView>();
@@ -1005,12 +1006,24 @@ namespace ForgeOfMagic.Board
                 {
                     saber.ApplyCardPlayablePreset();
                     saber.SetActive(true);
+                    anyPlayableCard = true;
                 }
                 else
                 {
                     saber.SetActive(false);
                 }
             }
+
+            // End turn saber: player sırası, oynayacak kart yok, saldıracak minyon yok, hero power kullanılamıyor
+            bool anyAttackableMinion = false;
+            foreach (Transform child in playerBoardZone)
+            {
+                var view = child.GetComponent<MinionView>();
+                if (view != null && view.CanAttack) { anyAttackableMinion = true; break; }
+            }
+            bool canUseHeroPower   = isPlayerTurn && (GameManager.Instance?.CanUseHeroPower() == true);
+            bool nothingLeftToPlay = isPlayerTurn && !anyPlayableCard && !anyAttackableMinion && !canUseHeroPower;
+            endTurnButton?.UpdateSaber(nothingLeftToPlay);
         }
 
         // ── Refresh ──────────────────────────────────────
@@ -3148,7 +3161,11 @@ namespace ForgeOfMagic.Board
         {
             if (parent == null) return;
             for (int i = parent.childCount - 1; i >= 0; i--)
-                Destroy(parent.GetChild(i).gameObject);
+            {
+                var child = parent.GetChild(i);
+                child.SetParent(null);   // detach immediately so iterators don't see it
+                Destroy(child.gameObject);
+            }
         }
     }
 }
