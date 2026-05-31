@@ -866,6 +866,7 @@ namespace ForgeOfMagic.Core
                         && _opponent.Board.Count < 7)
                     {
                         var minion = new BoardMinion(summonCard.Clone(), "opponent");
+                        if (summonCard.HasAbility("rush")) { minion.AttacksThisTurn = 0; minion.HasAttacked = false; }
                         _opponent.Board.Add(minion);
                         _log.Add($"Opponent used {hp.name}: Summoned {summonCard.name}.");
                         _opponentEvents.Add(new OpponentEvent { EventType = "hero_power", Name = hp.name });
