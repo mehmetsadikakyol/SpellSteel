@@ -100,7 +100,7 @@ namespace ForgeOfMagic.Board
 
         bool            _mulliganPanelReady = false;
         HashSet<int>    _mulliganSelected   = new();
-        List<(GameObject go, GameObject cross, Image artImage)> _mulliganCards = new();
+        List<(GameObject go, GameObject cross, Image artImage, SaberSimpleController saber)> _mulliganCards = new();
 
         public static BoardController Instance { get; private set; }
 
@@ -1102,7 +1102,10 @@ namespace ForgeOfMagic.Board
                     crossTMP.color     = new Color(1f, 0.22f, 0.22f, 1f);
 
                     crossContainer.SetActive(false);
-                    _mulliganCards.Add((go, crossContainer, cv?.artImage));
+
+                    var saber = go.GetComponent<SaberSimpleController>();
+                    if (saber != null) { saber.ApplyCardPlayablePreset(); saber.SetActive(true); }
+                    _mulliganCards.Add((go, crossContainer, cv?.artImage, saber));
 
                     var btn = cv?.cardButton ?? go.GetComponent<Button>();
                     btn?.onClick.AddListener(() => ToggleMulliganCard(idx));
@@ -1125,10 +1128,11 @@ namespace ForgeOfMagic.Board
             bool selecting = !_mulliganSelected.Contains(idx);
             if (selecting) _mulliganSelected.Add(idx); else _mulliganSelected.Remove(idx);
 
-            var (go, cross, artImage) = _mulliganCards[idx];
+            var (go, cross, artImage, saber) = _mulliganCards[idx];
             Color tint = selecting ? MulliganTint : MulliganNormal;
             if (artImage != null) artImage.color = tint;
             cross?.SetActive(selecting);
+            saber?.SetActive(!selecting);
         }
 
         void ConfirmMulligan()
