@@ -23,6 +23,8 @@ namespace ForgeOfMagic.Board
 
         [Header("Sound")]
         public AudioClip saberActivateClip;
+        [Range(0f, 1f)]
+        public float     saberActivateVolume = 1f;
 
         static readonly Color ActiveTextColor   = Color.white;
         static readonly Color DisabledTextColor = new Color(192f / 255f, 192f / 255f, 192f / 255f);
@@ -70,11 +72,11 @@ namespace ForgeOfMagic.Board
 
         System.Collections.IEnumerator ActivateSaberDelayed()
         {
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSeconds(0.5f);
             _saberPending = null;
             _saberActive  = true;
             if (saberActivateClip != null && audioSource != null)
-                audioSource.PlayOneShot(saberActivateClip);
+                audioSource.PlayOneShot(saberActivateClip, saberActivateVolume);
             saberSimple?.SetActive(true);
         }
 
