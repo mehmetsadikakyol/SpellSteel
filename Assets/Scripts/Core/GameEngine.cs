@@ -56,12 +56,13 @@ namespace ForgeOfMagic.Core
 
         // ── Constructor ──────────────────────────────────
 
-        int _difficulty = 3; // 1=beginner, 5=optimal
-        float DiffCoeff => (_difficulty - 1) / 4f; // 0.0 → 1.0
+        float _noiseFactor = 0f; // 0=no noise (difficulty=100), 1=max noise (difficulty=0)
+        int   _noiseMax    = 30;
 
-        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null, int difficulty = 3)
+        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null, int difficulty = 100, int maxNoise = 30)
         {
-            _difficulty = Math.Clamp(difficulty, 1, 5);
+            _noiseFactor = 1f - Math.Clamp(difficulty, 0, 100) / 100f;
+            _noiseMax    = Math.Max(0, maxNoise);
             var oppDeckSource = (opponentDeck != null && opponentDeck.Count > 0) ? opponentDeck : playerDeck;
 
             // Card registry: summon gibi efektler için ID'den kart araması
@@ -1380,7 +1381,7 @@ namespace ForgeOfMagic.Core
         }
 
         // Fills assignment[idx..] with best target IDs; returns best total score.
-        static int BuildAttackPlan(
+        int BuildAttackPlan(
             List<BoardMinion> attackers, int idx,
             List<SimMinion> simBoard, SimMinion heroSim,
             string[] assignment)
@@ -1440,7 +1441,10 @@ namespace ForgeOfMagic.Core
                     }
                 }
 
-                int total = attackScore + childScore;
+                int noise = _noiseMax > 0 && _noiseFactor > 0f
+                    ? (int)((_rng.Next(0, _noiseMax * 2 + 1) - _noiseMax) * _noiseFactor)
+                    : 0;
+                int total = attackScore + noise + childScore;
                 if (total > bestScore)
                 {
                     bestScore    = total;
