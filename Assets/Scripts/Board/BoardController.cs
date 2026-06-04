@@ -1683,7 +1683,9 @@ namespace ForgeOfMagic.Board
             var boardRT       = (RectTransform)opponentBoardZone;
             var hl            = opponentHandLayout != null ? opponentHandLayout : handLayout;
             // Saldırı fazı başlamadan önceki board — ölmüş saldırganlar bu listede var
-            var preAttackBoard = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
+            var preAttackBoard = (snap.OpponentBoardBeforeAttacks != null && snap.OpponentBoardBeforeAttacks.Count > 0)
+                ? snap.OpponentBoardBeforeAttacks
+                : snap.Opponent.Board;
 
             // Opponent saldırıları varsa hero HP'yi tur öncesi değere çek — her impact'te artımlı güncellenir.
             // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
@@ -1752,7 +1754,9 @@ namespace ForgeOfMagic.Board
                     for (int j = 0; j < boardPieces.Count; j++)
                         oldPos[j] = boardPieces[j] != null ? boardPieces[j].anchoredPosition : Vector2.zero;
 
-                    var mCard = minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx]?.Card : null;
+                    // MinionCard event'te varsa direkt kullan, yoksa board'dan ara
+                    var mCard = minionEvents[i].MinionCard
+                             ?? (minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx]?.Card : null);
 
                     // Her iki path da bu değişkenleri kullanır (hand-fly path'te doldurulur)
                     GameObject hiddenCard = null;
