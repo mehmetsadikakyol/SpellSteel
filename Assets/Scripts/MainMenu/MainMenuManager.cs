@@ -11,6 +11,10 @@ namespace ForgeOfMagic.MainMenu
         public GameObject authPanel;
         public GameObject mainMenuPanel;
         public GameObject loadingPanel;
+        public GameObject battleMenuPanel;
+
+        [Header("UI")]
+        public TMPro.TextMeshProUGUI usernameText;
 
         void Start()
         {
@@ -44,13 +48,18 @@ namespace ForgeOfMagic.MainMenu
             loadingPanel?.SetActive(false);
             authPanel?.SetActive(false);
             mainMenuPanel?.SetActive(true);
+
+            var session = PlayerSession.Instance;
+            if (usernameText != null)
+                usernameText.text = session != null ? session.Username : "";
         }
 
         // ── Main Menu Buton Aksiyonları ───────────────────
 
         public void OnBattleClicked()
         {
-            SceneManager.LoadScene("GameScene");
+            mainMenuPanel?.SetActive(false);
+            battleMenuPanel?.SetActive(true);
         }
 
         public void OnMarketClicked()

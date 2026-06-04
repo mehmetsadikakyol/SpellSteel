@@ -25,8 +25,12 @@ namespace ForgeOfMagic.Core
         string     _selectedHandIndex   = null;   // seçili el kartı indexi (string çünkü nullable int yok)
         string     _selectedMinionId    = null;   // seçili board minionu
 
+        // ── Pending selection (BattleMenu'dan gelir) ─────
+        public static string PendingRace   = null;
+        public static string PendingHeroId = null;
+
         // ── Config ───────────────────────────────────────
-        [Header("Starting Config — Player")]
+        [Header("Starting Config — Player (Editor fallback)")]
         public string startingRace   = "human";
         public string startingHeroId = "hero_human_001";
 
@@ -62,6 +66,12 @@ namespace ForgeOfMagic.Core
             var api = ApiClient.Instance;
             if (api == null) { Debug.LogError("ApiClient not found in scene!"); return; }
 
+            // BattleMenu'dan seçim geldiyse onu kullan, yoksa Inspector fallback
+            var race   = !string.IsNullOrEmpty(PendingRace)   ? PendingRace   : startingRace;
+            var heroId = !string.IsNullOrEmpty(PendingHeroId) ? PendingHeroId : startingHeroId;
+            PendingRace   = null;
+            PendingHeroId = null;
+
             List<CardData> loadedCards    = null;
             List<CardData> loadedOppCards = null;
             List<CardData> allCards       = null;
@@ -71,7 +81,7 @@ namespace ForgeOfMagic.Core
 
             void TryStart() { if (--pending == 0) StartGame(loadedCards, loadedOppCards, allCards, loadedHero, loadedOppHero); }
 
-            api.GetCards(startingRace, cards => { loadedCards = cards;    TryStart(); },
+            api.GetCards(race, cards => { loadedCards = cards;    TryStart(); },
                 err => { Debug.LogError($"[GameManager] Deck load failed: {err}"); OnError?.Invoke($"Cards load failed: {err}"); TryStart(); });
 
             api.GetCards(opponentRace, cards => { loadedOppCards = cards; TryStart(); },
@@ -80,7 +90,7 @@ namespace ForgeOfMagic.Core
             api.GetCards(null, cards => { allCards = cards; TryStart(); },
                 err => { Debug.LogWarning($"[GameManager] AllCards load failed (using deck as fallback): {err}"); allCards = loadedCards; TryStart(); });
 
-            api.GetHero(startingHeroId, hero => { loadedHero = hero;    TryStart(); },
+            api.GetHero(heroId, hero => { loadedHero = hero;    TryStart(); },
                 err => { Debug.LogError($"[GameManager] Hero load failed: {err}"); OnError?.Invoke($"Hero load failed: {err}"); TryStart(); });
 
             api.GetHero(opponentHeroId, hero => { loadedOppHero = hero; TryStart(); },
