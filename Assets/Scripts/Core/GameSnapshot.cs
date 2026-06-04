@@ -67,6 +67,7 @@ namespace ForgeOfMagic.Core
     public class GameSnapshot
     {
         public bool                 IsMulliganPhase            { get; set; }
+        public bool                 IsOpponentAction           { get; set; }  // PVP: rakip aksiyonu, animasyonu hemen oynat
         public PlayerSnapshot       Player                     { get; set; }
         public OpponentSnapshot     Opponent                   { get; set; }
         public string               Active                     { get; set; }  // "player" | "opponent"

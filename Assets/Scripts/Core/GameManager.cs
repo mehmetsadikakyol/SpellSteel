@@ -56,6 +56,8 @@ namespace ForgeOfMagic.Core
 
         void Start()
         {
+            // Network modunda server snapshot bekle, local engine başlatma
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive) return;
             LoadAndStartGame();
         }
 
@@ -136,6 +138,20 @@ namespace ForgeOfMagic.Core
 
         public void SelectHandCard(int index)
         {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            {
+                // Network modunda engine yok — snapshot üzerinden kontrol et
+                var snap = CurrentSnapshot;
+                if (snap?.Active != "player") return;
+                if (index < 0 || index >= snap.Player?.Hand?.Count) return;
+                var card = snap.Player.Hand[index];
+                if (snap.Player.Mana < card.mana_cost) return;
+                if (card.CardType == Cards.CardType.Minion && snap.Player.Board?.Count >= 7) return;
+                _selectedHandIndex = index.ToString();
+                _selectedMinionId  = null;
+                OnSelectionChanged?.Invoke();
+                return;
+            }
             if (_engine == null || !_engine.CanPlayCard(index)) return;
             _selectedHandIndex = index.ToString();
             _selectedMinionId  = null;
@@ -144,26 +160,27 @@ namespace ForgeOfMagic.Core
 
         public void SelectBoardMinion(string instanceId)
         {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            {
+                if (_selectedHandIndex != null && GetSelectedHandCard()?.CardType == Cards.CardType.Spell) return;
+                if (_selectedMinionId == instanceId) { ClearSelection(); return; }
+                var snap = CurrentSnapshot;
+                if (snap?.Active != "player") return;
+                var m = snap.Player?.Board?.Find(x => x.InstanceId == instanceId);
+                if (m != null && !m.HasAttacked && !m.IsFrozen && m.Attack > 0)
+                {
+                    _selectedMinionId = instanceId; _selectedHandIndex = null; OnSelectionChanged?.Invoke();
+                }
+                else { ClearSelection(); }
+                return;
+            }
+
             if (_engine == null) return;
-
-            // Elde spell seçiliyse minyon seçimine izin verme
             if (_selectedHandIndex != null && GetSelectedHandCard()?.CardType == Cards.CardType.Spell) return;
-
-            if (_selectedMinionId == instanceId)
-            {
-                ClearSelection(); return;
-            }
-
+            if (_selectedMinionId == instanceId) { ClearSelection(); return; }
             if (_engine.CanAttack(instanceId))
-            {
-                _selectedMinionId  = instanceId;
-                _selectedHandIndex = null;
-                OnSelectionChanged?.Invoke();
-            }
-            else
-            {
-                ClearSelection();
-            }
+            { _selectedMinionId = instanceId; _selectedHandIndex = null; OnSelectionChanged?.Invoke(); }
+            else { ClearSelection(); }
         }
 
         public void PlaySelectedCard()
@@ -199,7 +216,17 @@ namespace ForgeOfMagic.Core
             ClearSelection(); Publish(snap);
         }
 
-        public bool CanUseHeroPower() => _engine != null && _engine.CanUseHeroPower();
+        public bool CanUseHeroPower()
+        {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            {
+                var snap = CurrentSnapshot;
+                if (snap?.Active != "player") return false;
+                var hp = snap.Player?.Hero?.hero_power;
+                return hp != null && snap.Player.Mana >= hp.mana_cost;
+            }
+            return _engine != null && _engine.CanUseHeroPower();
+        }
 
         public void UseHeroPower(string targetId = null)
         {

@@ -834,6 +834,8 @@ namespace ForgeOfMagic.Board
 
         IEnumerator CpuThinkDelay()
         {
+            // PVP'de gerçek rakip var — gecikme yok
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive) yield break;
             float wait = cpuMinDelay + UnityEngine.Random.value * (cpuMaxDelay - cpuMinDelay);
             yield return new WaitForSeconds(wait);
         }
@@ -1168,7 +1170,7 @@ namespace ForgeOfMagic.Board
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
-            bool isPlayerTurn = snap.Status == "active";
+            bool isPlayerTurn = snap.Status == "active" && snap.Active == "player";
             SetTurnLocked(!isPlayerTurn);
             if (!isPlayerTurn)
             {
@@ -1178,8 +1180,8 @@ namespace ForgeOfMagic.Board
 
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
             bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
-            // snap.Turn değişmişse EndTurn snapshotu — OpponentEvents bu durumda anlamlı
-            bool isNewTurn         = _prevTurn >= 0 && snap.Turn > _prevTurn;
+            // snap.Turn değişmişse veya PVP'de rakip aksiyonu varsa animasyon oynat
+            bool isNewTurn         = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
             int  drawCount         = playerCardDrawn ? (_prevPlayerDeckCount - snap.Player.DeckCount) : 1;
 
@@ -1266,6 +1268,9 @@ namespace ForgeOfMagic.Board
                 if (isPlayerTurn) EnableEndTurnButton();
                 UpdateGlows();
             }
+
+            // Network modunda animasyon kuyruğu kullanılmadığı için game over sesi burada tetikle
+            if (snap.Status == "finished") PlayGameOverSound();
         }
 
         // ── Animation Queue ───────────────────────────────
