@@ -31,7 +31,7 @@ namespace ForgeOfMagic.MainMenu
         public Color deselectedColor = Color.white;
 
         [Header("Settings")]
-        public float matchmakingDelay = 4f;  // CPU ile eşleşme süresi (saniye)
+        public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
 
         static readonly Dictionary<string, string> RaceToHero = new()
         {
@@ -95,41 +95,68 @@ namespace ForgeOfMagic.MainMenu
         {
             raceSelectPanel?.SetActive(false);
             matchmakingPanel?.SetActive(true);
-            StartCoroutine(MatchmakingRoutine());
+
+            var heroId = RaceToHero.TryGetValue(_selectedRace, out var h) ? h : "hero_human_001";
+
+            // NetworkGameManager varsa server matchmaking kullan
+            var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
+            if (nwm != null)
+            {
+                nwm.OnStatusChanged += OnNetworkStatus;
+                nwm.OnWaitTick      += OnWaitTick;
+                nwm.Connect(heroId, _selectedRace);
+                if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
+            }
+            else
+            {
+                // Fallback: local CPU (editor test)
+                GameManager.PendingRace   = _selectedRace;
+                GameManager.PendingHeroId = heroId;
+                StartCoroutine(LocalCpuDelay());
+            }
+        }
+
+        void OnNetworkStatus(string status)
+        {
+            var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
+            if (status == "found")
+            {
+                if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
+                if (estimatedTimeText)     estimatedTimeText.text     = "";
+                // GameScene NetworkGameManager tarafından yükleniyor
+            }
+            else if (status == "error")
+            {
+                if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                if (matchmakingStatusText) matchmakingStatusText.text = "Connection error.";
+            }
+        }
+
+        void OnWaitTick(int remaining)
+        {
+            if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {remaining}s";
         }
 
         public void OnCancelClicked()
         {
             StopAllCoroutines();
+            var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
+            if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; nwm.Disconnect(); }
             ShowRaceSelect();
         }
 
-        IEnumerator MatchmakingRoutine()
+        IEnumerator LocalCpuDelay()
         {
-            float elapsed  = 0f;
-            float duration = matchmakingDelay;
-
             if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
-
-            while (elapsed < duration)
+            for (int i = (int)matchmakingDelay; i >= 0; i--)
             {
-                elapsed += Time.deltaTime;
-                float remaining = duration - elapsed;
-                if (estimatedTimeText)
-                    estimatedTimeText.text = $"Estimated wait: {Mathf.CeilToInt(remaining)}s";
-                yield return null;
+                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {i}s";
+                yield return new WaitForSeconds(1f);
             }
-
             if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
             if (estimatedTimeText)     estimatedTimeText.text     = "";
-
             yield return new WaitForSeconds(0.8f);
-
-            // Seçimi GameManager'a ilet
-            var heroId = RaceToHero.TryGetValue(_selectedRace, out var h) ? h : "hero_human_001";
-            GameManager.PendingRace   = _selectedRace;
-            GameManager.PendingHeroId = heroId;
-
             SceneManager.LoadScene("GameScene");
         }
 

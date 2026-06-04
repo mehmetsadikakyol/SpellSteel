@@ -169,60 +169,62 @@ namespace ForgeOfMagic.Core
         public void PlaySelectedCard()
         {
             if (_selectedHandIndex == null) return;
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex)); ClearSelection(); return; }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex));
-            ClearSelection();
-            Publish(snap);
+            ClearSelection(); Publish(snap);
         }
 
         public void PlaySelectedCardWithTarget(string targetId)
         {
             if (_selectedHandIndex == null) return;
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex), targetId); ClearSelection(); return; }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex), targetId);
-            ClearSelection();
-            Publish(snap);
+            ClearSelection(); Publish(snap);
         }
 
         public void AttackTarget(string targetId)
         {
-            if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion! targetId={targetId}"); return; }
+            if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion!"); return; }
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendAttack(_selectedMinionId, targetId); ClearSelection(); return; }
             string attackerId = _selectedMinionId;
             var attackerBefore = CurrentSnapshot?.Player?.Board?.Find(m => m.InstanceId == attackerId);
             int attacksBeforeThisTurn = attackerBefore?.AttacksThisTurn ?? 0;
             var snap = _engine.AttackTarget(attackerId, targetId);
-            // Engine reddettiyse AttacksThisTurn değişmemiş olur
             var attackerInSnap = snap.Player.Board.Find(m => m.InstanceId == attackerId);
             if (attackerInSnap != null && attackerInSnap.AttacksThisTurn == attacksBeforeThisTurn)
-                Debug.LogWarning($"[GameManager] AttackTarget rejected by engine. attacker={attackerId} target={targetId}");
-            ClearSelection();
-            Publish(snap);
+                Debug.LogWarning($"[GameManager] AttackTarget rejected. attacker={attackerId} target={targetId}");
+            ClearSelection(); Publish(snap);
         }
 
         public bool CanUseHeroPower() => _engine != null && _engine.CanUseHeroPower();
 
         public void UseHeroPower(string targetId = null)
         {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendHeroPower(targetId); ClearSelection(); return; }
             if (_engine == null) return;
             var snap = _engine.UseHeroPower(targetId);
-            ClearSelection();
-            Publish(snap);
+            ClearSelection(); Publish(snap);
         }
 
         public void EndTurn()
         {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ClearSelection(); ForgeOfMagic.Network.NetworkGameManager.Instance.SendEndTurn(); return; }
             if (_engine == null) return;
             ClearSelection();
             var snap = _engine.EndTurn();
-            // Engine gerçek sonuçlarını logla — hero canı gitmiyor gibi bugları yakalamak için
             Log($"[EndTurn] PlayerHP={snap.Player.Health}(+{snap.Player.Armor}armor) OppHP={snap.Opponent.Health}");
-            if (snap.OpponentEvents != null)
-                foreach (var ev in snap.OpponentEvents)
-                    if (ev.EventType == "attack")
-                        Log($"  [OppEvent:attack] {ev.Name}({ev.AttackerInstanceId}) → {ev.TargetId}");
             Publish(snap);
         }
 
         public void SubmitMulligan(List<int> indices)
         {
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendMulligan(indices); return; }
             if (_engine == null) return;
             Publish(_engine.Mulligan(indices));
         }
@@ -280,5 +282,8 @@ namespace ForgeOfMagic.Core
             CurrentSnapshot = snap;
             OnSnapshotChanged?.Invoke(snap);
         }
+
+        // Network modunda server'dan gelen snapshot'ı doğrudan yayınla
+        public void PublishNetwork(GameSnapshot snap) => Publish(snap);
     }
 }

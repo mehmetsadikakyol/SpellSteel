@@ -6,7 +6,7 @@ namespace ForgeOfMagic.Core
     [Serializable]
     public class BoardMinion
     {
-        public string   InstanceId      { get; }
+        public string   InstanceId      { get; private set; }
         public CardData Card            { get; }
         public int      Health          { get; set; }
         public int      Attack          { get; set; }
@@ -36,6 +36,12 @@ namespace ForgeOfMagic.Core
             // Summoning sickness — rush overrides below
             AttacksThisTurn = MaxAttacks;
             HasAttacked     = true;
+        }
+
+        // Network snapshot için — server'dan gelen instanceId ile oluşturulur
+        public BoardMinion(CardData card, string owner, string instanceId) : this(card, owner)
+        {
+            if (!string.IsNullOrEmpty(instanceId)) InstanceId = instanceId;
         }
 
         // Saldırı öncesi snapshot için — aynı InstanceId, tüm stat'lar kopyalanır
