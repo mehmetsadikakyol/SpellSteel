@@ -36,11 +36,11 @@ namespace ForgeOfMagic.Board
             if (contentRoot) contentRoot.SetActive(false);
         }
 
-        // NetworkGameManager tarafından çağrılır
-        public IEnumerator ShowAndPreload(
+        // NetworkGameManager tarafından çağrılır — deck URL'leri server'dan geliyor
+        public IEnumerator ShowAndPreloadUrls(
             string playerHeroUrl, string playerName,
             string opponentHeroUrl, string opponentName,
-            string playerRace, string opponentRace,
+            HashSet<string> imageUrls,
             System.Action onDone)
         {
             if (contentRoot) contentRoot.SetActive(true);
@@ -50,54 +50,49 @@ namespace ForgeOfMagic.Board
             if (loadingText)      loadingText.text       = "Loading...";
             if (progressBar)      progressBar.value      = 0f;
 
-            // Hero resimlerini yükle
             var loader = ImageLoader.Instance;
             if (loader == null) { onDone?.Invoke(); yield break; }
 
-            // Önce hero resimlerini hemen göster
+            // Hero resimlerini hemen göster
             if (!string.IsNullOrEmpty(playerHeroUrl))
                 yield return StartCoroutine(LoadSingle(loader, playerHeroUrl, playerHeroImage));
             if (!string.IsNullOrEmpty(opponentHeroUrl))
                 yield return StartCoroutine(LoadSingle(loader, opponentHeroUrl, opponentHeroImage));
 
-            // Kart URL'lerini API'den çek
-            var allUrls = new HashSet<string>();
-            int fetched = 0;
-            int total   = 2;
+            int total = imageUrls.Count;
+            if (loadingText) loadingText.text = $"Loading {total} images...";
 
-            void CardsDone(System.Collections.Generic.List<ForgeOfMagic.Cards.CardData> cards)
+            // Paralel indirme — tüm requestler aynı anda başlar
+            int completed = 0;
+            foreach (var url in imageUrls)
             {
-                foreach (var c in cards)
-                    if (!string.IsNullOrEmpty(c?.image_url)) allUrls.Add(c.image_url);
-                fetched++;
+                if (!string.IsNullOrEmpty(url))
+                    StartCoroutine(LoadParallel(loader, url, () => completed++));
             }
 
-            ApiClient.Instance?.GetCards(playerRace,   cards => CardsDone(cards));
-            ApiClient.Instance?.GetCards(opponentRace, cards => CardsDone(cards));
-
-            // Her iki API cevabını bekle
-            float timeout = 10f;
-            while (fetched < total && timeout > 0f)
+            // Hepsi bitene kadar bekle, progress göster
+            while (completed < total)
             {
-                timeout -= Time.deltaTime;
+                if (progressBar) progressBar.value = (float)completed / total;
+                if (loadingText) loadingText.text   = $"Loading {completed}/{total}...";
                 yield return null;
             }
 
-            if (loadingText) loadingText.text = $"Preloading {allUrls.Count} images...";
-
-            // Tüm kart resimlerini preload et
-            int done = 0;
-            foreach (var url in allUrls)
-            {
-                yield return StartCoroutine(LoadSingle(loader, url, null));
-                done++;
-                if (progressBar) progressBar.value = (float)done / allUrls.Count;
-            }
-
-            if (loadingText) loadingText.text = "Ready!";
+            if (progressBar) progressBar.value = 1f;
+            if (loadingText) loadingText.text   = "Ready!";
             yield return new WaitForSeconds(0.3f);
 
             if (contentRoot) contentRoot.SetActive(false);
+            onDone?.Invoke();
+        }
+
+        // Paralel çağrı için — tamamlanınca counter artırır
+        IEnumerator LoadParallel(ImageLoader loader, string url, System.Action onDone)
+        {
+            bool done = false;
+            loader.LoadImage(url, null, () => done = true);
+            float t = 0f;
+            while (!done && t < 10f) { t += Time.deltaTime; yield return null; }
             onDone?.Invoke();
         }
 
@@ -105,7 +100,6 @@ namespace ForgeOfMagic.Board
         {
             bool done = false;
             loader.LoadImage(url, target, () => done = true);
-            // Cache hit ise zaten done=true, beklemek gerekmez
             float t = 0f;
             while (!done && t < 5f) { t += Time.deltaTime; yield return null; }
         }
