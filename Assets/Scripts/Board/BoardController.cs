@@ -132,6 +132,8 @@ namespace ForgeOfMagic.Board
 
         int       _prevPlayerDeckCount    = -1;
         int       _prevOpponentDeckCount  = -1;
+        int       _prevPlayerHandCount    = -1;
+        int       _prevOpponentHandCount  = -1;
         int       _prevOpponentBoardCount = -1;
         int       _prevTurn               = -1;
         int       _timerStartedForTurn    = -1;  // timer'ın son başlatıldığı tur
@@ -1268,15 +1270,24 @@ namespace ForgeOfMagic.Board
                 turnTimer?.HideTimer();
             }
 
-            bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount;
-            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
+            int  playerHandCount   = snap.Player.Hand?.Count ?? 0;
+            int  opponentHandCount = snap.Opponent.HandCount;
+            // El doluyken (10 kart) çekilen kart yanar — deste azalır ama el büyümez.
+            // Animasyon SADECE el gerçekten büyüdüyse oynar.
+            bool playerHandGrew    = _prevPlayerHandCount   >= 0 && playerHandCount   > _prevPlayerHandCount;
+            bool opponentHandGrew  = _prevOpponentHandCount >= 0 && opponentHandCount > _prevOpponentHandCount;
+            bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount && playerHandGrew;
+            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount && opponentHandGrew;
             // snap.Turn değişmişse veya PVP'de rakip aksiyonu varsa animasyon oynat
             bool isNewTurn         = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
-            int  drawCount         = playerCardDrawn ? (_prevPlayerDeckCount - snap.Player.DeckCount) : 1;
+            // Çekilen kart sayısı = ele gerçekten giren (yanan değil)
+            int  drawCount         = playerCardDrawn ? Mathf.Max(1, playerHandCount - _prevPlayerHandCount) : 1;
 
             _prevPlayerDeckCount    = snap.Player.DeckCount;
             _prevOpponentDeckCount  = snap.Opponent.DeckCount;
+            _prevPlayerHandCount    = playerHandCount;
+            _prevOpponentHandCount  = opponentHandCount;
             _prevOpponentBoardCount = snap.Opponent.Board.Count;
             _prevTurn               = snap.Turn;
 
