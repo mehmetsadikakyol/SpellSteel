@@ -129,6 +129,7 @@ namespace ForgeOfMagic.Board
         int       _prevOpponentDeckCount  = -1;
         int       _prevOpponentBoardCount = -1;
         int       _prevTurn               = -1;
+        int       _timerStartedForTurn    = -1;  // timer'ın son başlatıldığı tur
         bool      _heroPowerTargeting     = false;
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
@@ -883,7 +884,13 @@ namespace ForgeOfMagic.Board
         void EnableEndTurnButton()
         {
             endTurnButton.SetInteractable(true);
-            turnTimer?.StartTimer();
+            // Timer'ı sadece yeni turda başlat — aynı turda aksiyonlar timerı sıfırlamasın
+            var currentTurn = GameManager.Instance?.CurrentSnapshot?.Turn ?? -1;
+            if (currentTurn != _timerStartedForTurn)
+            {
+                _timerStartedForTurn = currentTurn;
+                turnTimer?.StartTimer();
+            }
         }
 
         IEnumerator PulseOverlay()

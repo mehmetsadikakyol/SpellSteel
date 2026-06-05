@@ -9,7 +9,7 @@ namespace ForgeOfMagic.Board
     {
         [Header("Settings")]
         public float totalTime = 75f;
-        public bool  noAutoEndTurn = true;
+        public bool  noAutoEndTurn = false;
 
         [Header("References")]
         public Image           background;      // kronometre gövdesi (statik)
