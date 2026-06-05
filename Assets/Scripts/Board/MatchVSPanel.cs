@@ -34,6 +34,9 @@ namespace ForgeOfMagic.Board
         {
             Instance = this;
             if (contentRoot) contentRoot.SetActive(false);
+            // Panel tıklamayı engellemesin
+            foreach (var img in GetComponentsInChildren<Image>(true))
+                img.raycastTarget = false;
         }
 
         // NetworkGameManager tarafından çağrılır — deck URL'leri server'dan geliyor
