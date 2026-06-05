@@ -77,7 +77,10 @@ namespace ForgeOfMagic.Board
                     _finishPlayed = true;
                     audioSource.PlayOneShot(finishClip);
                 }
-                if (!noAutoEndTurn) GameManager.Instance?.EndTurn();
+                // Network modunda server timeout authoritative — client auto-end yapmaz
+                // (çift end-turn / browser-pause hilesini önler). Sadece görsel sayaç.
+                if (!noAutoEndTurn && !ForgeOfMagic.Network.NetworkGameManager.IsActive)
+                    GameManager.Instance?.EndTurn();
                 return;
             }
 

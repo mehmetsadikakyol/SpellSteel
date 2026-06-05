@@ -901,6 +901,12 @@ namespace ForgeOfMagic.Board
             _gameOverPanelShown  = false;
             victoryPanel?.SetActive(false);
             defeatPanel?.SetActive(false);
+            // Bu sahnedeki tüm animasyon coroutine'lerini durdur
+            StopAllCoroutines();
+            _animQueue.Clear();
+            _animProcessor = null;
+            // Önceki maçın state'ini temizle — yeni GameScene'de bayat snapshot render edilmesin
+            GameManager.Instance?.ResetState();
             ForgeOfMagic.Network.NetworkGameManager.Instance?.Disconnect();
             UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenuScene");
         }
@@ -1227,7 +1233,16 @@ namespace ForgeOfMagic.Board
                 ? ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName
                 : snap.Opponent.Hero?.name;
 
-            playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor, playerName);
+            // Rakip animasyonu oynayacaksa (ya da kuyrukta animasyon varsa) player hero HP'sini
+            // anında uygulama — animasyon PlayerHealthBeforeOpponentTurn'den başlatıp sürükler.
+            // Böylece "önce stat sonra animasyon" yerine doğru sıra korunur.
+            bool willHaveOppAnim = snap.OpponentEvents != null && snap.OpponentEvents.Count > 0
+                                   && ((_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction);
+            bool animBusy        = _animQueue.Count > 0 || _animProcessor != null || _attackAnimating;
+            bool deferPlayerHp   = willHaveOppAnim || animBusy;
+
+            if (!deferPlayerHp)
+                playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor, playerName);
             opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
             if (snap.IsMulliganPhase)
@@ -1342,10 +1357,11 @@ namespace ForgeOfMagic.Board
             {
                 if (isPlayerTurn) EnableEndTurnButton();
                 UpdateGlows();
+                // Game over panelini SADECE animasyon kuyruğu boşsa hemen tetikle.
+                // Kuyruk doluysa (CPU step animasyonları sürüyorsa) DrainAnimQueue sonunda çağırır.
+                bool queueIdle = _animQueue.Count == 0 && _animProcessor == null && !_attackAnimating;
+                if (snap.Status == "finished" && queueIdle) PlayGameOverSound();
             }
-
-            // Network modunda animasyon kuyruğu kullanılmadığı için game over sesi burada tetikle
-            if (snap.Status == "finished") PlayGameOverSound();
         }
 
         // ── Animation Queue ───────────────────────────────

@@ -297,6 +297,18 @@ namespace ForgeOfMagic.Core
 
         // ── Helpers ──────────────────────────────────────
 
+        // Ana menüye dönerken çağrılır — önceki maçın state'i tamamen sıfırlanır
+        // (aksi halde yeni GameScene açılınca eski snapshot render edilip animasyonlar tekrar oynar)
+        public void ResetState()
+        {
+            _engine            = null;
+            CurrentSnapshot    = null;
+            _selectedHandIndex = null;
+            _selectedMinionId  = null;
+            PendingRace        = null;
+            PendingHeroId      = null;
+        }
+
         void ClearSelection()
         {
             _selectedHandIndex = null;
