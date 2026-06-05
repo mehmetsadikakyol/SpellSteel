@@ -1188,8 +1188,16 @@ namespace ForgeOfMagic.Board
         {
             if (snap == null) return;
 
-            playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
-            opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+            // PVP modunda hero adı yerine oyuncu username'i göster
+            string playerName   = ForgeOfMagic.Network.NetworkGameManager.IsActive
+                ? (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? snap.Player.Hero?.name)
+                : snap.Player.Hero?.name;
+            string opponentName = ForgeOfMagic.Network.NetworkGameManager.IsActive
+                ? ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName
+                : snap.Opponent.Hero?.name;
+
+            playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor, playerName);
+            opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
             if (snap.IsMulliganPhase)
             {

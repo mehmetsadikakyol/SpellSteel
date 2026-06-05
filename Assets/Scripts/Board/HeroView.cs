@@ -49,11 +49,11 @@ namespace ForgeOfMagic.Board
 
         }
 
-        public void Refresh(HeroData hero, int health, int armor)
+        public void Refresh(HeroData hero, int health, int armor, string overrideName = null)
         {
             if (nameText)
             {
-                nameText.text             = hero?.name ?? "—";
+                nameText.text             = overrideName ?? hero?.name ?? "—";
                 nameText.enableAutoSizing = true;
                 nameText.fontSizeMax      = _nameTextOriginalSize;
                 nameText.fontSizeMin      = 6f;
