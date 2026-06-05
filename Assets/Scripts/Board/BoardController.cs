@@ -87,6 +87,11 @@ namespace ForgeOfMagic.Board
         public AudioClip   cardPlayEpicClip;
 
         bool _gameOverSoundPlayed;
+        bool _gameOverPanelShown;
+
+        [Header("Game Over")]
+        public GameObject      victoryPanel;
+        public GameObject      defeatPanel;
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -873,6 +878,31 @@ namespace ForgeOfMagic.Board
             if (_bgMusicCoroutine != null) { StopCoroutine(_bgMusicCoroutine); _bgMusicCoroutine = null; }
             var clip = snap.Winner == "player" ? victoryClip : defeatClip;
             if (clip != null) audioSource.PlayOneShot(clip);
+            ShowGameOverPanel(snap.Winner == "player");
+        }
+
+        void ShowGameOverPanel(bool isVictory)
+        {
+            if (_gameOverPanelShown) return;
+            _gameOverPanelShown = true;
+            StartCoroutine(ShowGameOverPanelDelayed(isVictory));
+        }
+
+        IEnumerator ShowGameOverPanelDelayed(bool isVictory)
+        {
+            yield return new WaitForSeconds(2f);
+            if (isVictory) { victoryPanel?.SetActive(true); defeatPanel?.SetActive(false); }
+            else           { defeatPanel?.SetActive(true);  victoryPanel?.SetActive(false); }
+        }
+
+        public void OnGameOverReturnToMenu()
+        {
+            _gameOverSoundPlayed = false;
+            _gameOverPanelShown  = false;
+            victoryPanel?.SetActive(false);
+            defeatPanel?.SetActive(false);
+            ForgeOfMagic.Network.NetworkGameManager.Instance?.Disconnect();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenuScene");
         }
 
         void PlaySummonSound()
@@ -1151,6 +1181,7 @@ namespace ForgeOfMagic.Board
 
         void ConfirmMulligan()
         {
+            if (mulliganConfirmButton != null) mulliganConfirmButton.gameObject.SetActive(false);
             GameManager.Instance.SubmitMulligan(new List<int>(_mulliganSelected));
         }
 
