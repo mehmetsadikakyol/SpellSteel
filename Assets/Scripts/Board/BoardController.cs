@@ -1044,10 +1044,12 @@ namespace ForgeOfMagic.Board
             SetFullScreenDim(0.8f);
             if (_mulliganPanelReady) return;
             _mulliganPanelReady = true;
+            // Mulligan countdown göster
+            if (turnTimer != null) { turnTimer.totalTime = 30f; turnTimer.gameObject.SetActive(true); turnTimer.StartTimer(); }
             _mulliganSelected.Clear();
             _mulliganCards.Clear();
 
-            if (mulliganTitleText != null) mulliganTitleText.text = "Choose cards to replace";
+            if (mulliganTitleText != null) mulliganTitleText.text = "Keep or Replace Cards";
 
             if (mulliganCardZone != null)
             {
@@ -1137,6 +1139,9 @@ namespace ForgeOfMagic.Board
             bool selecting = !_mulliganSelected.Contains(idx);
             if (selecting) _mulliganSelected.Add(idx); else _mulliganSelected.Remove(idx);
 
+            if (audioSource != null && cardSelectClip != null)
+                audioSource.PlayOneShot(cardSelectClip);
+
             var (go, cross, artImage, saber) = _mulliganCards[idx];
             Color tint = selecting ? MulliganTint : MulliganNormal;
             if (artImage != null) artImage.color = tint;
@@ -1153,6 +1158,30 @@ namespace ForgeOfMagic.Board
         {
             if (mulliganPanel != null) mulliganPanel.SetActive(false);
             SetFullScreenDim(0f);
+            // Tur timer'ını 75 saniyeye geri döndür
+            if (turnTimer != null) { turnTimer.totalTime = 75f; turnTimer.HideTimer(); }
+        }
+
+        // Server mulligan_timeout mesajında çağrılır — panel zorla kapanır
+        public void ForceConfirmMulligan()
+        {
+            HideMulliganPanel();
+            if (!ForgeOfMagic.Network.NetworkGameManager.IsActive)
+                GameManager.Instance?.SubmitMulligan(new System.Collections.Generic.List<int>(_mulliganSelected));
+        }
+
+        // Rakip seçim yapana kadar bekleme durumu
+        public void ShowMulliganWaiting()
+        {
+            // Confirm butonu ve kart seçimi kapat
+            if (mulliganConfirmButton != null) mulliganConfirmButton.interactable = false;
+            foreach (var (go, cross, art, saber) in _mulliganCards)
+            {
+                var btn = go?.GetComponent<UnityEngine.UI.Button>();
+                if (btn != null) btn.interactable = false;
+            }
+            // Başlık metnini güncelle
+            if (mulliganTitleText != null) mulliganTitleText.text = "Waiting for opponent...";
         }
 
         void Refresh(GameSnapshot snap)
