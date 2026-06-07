@@ -39,6 +39,7 @@ namespace ForgeOfMagic.Core
         public string Name               { get; set; }
         public string ImageUrl           { get; set; }
         public bool   IsDirectSummon     { get; set; }  // true: hero power / battlecry summon (no hand animation)
+        public string Rarity             { get; set; }  // shadow minyonda kart gizli olsa bile rarity (epik shake için)
         public CardData MinionCard       { get; set; }  // minion event'lerde: kart verisi (ses için)
         public CardData SpellCard        { get; set; }  // spell event'lerde: büyü kartının tüm verisi
         public string SpellTargetId      { get; set; }  // targeted spell event'lerde: hedef player minyon ID'si

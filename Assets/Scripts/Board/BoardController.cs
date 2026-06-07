@@ -866,10 +866,12 @@ namespace ForgeOfMagic.Board
 
         // Epic (legendary/mythic) kart sahaya inince ekranı anında salla (gecikmesiz).
         // Rakip/CPU animasyon kuyruğunda gecikmeli shake güvenilir tetiklenmediği için kullanılır.
-        void ShakeIfEpic(CardData card)
+        void ShakeIfEpic(CardData card) => ShakeIfEpicRarity(card?.rarity);
+
+        // Rarity string'ine göre epik shake — shadow minyonda kart gizli ama event rarity gönderir.
+        void ShakeIfEpicRarity(string rarity)
         {
-            if (card == null) return;
-            if (card.rarity == "legendary" || card.rarity == "mythic")
+            if (rarity == "legendary" || rarity == "mythic")
                 ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
@@ -2024,8 +2026,9 @@ namespace ForgeOfMagic.Board
                         }
                     }
 
-                    // Epic minyon sahaya indi → ekranı salla (CPU/PVP rakip oynaması için)
-                    ShakeIfEpic(mCard);
+                    // Epic minyon sahaya indi → ekranı salla (CPU/PVP rakip oynaması için).
+                    // Event rarity'sini kullan: shadow minyonda mCard null gelir ama rarity gönderilir.
+                    ShakeIfEpicRarity(minionEvents[i].Rarity ?? mCard?.rarity);
 
                     // ── MinionView spawn + crossfade (her iki path için ortak) ──
                     if (isLast)

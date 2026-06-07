@@ -207,6 +207,10 @@ heroPowerButton.interactable = interactable;
 
         void SetHeroPowerSaber(bool active)
         {
+            // _saberSimple yoksa hero-art flash heroPowerSaber'ı kullanır. Flash sürerken bu
+            // saber'ı kapatma (hero power kullanım glow'u yarıda kesilmesin) — flash kendi
+            // sonunda doğru şekilde kapatır.
+            if (_heroArtFlashing && _saberSimple == null && !active) return;
             if (heroPowerSaber == null) return;
             heroPowerSaber.SetActive(active);
         }
@@ -224,6 +228,8 @@ heroPowerButton.interactable = interactable;
             _saberGlow.SetActive(active);
         }
 
+        bool _heroArtFlashing;  // hero-art flash animasyonu sürüyor mu (heroPowerSaber'ı erken kapatmamak için)
+
         public void FlashGlow(SaberPreset preset, float duration = 1.0f)
         {
             StartCoroutine(DelayedFlashGlow(preset, duration));
@@ -231,9 +237,11 @@ heroPowerButton.interactable = interactable;
 
         System.Collections.IEnumerator DelayedFlashGlow(SaberPreset preset, float duration)
         {
+            _heroArtFlashing = true;
             yield return null; // UpdateGlows geçsin
             yield return null; // bir frame daha bekle
             yield return StartCoroutine(FlashGlowRoutine(preset, duration));
+            _heroArtFlashing = false;
         }
 
         System.Collections.IEnumerator FlashGlowRoutine(SaberPreset preset, float duration)

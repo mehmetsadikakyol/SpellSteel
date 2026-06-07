@@ -22,6 +22,7 @@ namespace ForgeOfMagic.Core
         public GameSnapshot CurrentSnapshot { get; private set; }
 
         GameEngine _engine;
+        int        _heroPowerUsedTurn   = -1;     // network modda hero power'ın kullanıldığı tur (glow için)
         string     _selectedHandIndex   = null;   // seçili el kartı indexi (string çünkü nullable int yok)
         string     _selectedMinionId    = null;   // seçili board minionu
 
@@ -222,6 +223,9 @@ namespace ForgeOfMagic.Core
             {
                 var snap = CurrentSnapshot;
                 if (snap?.Active != "player") return false;
+                // Network modda hero power tur başına bir kez — server used-state'i snapshot'ta
+                // gelmediği için bu turda kullanıldıysa client kendi takibiyle engeller (glow söner).
+                if (_heroPowerUsedTurn == snap.Turn) return false;
                 var hp = snap.Player?.Hero?.hero_power;
                 return hp != null && snap.Player.Mana >= hp.mana_cost;
             }
@@ -231,7 +235,11 @@ namespace ForgeOfMagic.Core
         public void UseHeroPower(string targetId = null)
         {
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendHeroPower(targetId); ClearSelection(); return; }
+            {
+                _heroPowerUsedTurn = CurrentSnapshot?.Turn ?? -1;  // bu tur kullanıldı (glow söner)
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendHeroPower(targetId);
+                ClearSelection(); return;
+            }
             if (_engine == null) return;
             var snap = _engine.UseHeroPower(targetId);
             ClearSelection(); Publish(snap);
@@ -303,6 +311,7 @@ namespace ForgeOfMagic.Core
         {
             _engine            = null;
             CurrentSnapshot    = null;
+            _heroPowerUsedTurn = -1;
             _selectedHandIndex = null;
             _selectedMinionId  = null;
             PendingRace        = null;
