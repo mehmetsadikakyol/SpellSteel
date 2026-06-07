@@ -10,6 +10,8 @@ namespace ForgeOfMagic.Board
         [Header("Settings")]
         public float totalTime = 75f;
         public bool  noAutoEndTurn = false;
+        [Tooltip("Client ve server timer farkı bu eşiği (saniye) aşarsa client kendini server değerine snap'ler")]
+        public float syncThreshold = 2f;
 
         [Header("References")]
         public Image           background;      // kronometre gövdesi (statik)
@@ -51,6 +53,20 @@ namespace ForgeOfMagic.Board
         {
             StopTimer();
             gameObject.SetActive(false);
+        }
+
+        // Server'dan gelen authoritative kalan süre ile senkronla.
+        // Sadece timer çalışırken ve fark eşiği aşınca uygulanır (küçük drift'lerde jitter olmasın).
+        public void SyncRemaining(float serverRemaining)
+        {
+            if (!_running) return;
+            serverRemaining = Mathf.Clamp(serverRemaining, 0f, totalTime);
+            if (Mathf.Abs(_remaining - serverRemaining) > syncThreshold)
+            {
+                _remaining      = serverRemaining;
+                _lastTickSecond = -1;   // tık sesi yeniden tetiklensin
+                ApplyHand();
+            }
         }
 
         // ── Unity ─────────────────────────────────────────────────────────

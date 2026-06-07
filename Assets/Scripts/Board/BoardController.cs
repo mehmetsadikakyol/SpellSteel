@@ -854,13 +854,22 @@ namespace ForgeOfMagic.Board
             ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
-        void PlayCardPlaceSound(CardData card)
+        void PlayCardPlaceSound(CardData card, bool shake = true)
         {
             if (card == null) return;
             bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
-            if (isEpic) StartCoroutine(DelayedShake(0.3f));
+            if (isEpic && shake) StartCoroutine(DelayedShake(0.3f));
+        }
+
+        // Epic (legendary/mythic) kart sahaya inince ekranı anında salla (gecikmesiz).
+        // Rakip/CPU animasyon kuyruğunda gecikmeli shake güvenilir tetiklenmediği için kullanılır.
+        void ShakeIfEpic(CardData card)
+        {
+            if (card == null) return;
+            if (card.rarity == "legendary" || card.rarity == "mythic")
+                ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
         void PlayCardSpecificSound(CardData card)
@@ -929,6 +938,15 @@ namespace ForgeOfMagic.Board
                 _timerStartedForTurn = currentTurn;
                 turnTimer?.StartTimer();
             }
+        }
+
+        // Server'dan gelen authoritative kalan süre ile client timer'ı senkronla.
+        // Sadece player'ın kendi turunda ve timer görünürken uygulanır (eşik aşılınca snap).
+        public void SyncTurnTimer(float serverRemainingSeconds)
+        {
+            var snap = GameManager.Instance?.CurrentSnapshot;
+            if (snap == null || snap.IsMulliganPhase || snap.Active != "player") return;
+            turnTimer?.SyncRemaining(serverRemainingSeconds);
         }
 
         IEnumerator PulseOverlay()
@@ -1905,7 +1923,7 @@ namespace ForgeOfMagic.Board
                             ? CalculateOpponentHandPositions(oppHandRemaining.Count)
                             : new Vector2[0];
 
-                        PlayCardPlaceSound(mCard);
+                        PlayCardPlaceSound(mCard, shake: false);
                         if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
 
                         flyGO = new GameObject("OppFlyCard");
@@ -1960,7 +1978,7 @@ namespace ForgeOfMagic.Board
                             yield return new WaitForSeconds(0.5f);
                         }
 
-                        PlayCardPlaceSound(mCard);
+                        PlayCardPlaceSound(mCard, shake: false);
                         if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
 
                         float slideDur = 0.25f;
@@ -1977,6 +1995,9 @@ namespace ForgeOfMagic.Board
                             yield return null;
                         }
                     }
+
+                    // Epic minyon sahaya indi → ekranı salla (CPU/PVP rakip oynaması için)
+                    ShakeIfEpic(mCard);
 
                     // ── MinionView spawn + crossfade (her iki path için ortak) ──
                     if (isLast)
@@ -2111,6 +2132,7 @@ namespace ForgeOfMagic.Board
                         ? ((RectTransform)opponentHandZone).position
                         : Vector3.zero;
                     PlaySpellSound(ev.SpellCard);
+                    ShakeIfEpic(ev.SpellCard);
                     yield return StartCoroutine(PlaySpellCardAnimation(snap, spellStartWorld, spellCard: ev.SpellCard));
 
                     // Badge'ler: opponent caster
@@ -2479,7 +2501,12 @@ namespace ForgeOfMagic.Board
                     {
                         foreach (var summon in atkDirgeSummons2)
                         {
-                            bool isOppSummon   = summon.Owner == "opponent";
+                            // summon.Owner server'dan ham 'p1'/'p2' gelir → zone'u perspektif-doğru
+                            // snapshot board üyeliğinden belirle (player.board = benim, opponent.board = rakip).
+                            // Açıkça kendi board'umdaysa player zone; rakip board'da veya bilinmiyorsa rakip zone.
+                            bool inOppBoard    = snap.Opponent?.Board != null && snap.Opponent.Board.Exists(m => m.InstanceId == summon.InstanceId);
+                            bool inPlayerBoard = snap.Player?.Board   != null && snap.Player.Board.Exists(m => m.InstanceId == summon.InstanceId);
+                            bool isOppSummon   = inOppBoard || !inPlayerBoard;
                             Transform            spawnZone   = isOppSummon ? opponentBoardZone : playerBoardZone;
                             HandLayoutController spawnLayout = isOppSummon ? opponentBoardLayout : playerBoardLayout;
                             if (minionPrefab == null || spawnZone == null || spawnLayout == null) continue;
