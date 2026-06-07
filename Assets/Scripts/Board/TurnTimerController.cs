@@ -10,8 +10,8 @@ namespace ForgeOfMagic.Board
         [Header("Settings")]
         public float totalTime = 75f;
         public bool  noAutoEndTurn = false;
-        [Tooltip("Client ve server timer farkı bu eşiği (saniye) aşarsa client kendini server değerine snap'ler")]
-        public float syncThreshold = 2f;
+        [Tooltip("Client ve server timer farkı bu eşiği (saniye) aşarsa client kendini server değerine düzeltir")]
+        public float syncThreshold = 1f;
 
         [Header("References")]
         public Image           background;      // kronometre gövdesi (statik)
@@ -25,22 +25,27 @@ namespace ForgeOfMagic.Board
         static readonly Color ColorNormal = Color.white;
         static readonly Color ColorUrgent = new Color(1f, 0.15f, 0.1f);
 
-        float _remaining;
+        // Sayaç GERÇEK saat (realtimeSinceStartup) tabanlı bir deadline'dan türetilir.
+        // Time.deltaTime biriktirmek yerine deadline kullanmak, WebGL'de sekme arka plana
+        // geçince (Update durur) refocus'ta gerçek geçen süreyi otomatik yansıtır.
+        float _deadline;        // realtimeSinceStartup cinsinden bitiş anı
         bool  _running;
         int   _lastTickSecond = -1;
         bool  _finishPlayed   = false;
+
+        float Remaining => Mathf.Max(0f, _deadline - Time.realtimeSinceStartup);
 
         // ── Public API ────────────────────────────────────────────────────
 
         public void StartTimer()
         {
-            _remaining      = totalTime;
+            _deadline       = Time.realtimeSinceStartup + totalTime;
             _running        = true;
             _lastTickSecond = -1;
             _finishPlayed   = false;
             gameObject.SetActive(true);
             if (countdownPanel) countdownPanel.SetActive(false);
-            ApplyHand();
+            ApplyHand(totalTime);
         }
 
         public void StopTimer()
@@ -55,18 +60,15 @@ namespace ForgeOfMagic.Board
             gameObject.SetActive(false);
         }
 
-        // Server'dan gelen authoritative kalan süre ile senkronla.
+        // Server'dan gelen authoritative kalan süre ile senkronla — deadline'ı yeniden hesaplar.
         // Sadece timer çalışırken ve fark eşiği aşınca uygulanır (küçük drift'lerde jitter olmasın).
         public void SyncRemaining(float serverRemaining)
         {
             if (!_running) return;
             serverRemaining = Mathf.Clamp(serverRemaining, 0f, totalTime);
-            if (Mathf.Abs(_remaining - serverRemaining) > syncThreshold)
-            {
-                _remaining      = serverRemaining;
-                _lastTickSecond = -1;   // tık sesi yeniden tetiklensin
-                ApplyHand();
-            }
+            float newDeadline = Time.realtimeSinceStartup + serverRemaining;
+            if (Mathf.Abs(newDeadline - _deadline) > syncThreshold)
+                _deadline = newDeadline;
         }
 
         // ── Unity ─────────────────────────────────────────────────────────
@@ -75,13 +77,12 @@ namespace ForgeOfMagic.Board
         {
             if (!_running) return;
 
-            _remaining -= Time.deltaTime;
+            float remaining = Remaining;
 
-            if (_remaining <= 0f)
+            if (remaining <= 0f)
             {
-                _remaining = 0f;
-                _running   = false;
-                ApplyHand();
+                _running = false;
+                ApplyHand(0f);
                 if (countdownPanel) countdownPanel.SetActive(true);
                 if (countdownText)
                 {
@@ -100,17 +101,17 @@ namespace ForgeOfMagic.Board
                 return;
             }
 
-            ApplyHand();
+            ApplyHand(remaining);
 
             // Son 10 saniye: sayı + tık
-            if (_remaining <= 10f)
+            if (remaining <= 10f)
             {
-                int whole = Mathf.CeilToInt(_remaining);
+                int whole = Mathf.CeilToInt(remaining);
                 if (countdownPanel) countdownPanel.SetActive(true);
                 if (countdownText)
                 {
                     countdownText.text  = whole.ToString();
-                    countdownText.color = _remaining <= 5f ? ColorUrgent : ColorNormal;
+                    countdownText.color = remaining <= 5f ? ColorUrgent : ColorNormal;
                 }
 
                 if (whole != _lastTickSecond)
@@ -129,12 +130,12 @@ namespace ForgeOfMagic.Board
 
         // ── Private ───────────────────────────────────────────────────────
 
-        void ApplyHand()
+        void ApplyHand(float remaining)
         {
             if (hand == null) return;
 
             // ratio: 1=başlangıç (12 konumu), 0=bitiş (tam tur tamamlandı)
-            float ratio = totalTime > 0f ? _remaining / totalTime : 0f;
+            float ratio = totalTime > 0f ? remaining / totalTime : 0f;
 
             // 12'den saat yönünde 360 derece: 0° = başlangıç, -360° = bitiş
             hand.localRotation = Quaternion.Euler(0f, 0f, ratio * 360f);

@@ -137,6 +137,7 @@ namespace ForgeOfMagic.Board
         int       _prevOpponentBoardCount = -1;
         int       _prevTurn               = -1;
         int       _timerStartedForTurn    = -1;  // timer'ın son başlatıldığı tur
+        bool      _wasInMulligan          = false; // mulligan'dan çıkış geçişini bir kez işlemek için
         bool      _heroPowerTargeting     = false;
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
@@ -937,11 +938,15 @@ namespace ForgeOfMagic.Board
             {
                 _timerStartedForTurn = currentTurn;
                 turnTimer?.StartTimer();
+                // Tüm tur-başı animasyonları bitti, oyuncu aksiyona hazır → server'a bildir.
+                // Server sayımı buradan tam 75s başlatır; animasyon süresi turdan düşmez.
+                if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+                    ForgeOfMagic.Network.NetworkGameManager.Instance?.SendTurnReady(currentTurn);
             }
         }
 
         // Server'dan gelen authoritative kalan süre ile client timer'ı senkronla.
-        // Sadece player'ın kendi turunda ve timer görünürken uygulanır (eşik aşılınca snap).
+        // Sadece player'ın kendi turunda ve timer çalışırken uygulanır (eşik aşılınca düzeltir).
         public void SyncTurnTimer(float serverRemainingSeconds)
         {
             var snap = GameManager.Instance?.CurrentSnapshot;
@@ -1215,8 +1220,16 @@ namespace ForgeOfMagic.Board
         {
             if (mulliganPanel != null) mulliganPanel.SetActive(false);
             SetFullScreenDim(0f);
-            // Tur timer'ını 75 saniyeye geri döndür
-            if (turnTimer != null) { turnTimer.totalTime = 75f; turnTimer.HideTimer(); }
+            // Timer temizliğini SADECE mulligan'dan çıkarken bir kez yap. HideMulliganPanel
+            // her Refresh'te çağrıldığı için, burada koşulsuz HideTimer çağırmak tur timer'ını
+            // her aksiyonda gizlerdi (timer "kayboluyor" bug'ı). Tur timer'ının görünürlüğü
+            // aşağıdaki isPlayerTurn / EnableEndTurnButton mantığıyla yönetilir.
+            if (_wasInMulligan)
+            {
+                _wasInMulligan = false;
+                // Mulligan timer'ını (30s) kapat ve tur timer'ına (75s) döndür
+                if (turnTimer != null) { turnTimer.totalTime = 75f; turnTimer.HideTimer(); }
+            }
         }
 
         // Server mulligan_timeout mesajında çağrılır — panel zorla kapanır
@@ -1267,6 +1280,7 @@ namespace ForgeOfMagic.Board
 
             if (snap.IsMulliganPhase)
             {
+                _wasInMulligan = true;
                 ShowMulliganPanel(snap);
                 return;
             }
@@ -1299,8 +1313,11 @@ namespace ForgeOfMagic.Board
             // snap.Turn değişmişse veya PVP'de rakip aksiyonu varsa animasyon oynat
             bool isNewTurn         = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
-            // Çekilen kart sayısı = ele gerçekten giren (yanan değil)
-            int  drawCount         = playerCardDrawn ? Mathf.Max(1, playerHandCount - _prevPlayerHandCount) : 1;
+            // Çekilen kart sayısı = desteden eksilen kadar (deck pile'dan uçacak kart sayısı).
+            // El artışını kullanmak yanlış olurdu: "2 kart çek" büyüsü oynanınca büyü elden çıkar
+            // (-1) + 2 çekilir (+2) = net +1 → 1 sayılır, 2. kart animasyonsuz kalırdı. Deste -2
+            // olduğu için deste farkı doğru şekilde 2 verir. (_prevPlayerDeckCount henüz güncellenmedi.)
+            int  drawCount         = playerCardDrawn ? Mathf.Max(1, _prevPlayerDeckCount - snap.Player.DeckCount) : 1;
 
             _prevPlayerDeckCount    = snap.Player.DeckCount;
             _prevOpponentDeckCount  = snap.Opponent.DeckCount;
@@ -1325,6 +1342,17 @@ namespace ForgeOfMagic.Board
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "hero_power")
                 : new List<OpponentEvent>();
             bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0);
+
+            // Player'ın turu bittiyse (rakip/CPU turu replay'i başlıyor) sayacı ANINDA durdur ve
+            // end-turn düğmesini pasifleştir ("Opponent's Turn"). Timeout ile tur geçince manuel
+            // tıklama olmadığından düğme açık kalıyordu; CPU oyununda snapshot Active=player geldiği
+            // için !isPlayerTurn bloğu da çalışmıyor. Yeni tur başında EnableEndTurnButton geri açar.
+            // Sadece tur geçişinde çalışır (hasOpponentTurnAnim), her Refresh'te değil → güvenli.
+            if (hasOpponentTurnAnim)
+            {
+                turnTimer?.HideTimer();
+                endTurnButton.SetInteractable(false);
+            }
 
             // Mana: player sırası ve opponent animasyonu yoksa hemen güncelle.
             // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda güncellenir.
