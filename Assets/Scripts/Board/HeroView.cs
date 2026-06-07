@@ -122,6 +122,7 @@ namespace ForgeOfMagic.Board
         {
             if (_saberSimple != null)
             {
+                if (BlockFlashSaberOff(_saberSimple, isTarget)) return;  // flash sürerken kesme
                 if (isTarget) _saberSimple.ApplyReadyToAttackPreset();
                 _saberSimple.SetActive(isTarget);
             }
@@ -207,10 +208,7 @@ heroPowerButton.interactable = interactable;
 
         void SetHeroPowerSaber(bool active)
         {
-            // _saberSimple yoksa hero-art flash heroPowerSaber'ı kullanır. Flash sürerken bu
-            // saber'ı kapatma (hero power kullanım glow'u yarıda kesilmesin) — flash kendi
-            // sonunda doğru şekilde kapatır.
-            if (_heroArtFlashing && _saberSimple == null && !active) return;
+            if (BlockFlashSaberOff(heroPowerSaber, active)) return;  // flash sürerken kesme
             if (heroPowerSaber == null) return;
             heroPowerSaber.SetActive(active);
         }
@@ -219,6 +217,7 @@ heroPowerButton.interactable = interactable;
         {
             if (_saberSimple != null)
             {
+                if (BlockFlashSaberOff(_saberSimple, active)) return;  // flash sürerken kesme
                 if (active) _saberSimple.ApplyHeroAttackablePreset();
                 _saberSimple.SetActive(active);
                 return;
@@ -228,7 +227,14 @@ heroPowerButton.interactable = interactable;
             _saberGlow.SetActive(active);
         }
 
-        bool _heroArtFlashing;  // hero-art flash animasyonu sürüyor mu (heroPowerSaber'ı erken kapatmamak için)
+        bool _heroArtFlashing;                 // hero-art flash animasyonu sürüyor mu
+        SaberSimpleController _flashingSaber;  // flash'ın kullandığı saber (_saberSimple ?? heroPowerSaber)
+
+        // Flash sürerken, flash'ın kullandığı saber'ı kapatmaya çalışan çağrıları engelle —
+        // yoksa UpdateGlows (SetFriendlySpellTarget/SetHeroPowerSaber) glow'u yarıda keser.
+        // (Network modda server Refresh'i flash sürerken geldiği için editörde değil sunucuda kesiliyordu.)
+        bool BlockFlashSaberOff(SaberSimpleController s, bool turningOn)
+            => _heroArtFlashing && !turningOn && _flashingSaber != null && _flashingSaber == s;
 
         public void FlashGlow(SaberPreset preset, float duration = 1.0f)
         {
@@ -237,11 +243,13 @@ heroPowerButton.interactable = interactable;
 
         System.Collections.IEnumerator DelayedFlashGlow(SaberPreset preset, float duration)
         {
+            _flashingSaber   = _saberSimple ?? heroPowerSaber;
             _heroArtFlashing = true;
             yield return null; // UpdateGlows geçsin
             yield return null; // bir frame daha bekle
             yield return StartCoroutine(FlashGlowRoutine(preset, duration));
             _heroArtFlashing = false;
+            _flashingSaber   = null;
         }
 
         System.Collections.IEnumerator FlashGlowRoutine(SaberPreset preset, float duration)
@@ -258,8 +266,8 @@ heroPowerButton.interactable = interactable;
             };
             Color original = Color.white;
 
-            // _saberSimple yoksa heroPowerSaber'ı fallback olarak kullan
-            var saber = _saberSimple ?? heroPowerSaber;
+            // Guard ile aynı saber'ı kullan (DelayedFlashGlow'da set edildi: _saberSimple ?? heroPowerSaber)
+            var saber = _flashingSaber ?? _saberSimple ?? heroPowerSaber;
             if (saber != null)
             {
                 switch (preset)

@@ -92,6 +92,7 @@ namespace ForgeOfMagic.Board
         [Header("Game Over")]
         public GameObject      victoryPanel;
         public GameObject      defeatPanel;
+        public GameObject      victoryOpponentLeftInfo;  // victory panelinde "Opponent left" bilgisi (sadece terk durumunda)
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -845,8 +846,12 @@ namespace ForgeOfMagic.Board
 
         IEnumerator CpuThinkDelay()
         {
-            // PVP'de gerçek rakip var — gecikme yok
-            if (ForgeOfMagic.Network.NetworkGameManager.IsActive) yield break;
+            // Gecikme SADECE rakip CPU iken — insan-gibi düşünme süresi. CPU oyunları artık
+            // network üzerinden gittiği için "IsActive" ile ayırt edilemez; rakip CPU mu diye
+            // bakılır. PVP'de gerçek rakibin kendi temposu var → yapay gecikme YOK.
+            bool isNetwork   = ForgeOfMagic.Network.NetworkGameManager.IsActive;
+            bool cpuOpponent = !isNetwork || ForgeOfMagic.Network.NetworkGameManager.IsCpuOpponent;
+            if (!cpuOpponent) yield break;
             float wait = cpuMinDelay + UnityEngine.Random.value * (cpuMaxDelay - cpuMinDelay);
             yield return new WaitForSeconds(wait);
         }
@@ -897,18 +902,36 @@ namespace ForgeOfMagic.Board
             ShowGameOverPanel(snap.Winner == "player");
         }
 
-        void ShowGameOverPanel(bool isVictory)
+        // Rakip oyunu terk etti (sayfayı kapattı) → bu oyuncu kazandı, "ayrıldı" bilgili victory.
+        // Server'dan opponent_left mesajıyla tetiklenir (NetworkGameManager).
+        public void ShowOpponentLeftVictory()
+        {
+            if (_gameOverPanelShown) return;
+            if (_bgSource != null) _bgSource.Stop();
+            _bgMusicCoroutine    = null;
+            _gameOverSoundPlayed = true;
+            if (audioSource != null && victoryClip != null) audioSource.PlayOneShot(victoryClip);
+            StopAllCoroutines();      // devam eden animasyonları durdur (rakip yok)
+            _animQueue.Clear();
+            _animProcessor   = null;
+            _attackAnimating = false;
+            SetAnimLocked(false);
+            ShowGameOverPanel(isVictory: true, opponentLeft: true);  // StopAll SONRASI panel coroutine'i başlar
+        }
+
+        void ShowGameOverPanel(bool isVictory, bool opponentLeft = false)
         {
             if (_gameOverPanelShown) return;
             _gameOverPanelShown = true;
-            StartCoroutine(ShowGameOverPanelDelayed(isVictory));
+            StartCoroutine(ShowGameOverPanelDelayed(isVictory, opponentLeft));
         }
 
-        IEnumerator ShowGameOverPanelDelayed(bool isVictory)
+        IEnumerator ShowGameOverPanelDelayed(bool isVictory, bool opponentLeft)
         {
-            yield return new WaitForSeconds(2f);
+            yield return new WaitForSeconds(opponentLeft ? 0.6f : 2f);
             if (isVictory) { victoryPanel?.SetActive(true); defeatPanel?.SetActive(false); }
             else           { defeatPanel?.SetActive(true);  victoryPanel?.SetActive(false); }
+            if (victoryOpponentLeftInfo != null) victoryOpponentLeftInfo.SetActive(isVictory && opponentLeft);
         }
 
         public void OnGameOverReturnToMenu()
@@ -917,6 +940,7 @@ namespace ForgeOfMagic.Board
             _gameOverPanelShown  = false;
             victoryPanel?.SetActive(false);
             defeatPanel?.SetActive(false);
+            victoryOpponentLeftInfo?.SetActive(false);
             // Bu sahnedeki tüm animasyon coroutine'lerini durdur
             StopAllCoroutines();
             _animQueue.Clear();
