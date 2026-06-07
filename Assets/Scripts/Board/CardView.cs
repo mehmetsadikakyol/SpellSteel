@@ -120,10 +120,13 @@ namespace ForgeOfMagic.Board
             if (sprite != null) rarityGem.sprite = sprite;
         }
 
-        public static void ClearCurrentSelected()
+        public static void ClearCurrentSelected(bool animateScaleDown = true)
         {
             if (_currentSelected == null) return;
-            _currentSelected.AnimateScale(Vector3.one);
+            // animateScaleDown=false: kartı yere oynarken küçültme animasyonu OYNATMA — kart
+            // selected ölçeğinde (1.8) kalsın, PlayMinionCardAnimation onu gizleyip aynı pozisyon/
+            // ölçekteki uçan kartla değiştirsin (deselect "geri zıplama" hissi olmasın).
+            if (animateScaleDown) _currentSelected.AnimateScale(Vector3.one);
             _currentSelected._saberSimple?.SetActive(false);
             _currentSelected = null;
         }

@@ -313,7 +313,9 @@ namespace ForgeOfMagic.Board
             _pendingPlayHandIndex  = gm.GetSelectedHandIndexValue();
             _pendingPlayStartWorld = CardView.GetCurrentSelectedWorldCenter();
             _pendingPlayAnimation  = true;
-            CardView.ClearCurrentSelected();
+            // Deselect küçültme animasyonunu atla — kart selected ölçeğinde kalıp doğrudan
+            // uçan karta dönüşsün (önce geri küçülüp sonra uçma hissi olmasın).
+            CardView.ClearCurrentSelected(animateScaleDown: false);
             gm.PlaySelectedCard();
         }
 
