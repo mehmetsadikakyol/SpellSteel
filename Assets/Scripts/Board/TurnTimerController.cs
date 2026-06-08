@@ -33,7 +33,19 @@ namespace ForgeOfMagic.Board
         int   _lastTickSecond = -1;
         bool  _finishPlayed   = false;
 
+        // Süre dolunca BİR KEZ tetiklenir. Gong'u burada (timer'ın audioSource'unda) çalmıyoruz —
+        // çünkü HideTimer objeyi SetActive(false) yapınca ses kesiliyor. BoardController bunu
+        // dinleyip gong'u kendi KALICI audioSource'undan çalar.
+        public System.Action OnTimeout;
+
         float Remaining => Mathf.Max(0f, _deadline - Time.realtimeSinceStartup);
+
+        void FireTimeoutOnce()
+        {
+            if (_finishPlayed) return;
+            _finishPlayed = true;
+            OnTimeout?.Invoke();
+        }
 
         // ── Public API ────────────────────────────────────────────────────
 
@@ -58,6 +70,18 @@ namespace ForgeOfMagic.Board
         {
             StopTimer();
             gameObject.SetActive(false);
+        }
+
+        // Tur bitti (server snapshot'ı geldi) → timer'ı gizle. AMA tur TIMEOUT ile bittiyse
+        // (oyuncu elle bitirmedi → timer hâlâ _running) gong'u garantile. Network modda snapshot,
+        // client'ın kendi Update <=0 dalı gong'u çalmadan timer'ı kapatabiliyordu. Elle bitirmede
+        // (end-turn click → StopTimer) _running=false olduğu için gong çalmaz — istenen davranış.
+        public void NotifyTurnEnded()
+        {
+            // Tur TIMEOUT ile bittiyse (oyuncu elle bitirmedi → _running) gong'u tetikle.
+            // Gong'u BoardController kalıcı audioSource'tan çalar (HideTimer objeyi kapatınca kesilmesin).
+            if (_running) FireTimeoutOnce();
+            HideTimer();
         }
 
         // Server'dan gelen authoritative kalan süre ile senkronla — deadline'ı yeniden hesaplar.
@@ -89,11 +113,7 @@ namespace ForgeOfMagic.Board
                     countdownText.text  = "0";
                     countdownText.color = ColorUrgent;
                 }
-                if (!_finishPlayed && audioSource && finishClip)
-                {
-                    _finishPlayed = true;
-                    audioSource.PlayOneShot(finishClip);
-                }
+                FireTimeoutOnce();  // gong'u BoardController kalıcı audioSource'tan çalar
                 // Network modunda server timeout authoritative — client auto-end yapmaz
                 // (çift end-turn / browser-pause hilesini önler). Sadece görsel sayaç.
                 if (!noAutoEndTurn && !ForgeOfMagic.Network.NetworkGameManager.IsActive)

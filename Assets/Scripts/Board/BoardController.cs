@@ -185,6 +185,7 @@ namespace ForgeOfMagic.Board
             GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
             endTurnButton.AddClickListener(() =>
             {
+                if (_gameOverPanelShown) return;  // oyun bitti → end-turn yok (savunma amaçlı)
                 endTurnButton.SetInteractable(false);
                 turnTimer?.StopTimer();
                 GameManager.Instance.EndTurn();
@@ -192,6 +193,9 @@ namespace ForgeOfMagic.Board
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
             playerHeroView?.heroButton?.onClick.AddListener(OnPlayerHeroClicked);
             playerHeroView?.heroPowerButton?.onClick.AddListener(OnHeroPowerClicked);
+            // Süre dolunca gong'u timer'ın audioSource'undan değil (HideTimer onu kapatınca
+            // kesiliyor) BoardController'ın KALICI audioSource'undan çal.
+            if (turnTimer != null) turnTimer.OnTimeout = PlayTurnTimeoutGong;
             if (playerBoardDropZone != null)
             {
                 var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
@@ -889,6 +893,14 @@ namespace ForgeOfMagic.Board
             if (cardClip != null) audioSource.PlayOneShot(cardClip);
         }
 
+        // Tur süresi dolunca timer'ın OnTimeout event'i çağırır. Gong'u KALICI audioSource'tan
+        // çalıyoruz; timer objesi HideTimer ile kapansa bile ses kesilmez.
+        void PlayTurnTimeoutGong()
+        {
+            if (audioSource != null && turnTimer != null && turnTimer.finishClip != null)
+                audioSource.PlayOneShot(turnTimer.finishClip);
+        }
+
         void PlayGameOverSound()
         {
             if (_gameOverSoundPlayed || audioSource == null) return;
@@ -923,6 +935,11 @@ namespace ForgeOfMagic.Board
         {
             if (_gameOverPanelShown) return;
             _gameOverPanelShown = true;
+            // Oyun bitti → tüm oyun input'unu kilitle, end-turn'ü kapat, timer'ı gizle.
+            // Bu aşamada sadece victory/defeat panelindeki return-to-menu düğmesi basılabilmeli.
+            endTurnButton?.SetInteractable(false);
+            SetTurnLocked(true);
+            turnTimer?.HideTimer();
             StartCoroutine(ShowGameOverPanelDelayed(isVictory, opponentLeft));
         }
 
@@ -959,6 +976,13 @@ namespace ForgeOfMagic.Board
 
         void EnableEndTurnButton()
         {
+            // Oyun bittiyse end-turn'ü AÇMA — bir coroutine sonu bu fonksiyonu çağırsa bile
+            // (DrainAnimQueue/çekme animasyonu) düğme kapalı kalmalı. Sadece return-to-menu basılır.
+            if (_gameOverPanelShown || GameManager.Instance?.CurrentSnapshot?.Status == "finished")
+            {
+                endTurnButton.SetInteractable(false);
+                return;
+            }
             endTurnButton.SetInteractable(true);
             // Timer'ı sadece yeni turda başlat — aynı turda aksiyonlar timerı sıfırlamasın
             var currentTurn = GameManager.Instance?.CurrentSnapshot?.Turn ?? -1;
@@ -1327,7 +1351,7 @@ namespace ForgeOfMagic.Board
             if (!isPlayerTurn)
             {
                 endTurnButton.SetInteractable(false);
-                turnTimer?.HideTimer();
+                turnTimer?.NotifyTurnEnded();  // timeout ile bittiyse gong çal, sonra gizle
             }
 
             int  playerHandCount   = snap.Player.Hand?.Count ?? 0;
@@ -1378,7 +1402,7 @@ namespace ForgeOfMagic.Board
             // Sadece tur geçişinde çalışır (hasOpponentTurnAnim), her Refresh'te değil → güvenli.
             if (hasOpponentTurnAnim)
             {
-                turnTimer?.HideTimer();
+                turnTimer?.NotifyTurnEnded();  // timeout ile bittiyse gong çal, sonra gizle
                 endTurnButton.SetInteractable(false);
             }
 
@@ -1585,6 +1609,14 @@ namespace ForgeOfMagic.Board
             {
                 RefreshPlayerBoard(spellSnap);
                 RefreshOpponentBoard(spellSnap);
+                // Player hero HP'si ana Refresh'te ertelenmişti (animBusy=spell coroutine çalışıyor),
+                // bu yüzden self-heal/self-damage badge gösterilse de HP güncellenmiyordu (end-turn'e
+                // kadar 21'de kalıp sonra 25'e zıplıyordu). Badge'den sonra burada uyguluyoruz.
+                // PVP'de isim username kalsın diye doğru ismi geçiriyoruz (overrideName=null hero adını yazardı).
+                string pName = ForgeOfMagic.Network.NetworkGameManager.IsActive
+                    ? (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name)
+                    : spellSnap.Player.Hero?.name;
+                playerHeroView?.Refresh(spellSnap.Player.Hero, spellSnap.Player.Health, spellSnap.Player.Armor, pName);
             }
 
             yield return new WaitForSeconds(0.5f);
