@@ -52,6 +52,8 @@ namespace ForgeOfMagic.Core
         public int    TargetHealthAfter  { get; set; }
         // Bu saldırı sonrası saldıran minyonun HP'si (counter-damage yansıtmak için)
         public int    AttackerHealthAfter { get; set; }
+        // Bu saldırının lifesteal heal'i (rakip lifesteal animasyonu için, race'siz)
+        public int    LifestealHeal       { get; set; }
         // Bu saldırıya ait ölüm ve dirge verileri (per-attack animasyon için)
         public List<string>    AttackCombatDeadPlayerIds   { get; set; }
         public List<string>    AttackCombatDeadOpponentIds { get; set; }

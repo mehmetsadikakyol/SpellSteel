@@ -495,8 +495,22 @@ namespace ForgeOfMagic.Board
             targetMinionView?.ShowDamage(atkDamage);
             targetHeroView?.ShowDamage(atkDamage);
 
-            // 2) Engine'i tetikle (lifesteal burada hesaplanır) — önce tetikle, sonra yeni snapshot'tan aegis oku
+            // 2) Engine'i tetikle (lifesteal/aegis burada hesaplanır).
+            // Network modda snapshot server cevabıyla ASENKRON güncellenir; o yüzden tetikledikten
+            // sonra YENİ snapshot gelene kadar bekle. Aksi halde lifesteal/aegis BİR ÖNCEKİ saldırıdan
+            // okunur (lifesteal badge yanlış/sonraki minyona düşer). Lokalde Publish senkron olduğu için
+            // referans hemen değişir, döngü beklemeden çıkar.
+            var preAttackSnap = GameManager.Instance?.CurrentSnapshot;
             onAttack?.Invoke();
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            {
+                float waited = 0f;
+                while (ReferenceEquals(GameManager.Instance?.CurrentSnapshot, preAttackSnap) && waited < 2f)
+                {
+                    waited += Time.deltaTime;
+                    yield return null;
+                }
+            }
 
             var atkSnap = GameManager.Instance?.CurrentSnapshot;
             bool aegisFired = atkSnap?.AegisAbsorbedIds?.Count > 0;
@@ -2467,6 +2481,7 @@ namespace ForgeOfMagic.Board
                         var    capturedAttackerMV  = attackerMV;
                         bool   capturedAegis3      = atkAegis;
                         var    capturedAegisIds    = attackEvents[i].AttackAegisAbsorbedIds;
+                        int    capturedLifesteal   = attackEvents[i].LifestealHeal;
                         onImpact = () =>
                         {
                             foreach (Transform child in playerBoardZone)
@@ -2497,6 +2512,14 @@ namespace ForgeOfMagic.Board
                                 capturedAttackerMV?.ShowDamage(capturedCounter);
                                 capturedAttackerMV?.UpdateHealth(attackerHealthAfter);
                             }
+                            // Lifesteal heal badge — rakip saldıran minyon kendini iyileştirdi (event-bazlı, race'siz)
+                            if (capturedLifesteal > 0 && capturedAttackerMV?.healBadge != null)
+                            {
+                                capturedAttackerMV.healBadge.gameObject.SetActive(true);
+                                capturedAttackerMV.healBadge.StopAllCoroutines();
+                                StartCoroutine(capturedAttackerMV.healBadge.ShowHeal(capturedLifesteal));
+                                capturedAttackerMV.UpdateHealth(attackerHealthAfter);  // counter yoksa da HP güncelle
+                            }
                             if (audioSource != null)
                             {
                                 var c2 = (capturedAegis3 && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
@@ -2509,10 +2532,18 @@ namespace ForgeOfMagic.Board
                         bool capturedAegis2       = atkAegis;
                         var  capturedAttackerMV2  = attackerMV;
                         int  capturedAttackerHP2  = attackEvents[i].AttackerHealthAfter;
+                        int  capturedLifesteal2   = attackEvents[i].LifestealHeal;
                         onImpact = () =>
                         {
                             playerHeroView?.ShowDamage(oppAtkDamage);
                             capturedAttackerMV2?.UpdateHealth(capturedAttackerHP2);
+                            // Lifesteal heal badge — rakip saldıran minyon kendini iyileştirdi (event-bazlı)
+                            if (capturedLifesteal2 > 0 && capturedAttackerMV2?.healBadge != null)
+                            {
+                                capturedAttackerMV2.healBadge.gameObject.SetActive(true);
+                                capturedAttackerMV2.healBadge.StopAllCoroutines();
+                                StartCoroutine(capturedAttackerMV2.healBadge.ShowHeal(capturedLifesteal2));
+                            }
                             if (audioSource != null)
                             {
                                 var c = (capturedAegis2 && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;
