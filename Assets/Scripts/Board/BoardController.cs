@@ -152,6 +152,43 @@ namespace ForgeOfMagic.Board
         bool          _attackAnimating        = false;
         GameSnapshot  _pendingBoardRefreshSnap = null;
 
+        // ── Teşhis: BOARD MUTASYON AUDIT TRAIL ──────────────────────────────────
+        // Her board mutasyonunu (create/destroy/refresh) + içinde bulunulan fazı (_mutCtx) +
+        // frame + zaman + her iki board'ın o anki minyon id'lerini yazar. Böylece bir minyonun
+        // tam olarak NE ZAMAN, HANGİ fonksiyon/faz tarafından board'dan düştüğü tek bakışta görülür
+        // (erken refresh / sıra bozukluğu / eşzamanlılık dahil).
+        readonly System.Collections.Generic.List<string> _animDiag = new System.Collections.Generic.List<string>();
+        string _mutCtx = "-";
+        void SetMutCtx(string c) { _mutCtx = c; AnimDiag("CTX→" + c); }
+        void AnimDiag(string label)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append(System.DateTime.Now.ToString("HH:mm:ss.fff")).Append(" f").Append(Time.frameCount)
+              .Append(" [").Append(_mutCtx).Append("] ").Append(label).Append(" | OPP[");
+            if (opponentBoardZone != null)
+                foreach (Transform c in opponentBoardZone)
+                {
+                    var mv = c.GetComponent<MinionView>();
+                    sb.Append(mv != null ? (mv.MinionId ?? "nullId") : "noMV");
+                    if (!c.gameObject.activeSelf) sb.Append('!');   // ! = inactive
+                    sb.Append(',');
+                }
+            sb.Append("] PLR[");
+            if (playerBoardZone != null)
+                foreach (Transform c in playerBoardZone)
+                {
+                    var mv = c.GetComponent<MinionView>();
+                    sb.Append(mv != null ? (mv.MinionId ?? "nullId") : "noMV");
+                    if (!c.gameObject.activeSelf) sb.Append('!');
+                    sb.Append(',');
+                }
+            sb.Append(']');
+            _animDiag.Add(sb.ToString());
+            if (_animDiag.Count > 800) _animDiag.RemoveAt(0);
+        }
+        static string Ids(System.Collections.Generic.List<ForgeOfMagic.Core.BoardMinion> b)
+            => b == null ? "null" : string.Join(",", b.ConvertAll(m => m.InstanceId));
+
 
         readonly Queue<IEnumerator> _animQueue = new Queue<IEnumerator>();
         Coroutine _animProcessor;
@@ -377,7 +414,7 @@ namespace ForgeOfMagic.Board
 
         // Sadece hareket fazları — hem player hem opponent kullanır (localPosition tabanlı)
         // onImpact: saldırgan hedefe ulaşınca (phase 2 sonu) tetiklenir
-        IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown, System.Action onImpact = null)
+        IEnumerator PlayAttackMovement(RectTransform attacker, Vector3 targetWorld, float pullDist, bool scaleDown, System.Action onImpact = null, float holdAfterImpact = 0f)
         {
             Vector3 originLocal   = attacker.localPosition;
             Vector3 targetLocal   = WorldToLocalPosition(attacker, targetWorld);
@@ -416,6 +453,20 @@ namespace ForgeOfMagic.Board
             // Impact: saldırgan hedefe ulaştı
             onImpact?.Invoke();
 
+            // Lifesteal (veya başka impact-anı badge'i) süresince HEDEF pozisyonda bekle —
+            // player saldırısıyla aynı: badge kaybolana kadar minyon yerine dönmesin.
+            if (holdAfterImpact > 0f)
+            {
+                float h = 0f;
+                while (h < holdAfterImpact)
+                {
+                    if (attacker == null) yield break;
+                    attacker.localPosition = targetLocal;   // hedefte sabit kal
+                    h += Time.deltaTime;
+                    yield return null;
+                }
+            }
+
             float p3 = 0.45f; elapsed = 0f;
             while (elapsed < p3)
             {
@@ -432,6 +483,7 @@ namespace ForgeOfMagic.Board
         IEnumerator AttackAnimCoroutine(RectTransform attacker, Vector3 targetWorld, System.Action onAttack,
                                         MinionView targetMinionView = null, HeroView targetHeroView = null)
         {
+            SetMutCtx("PlayerAttackAnim");
             _attackAnimating = true;
             SetAnimLocked(true);
 
@@ -684,6 +736,8 @@ namespace ForgeOfMagic.Board
         IEnumerator ScaleDownAndDestroy(GameObject go, float duration)
         {
             if (go == null) yield break;
+            var _mvDiag = go.GetComponent<MinionView>();
+            if (_mvDiag != null) AnimDiag($"ScaleDownDestroy id={_mvDiag.MinionId ?? "nullId"} parent={(go.transform.parent == opponentBoardZone ? "OPP" : go.transform.parent == playerBoardZone ? "PLR" : "?")}");
             if (go.GetComponent<MinionView>() != null && audioSource != null && minionDeathClip != null)
                 audioSource.PlayOneShot(minionDeathClip);
             var rt = go.GetComponent<RectTransform>();
@@ -703,6 +757,7 @@ namespace ForgeOfMagic.Board
         // Her iki board'ı paralel slide eder, sonra full refresh yapar (stats/sleep doğruluğu için)
         IEnumerator SlideThenRefreshBothBoards(GameSnapshot snap)
         {
+            AnimDiag($"SlideRefreshBoth BEGIN finalOpp=[{Ids(snap.Opponent.Board)}] finalPlr=[{Ids(snap.Player.Board)}]");
             // ── Faz A: Doğrudan savaştan ölen minyonlar (dirge öncesi) ──
             var combatDeadOpp    = snap.CombatDeadOpponentIds ?? new List<string>();
             var combatDeadPlayer = snap.CombatDeadPlayerIds   ?? new List<string>();
@@ -997,6 +1052,14 @@ namespace ForgeOfMagic.Board
                 if (snap.Log != null && snap.Log.Count > 0) foreach (var line in snap.Log) sb.AppendLine(line);
                 else sb.AppendLine("(bos)");
             }
+
+            // BOARD MUTASYON AUDIT TRAIL — her create/destroy/refresh, faz bağlamı + frame + board id'leri.
+            // Bir minyonun (örn. bf675bbe) hangi satırda board'dan düştüğü buradan görülür.
+            // Format:  HH:mm:ss.fff f<frame> [faz/ctx] <olay> | OPP[id,id,...] PLR[id,id,...]   (! = inactive)
+            sb.AppendLine();
+            sb.AppendLine("# ====== BOARD MUTATION AUDIT TRAIL (eski→yeni) ======");
+            if (_animDiag.Count > 0) foreach (var d in _animDiag) sb.AppendLine(d);
+            else sb.AppendLine("(yok)");
 
             // Tüm oyunun ham snapshot geçmişi (server'ın gönderdiği her game_state, sırayla).
             // Ölüm/summon/dirge/lifesteal vb. her şeyi buradan izlenebilir.
@@ -1424,6 +1487,8 @@ namespace ForgeOfMagic.Board
         {
             if (snap == null) return;
 
+            SetMutCtx($"Refresh(turn={snap.Turn} active={snap.Active} oppAct={snap.IsOpponentAction} oppEv={(snap.OpponentEvents?.Count ?? 0)} oppBoard=[{Ids(snap.Opponent?.Board)}])");
+
             // PVP modunda hero adı yerine oyuncu username'i göster
             // Player adı: network'te server'dan gelen PlayerDisplayName (authoritative) öncelikli.
             // PlayerSession.Username bazen null/boş gelip oyun boyunca hero sınıf adına düşürüyordu.
@@ -1627,6 +1692,7 @@ namespace ForgeOfMagic.Board
         // Player büyü oynatma: elden hedef noktasına kart uçuşu → fade out → buyu uygula → badge → bekle
         IEnumerator CastPlayerSpell(CardData card, Vector3 targetWorld, string targetMinionId = null)
         {
+            SetMutCtx($"CastPlayerSpell:{card?.name}");
             var gm = GameManager.Instance;
             if (gm == null) yield break;
 
@@ -2012,6 +2078,7 @@ namespace ForgeOfMagic.Board
                                                List<OpponentEvent> heroPowerEvents,
                                                int playerDrawCount = 0)
         {
+            SetMutCtx($"PlayOppAnim:RUN turn={snap.Turn} minionEv={minionEvents.Count} atkEv={attackEvents.Count}");
             var canvas        = GetComponentInParent<Canvas>();
             var boardRT       = (RectTransform)opponentBoardZone;
             var hl            = opponentHandLayout != null ? opponentHandLayout : handLayout;
@@ -2019,6 +2086,11 @@ namespace ForgeOfMagic.Board
             var preAttackBoard = (snap.OpponentBoardBeforeAttacks != null && snap.OpponentBoardBeforeAttacks.Count > 0)
                 ? snap.OpponentBoardBeforeAttacks
                 : snap.Opponent.Board;
+
+            AnimDiag($"ENTRY turn={snap.Turn} prevBoardCnt={prevBoardCount} minionEv={minionEvents.Count} atkEv={attackEvents.Count} " +
+                     $"preAtkOppCnt={(snap.OpponentBoardBeforeAttacks?.Count ?? -1)} finalOppCnt={snap.Opponent.Board.Count} " +
+                     $"animQ={_animQueue.Count} attackAnim={_attackAnimating} pendingRefresh={(_pendingBoardRefreshSnap != null)} " +
+                     $"atkIds=[{string.Join(",", attackEvents.ConvertAll(e => e.AttackerInstanceId))}]");
 
             // Opponent saldırıları varsa hero HP'yi tur öncesi değere çek — her impact'te artımlı güncellenir.
             // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
@@ -2220,6 +2292,7 @@ namespace ForgeOfMagic.Board
 
                         if (attackEvents.Count > 0 && minionBoardIdx < preAttackBoard.Count && minionPrefab != null)
                         {
+                            AnimDiag($"MinionPlay IF-branch create id={preAttackBoard[minionBoardIdx].InstanceId} (idx={minionBoardIdx} prevBoardCnt={prevBoardCount} preAtkCnt={preAttackBoard.Count})");
                             newMinionGO = Instantiate(minionPrefab, opponentBoardZone);
                             var landedView = newMinionGO.GetComponent<MinionView>();
                             landedView?.Setup(preAttackBoard[minionBoardIdx], isOpponent: true);
@@ -2230,6 +2303,7 @@ namespace ForgeOfMagic.Board
                         }
                         else
                         {
+                            AnimDiag($"MinionPlay ELSE-branch (RefreshOpponentBoard → final board'a kurar!) minBoardIdx={minionBoardIdx} preAtkCnt={preAttackBoard.Count} atkEv={attackEvents.Count} prefabNull={(minionPrefab == null)}");
                             RefreshOpponentBoard(snap);
                             RefreshOpponentHand(snap);
                             string lastId = minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx].InstanceId : null;
@@ -2320,6 +2394,13 @@ namespace ForgeOfMagic.Board
                         yield return new WaitForSeconds(0.5f);
                     }
                 }
+
+                // Warcry vb. ile oynanan minyonların buff'ladığı DİĞER minyonların stat'ları
+                // minyon yere indikten HEMEN sonra yansısın. Saldırı varken (isLast IF-branch)
+                // minyon-play sonrası hiç stat refresh yoktu → buff end-turn'e / saldırıya kadar
+                // bekliyordu. OpponentBoardBeforeAttacks buff'ı içerir (server warcry sonrası,
+                // saldırılardan önce yakalar) → saldırı animasyonlarından önceki doğru stat.
+                RefreshOpponentBoardStatsOnly(snap);
             }
             else
             {
@@ -2459,13 +2540,17 @@ namespace ForgeOfMagic.Board
             // ── 3. Opponent saldırı animasyonları ─────────
             if (attackEvents.Count > 0)
             {
+                SetMutCtx("PlayOppAnim:ATTACK-LOOP");
+                AnimDiag("AFTER-MINIONPLAY before-attack-loop");
 
                 float oppPullDist = opponentBoardLayout != null ? opponentBoardLayout.cardHeight : 256f;
 
                 // Diagnostic: opponentBoardZone'daki tüm MinionView'ları logla
                 for (int i = 0; i < attackEvents.Count; i++)
                 {
+                    AnimDiag($"AttackLoop i={i} atkId={attackEvents[i].AttackerInstanceId} tgtId={attackEvents[i].TargetId} (CpuThinkDelay öncesi)");
                     yield return StartCoroutine(CpuThinkDelay());
+                    AnimDiag($"AttackLoop i={i} (CpuThinkDelay sonrası, arama öncesi)");
                     // Saldıran minyonu InstanceId ile bul; ölmüşse skip
                     RectTransform attackerRT = null;
                     foreach (Transform child in opponentBoardZone)
@@ -2479,6 +2564,7 @@ namespace ForgeOfMagic.Board
                     }
                     if (attackerRT == null)
                     {
+                        AnimDiag($"ATTACKER-NOTFOUND i={i} searchId={attackEvents[i].AttackerInstanceId} inPreAtk={preAttackBoard.Exists(m => m.InstanceId == attackEvents[i].AttackerInstanceId)}");
                         Debug.LogWarning($"[OppAttack] Attacker not found on board, skipping. AttackerInstanceId={attackEvents[i].AttackerInstanceId} (probably died in combat)");
                         continue;
                     }
@@ -2513,6 +2599,7 @@ namespace ForgeOfMagic.Board
                         }
                         if (!targetFound)
                         {
+                            AnimDiag($"TARGET-NOTFOUND i={i} searchId={attackEvents[i].TargetId} inPlayerPreAtk={(snap.PlayerBoardBeforeAttacks?.Exists(m => m.InstanceId == attackEvents[i].TargetId) ?? false)}");
                             Debug.LogWarning($"[OppAttack] Target minion not found on player board. TargetId={attackEvents[i].TargetId} (probably died before this animation ran)");
                             continue;
                         }
@@ -2536,8 +2623,13 @@ namespace ForgeOfMagic.Board
                     int oppAtkDamage  = attackerData?.Attack ?? 0;
                     var attackerMV    = attackerRT.GetComponent<MinionView>();
 
-                    // Shadow minyonu saldırmadan önce kendini açar — ölse bile reveal görünür
-                    if (attackerData != null && attackerData.Shadow)
+                    // Shadow minyonu saldırmadan önce kendini açar — ölse bile reveal görünür.
+                    // ÖNEMLİ: canlı view durumunu (IsOpponentShadow) kullan, attackerData.Shadow'u DEĞİL.
+                    // attackerData preAttackBoard'dan gelir ve frenzy minyonun 2. saldırısında hâlâ
+                    // shadow=true'dur → Reveal() tekrar çağrılıp canı spawn-HP'ye (örn. 6) resetliyordu
+                    // (lifesteal sonrası 8 iken 6'ya düşüp sonra 10'a çıkıyordu). Reveal() _minion.Shadow'u
+                    // false yaptığı için IsOpponentShadow ilk saldırıdan sonra false olur → blok bir kez çalışır.
+                    if (attackerMV != null && attackerMV.IsOpponentShadow)
                     {
                         // Reveal shows spawn-time HP (via _shadowSpawnHealth in MinionView)
                         attackerMV?.Reveal();
@@ -2675,7 +2767,10 @@ namespace ForgeOfMagic.Board
                     }
                     if (audioSource != null && minionAttackClip != null)
                         audioSource.PlayOneShot(minionAttackClip);
-                    yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false, onImpact));
+                    // Lifesteal varsa: player ile aynı — saldıran, heal badge süresince hedefte beklesin,
+                    // badge kaybolduktan sonra yerine dönsün (CPU'da badge dönüş sırasında çıkıyordu).
+                    float oppHold = attackEvents[i].LifestealHeal > 0 ? BadgeAnimDuration + 0.15f : 0f;
+                    yield return StartCoroutine(PlayAttackMovement(attackerRT, attackTarget, oppPullDist, scaleDown: false, onImpact, oppHold));
 
                     if (oppAddedCanvas)
                     {
@@ -3361,6 +3456,7 @@ namespace ForgeOfMagic.Board
 
         void RefreshPlayerBoard(GameSnapshot snap, bool enableShadows = true)
         {
+            AnimDiag($"RefreshPlayerBoard (HARD: tüm PLR çocukları silinir) target=[{Ids(snap.Player.Board)}]");
             ClearChildren(playerBoardZone);
             var gos = new List<GameObject>();
             foreach (var minion in snap.Player.Board)
@@ -3418,6 +3514,7 @@ namespace ForgeOfMagic.Board
 
         void RefreshOpponentBoard(GameSnapshot snap)
         {
+            AnimDiag($"RefreshOpponentBoard (HARD: shadow dışı OPP çocukları silinir) target=[{Ids(snap.Opponent.Board)}]");
             // Shadow prefabs that are still alive in the new board are preserved — destroying
             // them would reset _shadowSpawnHealth and cause reveal to show post-damage HP.
             var keepShadow = new Dictionary<string, (GameObject go, MinionView mv)>();
@@ -3435,7 +3532,10 @@ namespace ForgeOfMagic.Board
                 var ch = opponentBoardZone.GetChild(i);
                 var mv = ch.GetComponent<MinionView>();
                 if (mv == null || !keepShadow.ContainsKey(mv.MinionId ?? ""))
+                {
+                    AnimDiag($"  RefreshOpponentBoard DESTROY id={mv?.MinionId ?? "noMV"} (keepShadow={(mv != null && keepShadow.ContainsKey(mv.MinionId ?? ""))})");
                     Destroy(ch.gameObject);
+                }
             }
 
             var gos = new List<GameObject>();
@@ -3466,6 +3566,7 @@ namespace ForgeOfMagic.Board
         // Bu sayede saldırıda ölen minyonların buff'ları da görünür (snap.Opponent.Board'da ölü minyon yoktur).
         void RefreshOpponentBoardStatsOnly(GameSnapshot snap)
         {
+            AnimDiag($"RefreshOpponentBoardStatsOnly (silmez, sadece stat) preAtk=[{Ids(snap.OpponentBoardBeforeAttacks)}]");
             var preAttack = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
             foreach (Transform child in opponentBoardZone)
             {
@@ -3482,6 +3583,7 @@ namespace ForgeOfMagic.Board
         // - Spell'de ölen minyonlar (preAttack'te yok): death animasyonu başlatılır.
         void RefreshPlayerBoardStatsOnly(GameSnapshot snap)
         {
+            AnimDiag($"RefreshPlayerBoardStatsOnly (preAtk'te olmayanı SİLER) preAtk=[{Ids(snap.PlayerBoardBeforeAttacks)}]");
             var preAttack = snap.PlayerBoardBeforeAttacks ?? snap.Player.Board;
             foreach (Transform child in playerBoardZone)
             {
@@ -3491,8 +3593,11 @@ namespace ForgeOfMagic.Board
                 if (updated != null)
                     mv.UpdateStats(updated);
                 else
+                {
                     // Spell'den öldü — henüz saldırı animasyonu başlamadı, şimdi kaldır
+                    AnimDiag($"  RefreshPlayerBoardStatsOnly REMOVE id={mv.MinionId ?? "nullId"} (preAtk'te yok)");
                     StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f));
+                }
             }
         }
 
