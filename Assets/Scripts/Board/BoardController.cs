@@ -35,6 +35,10 @@ namespace ForgeOfMagic.Board
 
         [Header("HUD")]
         public EndTurnButtonView    endTurnButton;
+
+        [Header("Debug")]
+        public bool                    debugExportEnabled = true;   // release'de false yap
+        public UnityEngine.UI.Button   debugExportButton;           // savaş logunu .txt indirir
         public ManaDisplay          manaDisplay;
         public TextMeshProUGUI      battleLogText;
         public TurnTimerController  turnTimer;
@@ -196,6 +200,12 @@ namespace ForgeOfMagic.Board
             // Süre dolunca gong'u timer'ın audioSource'undan değil (HideTimer onu kapatınca
             // kesiliyor) BoardController'ın KALICI audioSource'undan çal.
             if (turnTimer != null) turnTimer.OnTimeout = PlayTurnTimeoutGong;
+            // Debug: savaş logunu .txt olarak export et (release'de debugExportEnabled=false)
+            if (debugExportButton != null)
+            {
+                debugExportButton.gameObject.SetActive(debugExportEnabled);
+                if (debugExportEnabled) debugExportButton.onClick.AddListener(ExportBattleLog);
+            }
             if (playerBoardDropZone != null)
             {
                 var oc = playerBoardDropZone.gameObject.GetComponent<Canvas>();
@@ -911,8 +921,98 @@ namespace ForgeOfMagic.Board
         // çalıyoruz; timer objesi HideTimer ile kapansa bile ses kesilmez.
         void PlayTurnTimeoutGong()
         {
+            // Oyun bittiyse (victory/defeat) gong çalma — bu turn-timeout değil, oyun sonu.
+            // Öldürücü vuruşta turn "otomatik" bittiği için NotifyTurnEnded gong'u tetikliyordu;
+            // o casede victory fanfarı çalmalı, gong değil. Normal timeout'ta (oyun active) çalar.
+            if (GameManager.Instance?.CurrentSnapshot?.Status == "finished") return;
             if (audioSource != null && turnTimer != null && turnTimer.finishClip != null)
                 audioSource.PlayOneShot(turnTimer.finishClip);
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        private static extern void DownloadTextFile(string filename, string content);
+#endif
+
+        static string MinionDump(ForgeOfMagic.Core.BoardMinion m)
+        {
+            if (m == null) return "null";
+            string ab = (m.Card?.special_abilities != null && m.Card.special_abilities.Count > 0)
+                ? string.Join(",", m.Card.special_abilities.ConvertAll(a => a.type)) : "-";
+            string flags = (m.Taunt ? "T" : "") + (m.DivineShield ? "D" : "") + (m.Shadow ? "S" : "")
+                         + (m.Frenzy ? "F" : "") + (m.IsFrozen ? "Z" : "");
+            return $"[{m.InstanceId}] {m.Card?.name} {m.Attack}/{m.Health} {(flags == "" ? "-" : flags)} ab=[{ab}] atk#={m.AttacksThisTurn}";
+        }
+
+        // Debug: mevcut snapshot'ın TÜM state'ini (board stat'ları, hero HP, lifesteal, rakip event'leri)
+        // + savaş logunu .txt indirir. WebGL'de download, editörde persistentDataPath + konsol.
+        public void ExportBattleLog()
+        {
+            var snap = GameManager.Instance?.CurrentSnapshot;
+            string playerName = !string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
+                ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName : "Player";
+            string oppName = ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName;
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append("# Debug Snapshot — ").AppendLine(System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            if (snap == null) { sb.AppendLine("(snapshot yok)"); }
+            else
+            {
+                sb.Append("# ").Append(playerName).Append(" vs ").Append(oppName)
+                  .Append("   turn=").Append(snap.Turn).Append("  status=").Append(snap.Status)
+                  .Append("  active=").AppendLine(snap.Active);
+                sb.Append("# AttackerLifestealHeal=").Append(snap.AttackerLifestealHeal)
+                  .Append("  IsOpponentAction=").AppendLine(snap.IsOpponentAction.ToString());
+                if (snap.Player != null)
+                    sb.Append("# PLAYER hero HP=").Append(snap.Player.Health).Append("/armor ").Append(snap.Player.Armor)
+                      .Append("  mana ").Append(snap.Player.Mana).Append("/").Append(snap.Player.MaxMana)
+                      .Append("  deck=").Append(snap.Player.DeckCount).AppendLine();
+                if (snap.Opponent != null)
+                    sb.Append("# OPP    hero HP=").Append(snap.Opponent.Health).Append("/armor ").Append(snap.Opponent.Armor)
+                      .Append("  deck=").Append(snap.Opponent.DeckCount).Append("  hand=").Append(snap.Opponent.HandCount).AppendLine();
+
+                sb.AppendLine("# --- PLAYER board ---");
+                if (snap.Player?.Board != null) foreach (var m in snap.Player.Board) sb.Append("  ").AppendLine(MinionDump(m));
+                sb.AppendLine("# --- OPPONENT board ---");
+                if (snap.Opponent?.Board != null) foreach (var m in snap.Opponent.Board) sb.Append("  ").AppendLine(MinionDump(m));
+
+                sb.AppendLine("# --- OpponentEvents (bu snapshot) ---");
+                if (snap.OpponentEvents != null && snap.OpponentEvents.Count > 0)
+                    foreach (var e in snap.OpponentEvents)
+                    {
+                        if (e.EventType == "attack")
+                            sb.Append("  attack: attacker=").Append(e.AttackerInstanceId).Append(" target=").Append(e.TargetId)
+                              .Append(" lifesteal=").Append(e.LifestealHeal).Append(" atkHpAfter=").Append(e.AttackerHealthAfter)
+                              .Append(" tgtHpAfter=").Append(e.TargetHealthAfter).AppendLine();
+                        else if (e.EventType == "minion")
+                            sb.Append("  minion: ").Append(e.Name).Append(" rarity=").Append(e.Rarity).Append(" direct=").AppendLine(e.IsDirectSummon.ToString());
+                        else if (e.EventType == "spell")
+                            sb.Append("  spell: ").Append(e.Name).Append(" target=").AppendLine(e.SpellTargetId);
+                        else
+                            sb.Append("  ").Append(e.EventType).Append(": ").AppendLine(e.Name);
+                    }
+                else sb.AppendLine("  (yok)");
+
+                sb.AppendLine("# --- narrative log (son 12) ---");
+                if (snap.Log != null && snap.Log.Count > 0) foreach (var line in snap.Log) sb.AppendLine(line);
+                else sb.AppendLine("(bos)");
+            }
+
+            // Tüm oyunun ham snapshot geçmişi (server'ın gönderdiği her game_state, sırayla).
+            // Ölüm/summon/dirge/lifesteal vb. her şeyi buradan izlenebilir.
+            sb.AppendLine();
+            sb.AppendLine("# ====== FULL SNAPSHOT HISTORY (raw JSON, eski→yeni) ======");
+            sb.Append(ForgeOfMagic.Network.NetworkGameManager.GetSnapshotHistoryDump());
+
+            string content  = sb.ToString();
+            string filename = "battle-log-" + System.DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt";
+#if UNITY_WEBGL && !UNITY_EDITOR
+            DownloadTextFile(filename, content);
+#else
+            var path = System.IO.Path.Combine(Application.persistentDataPath, filename);
+            System.IO.File.WriteAllText(path, content);
+            Debug.Log("[BattleLog] " + path + "\n" + content);
+#endif
         }
 
         void PlayGameOverSound()
@@ -1325,8 +1425,12 @@ namespace ForgeOfMagic.Board
             if (snap == null) return;
 
             // PVP modunda hero adı yerine oyuncu username'i göster
+            // Player adı: network'te server'dan gelen PlayerDisplayName (authoritative) öncelikli.
+            // PlayerSession.Username bazen null/boş gelip oyun boyunca hero sınıf adına düşürüyordu.
             string playerName   = ForgeOfMagic.Network.NetworkGameManager.IsActive
-                ? (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? snap.Player.Hero?.name)
+                ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
+                    ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
+                    : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? snap.Player.Hero?.name))
                 : snap.Player.Hero?.name;
             string opponentName = ForgeOfMagic.Network.NetworkGameManager.IsActive
                 ? ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName
@@ -1370,12 +1474,17 @@ namespace ForgeOfMagic.Board
 
             int  playerHandCount   = snap.Player.Hand?.Count ?? 0;
             int  opponentHandCount = snap.Opponent.HandCount;
-            // El doluyken (10 kart) çekilen kart yanar — deste azalır ama el büyümez.
-            // Animasyon SADECE el gerçekten büyüdüyse oynar.
+            // Player: el doluyken (10 kart) çekilen kart yanar — deste azalır ama el büyümez;
+            // o yüzden el gerçekten büyüdüyse oynar. Player tur başında oynama yapamadığı için
+            // (CPU turu sırasında) el her zaman çekme kadar büyür → güvenli.
             bool playerHandGrew    = _prevPlayerHandCount   >= 0 && playerHandCount   > _prevPlayerHandCount;
-            bool opponentHandGrew  = _prevOpponentHandCount >= 0 && opponentHandCount > _prevOpponentHandCount;
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount && playerHandGrew;
-            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount && opponentHandGrew;
+            // Opponent (CPU): tur birleşik snapshot'ta gelir — CPU önce ÇEKER (+1) sonra OYNAR (-1).
+            // El artışına bakmak yanlıştı: çekilen==oynanan olunca (1 çek, 1 oyna) net el değişimi 0,
+            // opponentHandGrew=false → çekme animasyonu atlanıyordu. Sonuç: CPU "direk kart koyarak
+            // başlıyor" ve oynanan minyon uçtuktan sonra final refresh ile el "birden artıyordu".
+            // Çekme tek sinyali deste azalmasıdır (CPU tur başında 1 çeker) → buna dayandır.
+            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
             // snap.Turn değişmişse veya PVP'de rakip aksiyonu varsa animasyon oynat
             bool isNewTurn         = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
@@ -1628,7 +1737,9 @@ namespace ForgeOfMagic.Board
                 // kadar 21'de kalıp sonra 25'e zıplıyordu). Badge'den sonra burada uyguluyoruz.
                 // PVP'de isim username kalsın diye doğru ismi geçiriyoruz (overrideName=null hero adını yazardı).
                 string pName = ForgeOfMagic.Network.NetworkGameManager.IsActive
-                    ? (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name)
+                    ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
+                        ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
+                        : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name))
                     : spellSnap.Player.Hero?.name;
                 playerHeroView?.Refresh(spellSnap.Player.Hero, spellSnap.Player.Health, spellSnap.Player.Armor, pName);
             }
@@ -2461,10 +2572,21 @@ namespace ForgeOfMagic.Board
                         int armorAfter  = attackEvents[i].PlayerArmorAfter;
                         var hero        = snap.Player.Hero;
                         bool capturedAegis = atkAegis;
+                        var capturedAttackerMVH = attackerMV;
+                        int capturedLifestealH  = attackEvents[i].LifestealHeal;
+                        int capturedAttackerHPH = attackEvents[i].AttackerHealthAfter;
                         onImpact = () =>
                         {
                             playerHeroView.Refresh(hero, healthAfter, armorAfter);
                             playerHeroView.ShowDamage(oppAtkDamage);
+                            // Lifesteal heal badge — rakip saldıran minyon hero'ya vurup kendini iyileştirdi
+                            if (capturedLifestealH > 0 && capturedAttackerMVH?.healBadge != null)
+                            {
+                                capturedAttackerMVH.healBadge.gameObject.SetActive(true);
+                                capturedAttackerMVH.healBadge.StopAllCoroutines();
+                                StartCoroutine(capturedAttackerMVH.healBadge.ShowHeal(capturedLifestealH));
+                                capturedAttackerMVH.UpdateHealth(capturedAttackerHPH);  // heal sonrası HP
+                            }
                             if (audioSource != null)
                             {
                                 var c = (capturedAegis && aegisAbsorbClip != null) ? aegisAbsorbClip : minionHitClip;

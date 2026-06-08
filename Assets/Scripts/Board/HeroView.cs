@@ -51,9 +51,12 @@ namespace ForgeOfMagic.Board
 
         public void Refresh(HeroData hero, int health, int armor, string overrideName = null)
         {
-            if (nameText)
+            // İsmi SADECE açıkça verildiğinde değiştir. Animasyon/HP güncelleme yollarındaki
+            // pek çok Refresh çağrısı name parametresini geçmiyor (overrideName=null); o durumda
+            // mevcut ismi koru — yoksa username yerine arada sırada hero sınıf adına düşüyordu.
+            if (nameText && overrideName != null)
             {
-                nameText.text             = overrideName ?? hero?.name ?? "—";
+                nameText.text             = overrideName;
                 nameText.enableAutoSizing = true;
                 nameText.fontSizeMax      = _nameTextOriginalSize;
                 nameText.fontSizeMin      = 6f;
