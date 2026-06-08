@@ -1546,10 +1546,14 @@ namespace ForgeOfMagic.Board
             bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount && playerHandGrew;
             // Opponent (CPU): tur birleşik snapshot'ta gelir — CPU önce ÇEKER (+1) sonra OYNAR (-1).
             // El artışına bakmak yanlıştı: çekilen==oynanan olunca (1 çek, 1 oyna) net el değişimi 0,
-            // opponentHandGrew=false → çekme animasyonu atlanıyordu. Sonuç: CPU "direk kart koyarak
-            // başlıyor" ve oynanan minyon uçtuktan sonra final refresh ile el "birden artıyordu".
-            // Çekme tek sinyali deste azalmasıdır (CPU tur başında 1 çeker) → buna dayandır.
-            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount;
+            // opponentHandGrew=false → çekme animasyonu atlanıyordu. O yüzden deste azalmasına bakarız.
+            // ANCAK: el DOLU (max 10) iken tur-başı çekilen kart YANAR (ele girmez) → animasyon
+            // oynamamalı. Çekme tur-başında, OYNAMALARDAN ÖNCE olur → o anki el = bir önceki
+            // snapshot'taki el (_prevOpponentHandCount). 10 ise yandı, <10 ise ele girdi.
+            // (Çek+oyna net-sıfır durumunda _prevOpponentHandCount <10'dur → orijinal CPU fix'i çalışır.)
+            const int MaxHand = 10;
+            bool opponentCardDrawn = _prevOpponentDeckCount > 0 && snap.Opponent.DeckCount < _prevOpponentDeckCount
+                                     && _prevOpponentHandCount >= 0 && _prevOpponentHandCount < MaxHand;
             // snap.Turn değişmişse veya PVP'de rakip aksiyonu varsa animasyon oynat
             bool isNewTurn         = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
             int  prevBoardCount    = _prevOpponentBoardCount >= 0 ? _prevOpponentBoardCount : 0;
@@ -3448,7 +3452,9 @@ namespace ForgeOfMagic.Board
                 rt.pivot            = new Vector2(0.5f, 1f);
                 rt.anchoredPosition = new Vector2(startX + i * (cardW + spacing), cardH * 0.6f);
 
-                go.transform.SetSiblingIndex(n - 1 - i);
+                // Z-order soldan sağa artan — player hand'iyle AYNI (player ArrangeCards: SetSiblingIndex(i)).
+                // Eskiden (n-1-i) idi (sol üstte/ters) → rakip elinde z-order player'dan farklıydı.
+                go.transform.SetSiblingIndex(i);
             }
         }
 
