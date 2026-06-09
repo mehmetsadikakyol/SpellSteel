@@ -77,7 +77,7 @@ namespace ForgeOfMagic.Board
                 {
                     "hero_human_001"   => heroPowerSprite_human_001,
                     "hero_undead_001"  => heroPowerSprite_undead_001,
-                    "hero_order_001"   => heroPowerSprite_order_001,
+                    "hero_tower_001"   => heroPowerSprite_order_001,   // id tower oldu; sprite field adı korundu (inspector ref)
                     "hero_chaos_001"   => heroPowerSprite_chaos_001,
                     "hero_nature_001"  => heroPowerSprite_nature_001,
                     "hero_inferno_001" => heroPowerSprite_inferno_001,

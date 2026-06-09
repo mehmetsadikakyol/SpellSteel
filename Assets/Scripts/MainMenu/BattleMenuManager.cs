@@ -38,7 +38,7 @@ namespace ForgeOfMagic.MainMenu
             { "human",   "hero_human_001"   },
             { "undead",  "hero_undead_001"  },
             { "chaos",   "hero_chaos_001"   },
-            { "tower",   "hero_order_001"   },
+            { "tower",   "hero_tower_001"   },
             { "nature",  "hero_nature_001"  },
             { "inferno", "hero_inferno_001" },
         };
