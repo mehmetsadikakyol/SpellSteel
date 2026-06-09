@@ -1796,9 +1796,15 @@ namespace ForgeOfMagic.Board
             // Badge'ler
             yield return StartCoroutine(ShowSpellBadges(card, playerIsCasting: true, targetMinionId: targetMinionId));
 
-            // Board'u yenile: ölen minyonları kaldır, stat değişikliklerini göster
+            // Board'u yenile: ölen minyonları kaldır, stat değişikliklerini göster.
+            // KRİTİK: büyü animasyonu sürerken oyuncu turu bitip OPPONENT-TUR snapshot'ı gelmiş
+            // olabilir (IsOpponentAction). O snapshot'ın opponent minyonları HENÜZ ANİMASYONU
+            // OYNANMAMIŞTIR — PlayOpponentTurnAnimations kuyrukta. Burada RefreshOpponentBoard'la
+            // onları erken koyarsak, animasyon tekrar koyar → DUPLİKE minyon / bozuk state olur
+            // (audit trail ile doğrulandı). O durumda board'a HİÇ dokunma; sahibi opponent-tur
+            // animasyonudur. Büyünün kendi sonucu zaten kendi snapshot'ının Refresh'inde işlendi.
             var spellSnap = GameManager.Instance?.CurrentSnapshot;
-            if (spellSnap != null)
+            if (spellSnap != null && !spellSnap.IsOpponentAction)
             {
                 RefreshPlayerBoard(spellSnap);
                 RefreshOpponentBoard(spellSnap);
