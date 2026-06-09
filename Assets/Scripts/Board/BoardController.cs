@@ -162,6 +162,9 @@ namespace ForgeOfMagic.Board
         void SetMutCtx(string c) { _mutCtx = c; AnimDiag("CTX→" + c); }
         void AnimDiag(string label)
         {
+            // debugExportEnabled kapalıyken (release) hiç çalışma — ağır iş (StringBuilder +
+            // iki board zone iterasyonu + List) atlanır → yük yok. Açıkken tam audit trail.
+            if (!debugExportEnabled) return;
             var sb = new System.Text.StringBuilder();
             sb.Append(System.DateTime.Now.ToString("HH:mm:ss.fff")).Append(" f").Append(Time.frameCount)
               .Append(" [").Append(_mutCtx).Append("] ").Append(label).Append(" | OPP[");
