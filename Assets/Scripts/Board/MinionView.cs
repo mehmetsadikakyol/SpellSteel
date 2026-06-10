@@ -65,6 +65,7 @@ namespace ForgeOfMagic.Board
         Coroutine             _scaleCoroutine;
         GameObject            _cardPreview;
         bool                  _suppressNextClick;
+        bool                  _flashing;  // FlashGlow sürerken UpdateGlows saber'e dokunmasın (preset/aç-kapa)
 
         // Aynı anda yalnızca bir preview açık olabilir — başkası açarsa eskisi kapanır
         static MinionView     _activePreviewOwner;
@@ -324,6 +325,14 @@ namespace ForgeOfMagic.Board
             ApplyStat(attackText, updated.Attack, updated.Card.attack);
             ApplyStat(healthText, updated.Health, updated.Card.health);
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(updated.DivineShield);
+        }
+
+        // Sadece ATK'yi günceller (HP'ye dokunmaz) — rakip warcry debuff'ı saldırı animasyonundan
+        // önce yansıtırken erken HP göstermemek için. (Debuff yalnız attack düşürür; combat ATK'yi değiştirmez.)
+        public void UpdateAttackOnly(int attack)
+        {
+            if (_minion != null) _minion.Attack = attack;
+            ApplyStat(attackText, attack, _minion?.Card.attack ?? attack);
         }
 
         public void ShowDamage(int amount)
@@ -626,6 +635,9 @@ namespace ForgeOfMagic.Board
 
         public void SetGlowActive(bool active, SaberPreset preset = SaberPreset.Electric)
         {
+            // Flash sürerken dış glow değişimlerini yok say (UpdateGlows preset'i ezmesin/söndürmesin).
+            // Flash kendi saber'ini kontrol eder; bitince doğru durumu yeniden kurar.
+            if (_flashing) return;
             if (_saberSimple != null)
             {
                 if (active)
@@ -670,8 +682,9 @@ namespace ForgeOfMagic.Board
             Color tint     = PresetToColor(preset);
             Color original = artImage.color; // mevcut rengi kaydet (shadow mor tinti dahil)
 
-            // Saber glow'u hazırla (alpha=0 ile başlar, animate edeceğiz)
+            // Saber glow'u hazırla (alpha=0 ile başlar, animate edeceğiz). Preset'i guard'dan ÖNCE uygula.
             SetGlowActive(true, preset);
+            _flashing = true;  // bundan sonra UpdateGlows bu minyonun saber'ine dokunamaz (yeşili ezmesin)
 
             float elapsed = 0f;
             while (elapsed < duration)
@@ -683,8 +696,14 @@ namespace ForgeOfMagic.Board
                 yield return null;
             }
             artImage.color = original;
-            SetGlowActive(false, preset);
             if (_saberSimple != null) _saberSimple.glowAlpha = 1f;
+            _flashing = false;  // guard kalk
+
+            // Flash bitince saber'i zorla söndürme: minyon hâlâ saldırabilir/oynanabilirse yeşil "hazır"
+            // glow geri gelmeli. Önce güvenli varsayılan (kapalı), sonra UpdateGlows doğru durumu kurar
+            // (saldırabilir → yeşil Neon, değilse kapalı). Aynı frame → görünür flicker yok.
+            SetGlowActive(false, preset);
+            if (BoardController.Instance != null) BoardController.Instance.UpdateGlows();
         }
 
         IEnumerator SleepLoop()

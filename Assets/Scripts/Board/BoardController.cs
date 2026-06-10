@@ -1941,6 +1941,12 @@ namespace ForgeOfMagic.Board
             int n = snap.Player.Board.Count;
             if (n == 0 || playerBoardLayout == null) { RefreshHand(snap); RefreshPlayerBoard(snap); SetAnimLocked(false); yield break; }
 
+            // Warcry stat badge: oynanan minyon warcry ise, etkilenecek minyonların ÖNCEKİ stat'larını
+            // yakala (her iki board — friendly buff veya enemy debuff). Opponent board bu noktadan sonra
+            // (Refresh içinde) güncellenir; player board aşağıda RefreshPlayerBoard ile.
+            bool playedWarcry  = snap.Player.Board[n - 1].Card?.HasAbility("warcry") == true;
+            var  warcryBefore  = playedWarcry ? CaptureBoardStats(player: true, opponent: true) : null;
+
             var canvas  = GetComponentInParent<Canvas>();
             var boardRT = (RectTransform)playerBoardZone;
 
@@ -2076,6 +2082,13 @@ namespace ForgeOfMagic.Board
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
 
+            // Warcry buff/debuff badge'leri — her iki board artık final (opponent Refresh'te, player 2045'te).
+            if (playedWarcry && warcryBefore != null)
+            {
+                ShowWarcryStatBadges(playerBoardZone,   warcryBefore);
+                ShowWarcryStatBadges(opponentBoardZone, warcryBefore);
+            }
+
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
             UpdateGlows();
@@ -2153,6 +2166,7 @@ namespace ForgeOfMagic.Board
                 foreach (RectTransform child in opponentBoardZone)
                     boardPieces.Add(child);
                 boardPieces.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+
 
                 for (int i = 0; i < minionEvents.Count; i++)
                 {
@@ -2414,6 +2428,9 @@ namespace ForgeOfMagic.Board
                 // bekliyordu. OpponentBoardBeforeAttacks buff'ı içerir (server warcry sonrası,
                 // saldırılardan önce yakalar) → saldırı animasyonlarından önceki doğru stat.
                 RefreshOpponentBoardStatsOnly(snap);
+                // Warcry badge'leri: SADECE bu minyon event'lerinin kendi statChanges'ından (server'dan gelir).
+                // Snapshot diff DEĞİL → aynı turdaki büyü/saldırı ile karışmaz; her hamle kendi badge'ini gösterir.
+                ShowWarcryBadgesFromEvents(minionEvents);
             }
             else
             {
@@ -3613,6 +3630,92 @@ namespace ForgeOfMagic.Board
                     AnimDiag($"  RefreshPlayerBoardStatsOnly REMOVE id={mv.MinionId ?? "nullId"} (preAtk'te yok)");
                     StartCoroutine(ScaleDownAndDestroy(child.gameObject, 0.2f));
                 }
+            }
+        }
+
+        // ── Warcry Stat Badges ───────────────────────────
+        // Warcry minyon oynanınca etkilenen minyonların stat değişimini (buff +, debuff -) büyülerdeki
+        // gibi badge ile gösterir. Hangi minyonun etkilendiğini snapshot stat diff'iyle bulur
+        // (random_friendly / random_enemy dahil) — pozisyon tahmini yok, gerçek ATK/HP farkı.
+        Dictionary<string, Vector2Int> CaptureBoardStats(bool player, bool opponent)
+        {
+            var d = new Dictionary<string, Vector2Int>();
+            if (player)   CaptureZoneStats(playerBoardZone,   d);
+            if (opponent) CaptureZoneStats(opponentBoardZone, d);
+            return d;
+        }
+
+        void CaptureZoneStats(Transform zone, Dictionary<string, Vector2Int> d)
+        {
+            if (zone == null) return;
+            foreach (Transform child in zone)
+            {
+                if (!child.gameObject.activeSelf) continue;
+                var m = child.GetComponent<MinionView>()?.GetMinion();
+                if (m != null && !string.IsNullOrEmpty(m.InstanceId))
+                    d[m.InstanceId] = new Vector2Int(m.Attack, m.Health);
+            }
+        }
+
+        // Rakip (CPU veya PvP — fark yok) warcry minyon event'lerinin badge'i: SADECE event'in kendi
+        // warcryStatChanges'ından (server'dan). Snapshot diff DEĞİL → aynı turdaki büyü/saldırı/dirge ile
+        // KARIŞMAZ. Her warcry hamlesi kendi badge'ini gösterir, her büyü kendi badge'ini (spell branch).
+        void ShowWarcryBadgesFromEvents(List<OpponentEvent> minionEvents)
+        {
+            if (minionEvents == null) return;
+            foreach (var ev in minionEvents)
+            {
+                if (ev?.WarcryStatChanges == null) continue;
+                foreach (var sc in ev.WarcryStatChanges)
+                {
+                    if (sc == null || string.IsNullOrEmpty(sc.InstanceId) || sc.AttackDelta == 0) continue;
+
+                    // Rakip board (dostane buff): stat RefreshOpponentBoardStatsOnly ile zaten güncellendi → sadece badge.
+                    var mv = FindMinionViewInZone(opponentBoardZone, sc.InstanceId);
+                    if (mv == null)
+                    {
+                        // Player board (rakip debuff, PvP): minyon-dalında refresh edilmez → attack'i delta ile
+                        // güncelle (HP'ye dokunma, erken combat HP göstermesin), sonra badge.
+                        mv = FindMinionViewInZone(playerBoardZone, sc.InstanceId);
+                        var m = mv?.GetMinion();
+                        if (mv != null && m != null) mv.UpdateAttackOnly(m.Attack + sc.AttackDelta);
+                    }
+                    if (mv == null) continue;
+                    mv.ShowStatChange(sc.AttackDelta);
+                    mv.FlashGlow(sc.AttackDelta > 0 ? SaberPreset.SpellBuff : SaberPreset.SpellDebuff);
+                }
+            }
+        }
+
+        MinionView FindMinionViewInZone(Transform zone, string instanceId)
+        {
+            if (zone == null) return null;
+            foreach (Transform child in zone)
+            {
+                if (!child.gameObject.activeSelf) continue;
+                var mv = child.GetComponent<MinionView>();
+                if (mv != null && mv.MinionId == instanceId) return mv;
+            }
+            return null;
+        }
+
+        // before: değişimden ÖNCE yakalanan stat'lar. Refresh sonrası çağrılır; farkı olan minyona badge.
+        void ShowWarcryStatBadges(Transform zone, Dictionary<string, Vector2Int> before)
+        {
+            if (zone == null || before == null) return;
+            foreach (Transform child in zone)
+            {
+                if (!child.gameObject.activeSelf) continue;
+                var mv = child.GetComponent<MinionView>();
+                var m  = mv?.GetMinion();
+                if (m == null || string.IsNullOrEmpty(m.InstanceId)) continue;
+                if (!before.TryGetValue(m.InstanceId, out var old)) continue;   // yeni minyon → atla
+                // SADECE attack farkı: warcry buff (+atk/+hp) / debuff (-atk) attack'i değiştirir; HP-only
+                // değişimler (damage/heal/dirge — warcry değil) badge'lenmesin (onların kendi badge'i var).
+                int delta = m.Attack - old.x;
+                if (delta == 0) continue;
+                mv.ShowStatChange(delta);
+                mv.FlashGlow(delta > 0 ? SaberPreset.SpellBuff : SaberPreset.SpellDebuff);
             }
         }
 

@@ -33,6 +33,14 @@ namespace ForgeOfMagic.Core
         public int    Damage     { get; set; }
     }
 
+    // Warcry'nin etkilediği bir minyonun attack delta'sı (buff +, debuff -). Minion event'ine bağlı;
+    // badge'i SADECE bu hamleden türetiriz (snapshot diff değil) → büyü/saldırı ile karışmaz.
+    public class WarcryStatChange
+    {
+        public string InstanceId  { get; set; }
+        public int    AttackDelta { get; set; }
+    }
+
     public class OpponentEvent
     {
         public string EventType          { get; set; }  // "minion" | "spell" | "attack"
@@ -41,6 +49,7 @@ namespace ForgeOfMagic.Core
         public bool   IsDirectSummon     { get; set; }  // true: hero power / battlecry summon (no hand animation)
         public string Rarity             { get; set; }  // shadow minyonda kart gizli olsa bile rarity (epik shake için)
         public CardData MinionCard       { get; set; }  // minion event'lerde: kart verisi (ses için)
+        public List<WarcryStatChange> WarcryStatChanges { get; set; }  // minion event: warcry attack delta'ları
         public CardData SpellCard        { get; set; }  // spell event'lerde: büyü kartının tüm verisi
         public string SpellTargetId      { get; set; }  // targeted spell event'lerde: hedef player minyon ID'si
         public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
