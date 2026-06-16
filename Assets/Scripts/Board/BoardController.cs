@@ -2259,6 +2259,10 @@ namespace ForgeOfMagic.Board
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
             UpdateGlows();
+            // Oyuncu minyon oynayarak kazandıysa (ör. Battlemage warcry'si rakip hero'yu öldürdü) victory paneli
+            // tetiklenmeli. Bu coroutine EnqueueAnim DEĞİL (StartCoroutine) → DrainAnimQueue'nun game-over kontrolü
+            // çalışmaz; burada açıkça çağır. (Defeat = opponent yolu PlayOpponentTurnAnimations'ta zaten kontrol eder.)
+            if (snap.Status == "finished") PlayGameOverSound();
         }
 
         // ── Play Opponent Turn Animations ─────────────────────
