@@ -878,6 +878,8 @@ namespace ForgeOfMagic.Board
                 var mv = FindMinionViewInZone(opponentBoardZone, tgtMinion);
                 if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); }
                 yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
+                // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
+                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
                 if (died)
                 {
@@ -1964,6 +1966,13 @@ namespace ForgeOfMagic.Board
             var spellSnap = GameManager.Instance?.CurrentSnapshot;
             if (spellSnap != null && !spellSnap.IsOpponentAction)
             {
+                // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
+                // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
+                if (spellSnap.DirgeEvents?.Count > 0)
+                {
+                    ShowDirgeBadges(spellSnap);
+                    yield return new WaitForSeconds(0.85f);
+                }
                 // Spell ölümleri ANİMASYONLU (ışınlanma değil): badge → ölü minyonlar yavaşça küçülüp kaybolur +
                 // survivor'lar kayar (her iki board paralel), SONRA full refresh. Player AoE rakip minyonları öldürür.
                 var slideP = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   spellSnap.Player.Board));
@@ -2256,6 +2265,8 @@ namespace ForgeOfMagic.Board
                 // shadow olsa bile. Önce badge, SONRA ölüm/HP (anim-önce-stat). Hero hedefi de kapsanır.
                 ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
                 yield return new WaitForSeconds(0.5f);
+                // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
+                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
             }
@@ -2610,6 +2621,8 @@ namespace ForgeOfMagic.Board
                 // Warcry badge'leri: SADECE bu minyon event'lerinin kendi statChanges'ından (server'dan gelir).
                 // Snapshot diff DEĞİL → aynı turdaki büyü/saldırı ile karışmaz; her hamle kendi badge'ini gösterir.
                 ShowWarcryBadgesFromEvents(minionEvents);
+                // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
+                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 // Warcry stat badge'i (BadgeAnimDuration) bu ADIM içinde tamamlansın → adım ortada bitip
                 // sonraki refresh'te (turn-handoff PlayerTurnStartDeferred / sonraki step) KESİLMESİN.
                 if (minionEvents.Exists(e => (e.WarcryStatChanges?.Count ?? 0) > 0))
@@ -2648,6 +2661,14 @@ namespace ForgeOfMagic.Board
 
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false, targetMinionId: ev.SpellTargetId));
+
+                    // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
+                    // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
+                    if (snap.DirgeEvents?.Count > 0)
+                    {
+                        ShowDirgeBadges(snap);
+                        yield return new WaitForSeconds(0.85f);
+                    }
 
                     // Board'u yenile: attack event varsa minyon nesnelerine dokunma (saldırı animasyonu için zone'da kalmalı)
                     // Sadece stat göstergelerini güncelle — buff/debuff spell sonrası ATK/HP görünsün
@@ -2747,6 +2768,14 @@ namespace ForgeOfMagic.Board
                                 }
                             }
                         }
+                    }
+
+                    // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
+                    // Hedefler hâlâ sahada (refresh ÖNCESİ) → badge göster. (Kural: hasar badge'siz verilmez.)
+                    if (snap.DirgeEvents?.Count > 0)
+                    {
+                        ShowDirgeBadges(snap);
+                        yield return new WaitForSeconds(0.85f);
                     }
 
                     if (attackEvents.Count == 0)
