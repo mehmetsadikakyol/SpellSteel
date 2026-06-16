@@ -1673,24 +1673,48 @@ namespace ForgeOfMagic.Board
                 endTurnButton.SetInteractable(false);
             }
 
-            // Mana: player sırası ve opponent animasyonu yoksa hemen güncelle.
-            // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda güncellenir.
-            if (isPlayerTurn && !hasOpponentTurnAnim)
-                manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
-
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
             bool playingHeroPowerAnim = _pendingHeroPowerAnim;
             _pendingHeroPowerAnim     = false;
 
+            // Turn-handoff (oyuncu tur-başı: active=player, opponent event yok) ama anim kuyruğu DOLU
+            // (CPU step'leri / önceki opponent aksiyonları hâlâ oynuyor) → çekme + board refresh + kilit-açma +
+            // MANA güncellemesini kuyruğun SONUNA ertele. CPU senkron burst + PvP'de rakibin hızlı oynayıp tur
+            // bitirmesi aynı durum → GENEL doğruluk düzeltmesi (CPU/PvP dallanması DEĞİL). Aksi halde tur-başı
+            // CPU animasyonlarıyla çakışıp board'u erken bozar / mana CPU step'lerin eski değeriyle ezilir.
+            bool animQueueBusy  = _animQueue.Count > 0 || _animProcessor != null;
+            bool deferTurnStart = isPlayerTurn && isNewTurn && !hasOpponentTurnAnim
+                                  && !playingMinionAnim && !playingHeroPowerAnim && !_attackAnimating
+                                  && animQueueBusy;
+            // Handoff yukarıda SetTurnLocked(false) ile tur-kilidini erken açtı; ama CPU step'leri hâlâ
+            // kuyrukta oynuyor → _animLocked'da boşluk olursa (mesajlar yayılı gelirse) oyuncu input açılır
+            // (kart glow'u + tıklanabilir). Deferred boyunca tur-kilidini GERİ KİLİTLE; PlayerTurnStartDeferred
+            // sonunda açılır. Böylece kilit _animLocked boşluğundan bağımsız sağlam kalır.
+            if (deferTurnStart) SetTurnLocked(true);
+
+            // Mana: player sırası, opponent animasyonu yok VE deferral yoksa hemen güncelle.
+            // opponent animasyonu varsa PlayOpponentTurnAnimations sonunda; deferral varsa PlayerTurnStartDeferred'da.
+            if (isPlayerTurn && !hasOpponentTurnAnim && !deferTurnStart)
+                manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);
+
             // Opponent animasyonları varsa player draw'u onların sonuna bırak
             bool playerDrewAfterOpponent = canAnimatePlayer && hasOpponentTurnAnim;
+
+            // Oyuncu warcry-hasar minyonu (ör. Alchemist) oynadı → opponent board'u ana Refresh'te REFRESH ETME
+            // (ölü hedef silinip damage badge'i göstermeden kaybolurdu — shadow minyonda fark edildi). Hedef
+            // canlı kalsın; PlayMinionCardAnimation badge gösterip SONRA ölüm/HP animasyonu yapar (anim-önce-stat).
+            bool playerWarcryDamage = playingMinionAnim && snap.WarcryDamage != null && snap.WarcryDamage.Count > 0;
 
             // ── Player side ───────────────────────────────
             if (playingMinionAnim)
             {
                 // RefreshHand yok — animasyon el kartlarını kaydırır, sonunda refresh yapar
                 StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld, _pendingPlayHandIndex));
+            }
+            else if (deferTurnStart)
+            {
+                // El/çekme/board kuyruğun sonundaki PlayerTurnStartDeferred coroutine'inde işlenir.
             }
             else if (canAnimatePlayer && !hasOpponentTurnAnim)
                 StartCoroutine(DrawCardAnimation(snap, drawCount));          // normal: hemen çek
@@ -1699,7 +1723,7 @@ namespace ForgeOfMagic.Board
             else
                 RefreshHand(snap);
 
-            if (!playingMinionAnim && !playingHeroPowerAnim)
+            if (!playingMinionAnim && !playingHeroPowerAnim && !deferTurnStart)
             {
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
@@ -1718,6 +1742,8 @@ namespace ForgeOfMagic.Board
 
             if (playingHeroPowerAnim)
                 EnqueueAnim(PlayPlayerHeroPowerAnim(snap));   // badge → stat/ölüm; board refresh coroutine içinde
+            else if (deferTurnStart)
+                EnqueueAnim(PlayerTurnStartDeferred(snap, canAnimatePlayer ? drawCount : 0));   // tur-başını kuyruğun sonuna ertele
             else if (hasOpponentTurnAnim)
                 EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, heroPowerEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
@@ -1725,15 +1751,15 @@ namespace ForgeOfMagic.Board
                 RefreshOpponentHand(snap);
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // player saldırısı bitmeden destroy etme
-                else
-                    RefreshOpponentBoard(snap);
+                else if (!playerWarcryDamage)
+                    RefreshOpponentBoard(snap);      // warcry-damage: PlayMinionCardAnimation badge→ölüm sonrası refresh eder
             }
 
             RefreshBattleLog(snap);
 
             // Glow'u sadece animasyon yoksa hemen güncelle.
             // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
-            bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim || playingHeroPowerAnim;
+            bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim || playingHeroPowerAnim || deferTurnStart;
             if (!willAnimate)
             {
                 if (isPlayerTurn) EnableEndTurnButton();
@@ -1769,6 +1795,54 @@ namespace ForgeOfMagic.Board
             if (GameManager.Instance?.CurrentSnapshot?.Active == "player")
                 EnableEndTurnButton();
             UpdateGlows();
+        }
+
+        // Oyuncu tur-başı (handoff) — anim kuyruğunun SONUNDA çalışır (CPU/opponent step'leri bittikten sonra).
+        // Board'ları final state'e oturtur, regen badge'lerini gösterir, çekme animasyonunu oynatır, kilidi açar.
+        // PvP'de de rakip hızlı oynayıp tur bitirdiğinde aynı yol kullanılır (dallanma yok).
+        IEnumerator PlayerTurnStartDeferred(GameSnapshot snap, int drawCount)
+        {
+            // HARD board refresh YOK: board'lar zaten son CPU adımında doğru. HARD refresh MinionView'leri
+            // yeniden yaratıp son adımın warcry stat badge'ini keserdi (rapor edilen bug). Eski section 6 gibi
+            // yalnızca in-place regen HP + mana + çekme yap.
+            manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);   // yeni tur manası
+
+            if (snap.RegenHeals != null && snap.RegenHeals.Count > 0)
+            {
+                foreach (Transform child in playerBoardZone)   // pre-regen değerine çek
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv == null) continue;
+                    if (snap.RegenHeals.TryGetValue(mv.MinionId, out int healed))
+                    {
+                        var m = snap.Player.Board.Find(b => b.InstanceId == mv.MinionId);
+                        if (m != null) mv.UpdateHealth(m.Health - healed);
+                    }
+                }
+                yield return StartCoroutine(ShowRegenBadges(snap));   // +heal badge
+                foreach (Transform child in playerBoardZone)          // post-regen değere güncelle
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv == null) continue;
+                    if (snap.RegenHeals.ContainsKey(mv.MinionId))
+                    {
+                        var m = snap.Player.Board.Find(b => b.InstanceId == mv.MinionId);
+                        if (m != null) mv.UpdateHealth(m.Health);
+                    }
+                }
+                yield return new WaitForSeconds(0.5f);
+            }
+
+            if (drawCount > 0)
+                yield return StartCoroutine(DrawCardAnimation(snap, drawCount));   // çekme + el + buton + glow
+            else
+            {
+                RefreshHand(snap);
+                if (snap.Status == "active" && snap.Active == "player") EnableEndTurnButton();
+                UpdateGlows();
+            }
+            SetTurnLocked(false);   // deferred'da geri kilitlenen tur-kilidini aç → oyuncu turu başladı
+            // Anim-lock kapanışı DrainAnimQueue sonunda (SetAnimLocked(false) + UpdateGlows).
         }
 
         // ── Spell Cast Animation ─────────────────────────
@@ -1886,6 +1960,12 @@ namespace ForgeOfMagic.Board
             var spellSnap = GameManager.Instance?.CurrentSnapshot;
             if (spellSnap != null && !spellSnap.IsOpponentAction)
             {
+                // Spell ölümleri ANİMASYONLU (ışınlanma değil): badge → ölü minyonlar yavaşça küçülüp kaybolur +
+                // survivor'lar kayar (her iki board paralel), SONRA full refresh. Player AoE rakip minyonları öldürür.
+                var slideP = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   spellSnap.Player.Board));
+                var slideO = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, spellSnap.Opponent.Board));
+                yield return slideP;
+                yield return slideO;
                 RefreshPlayerBoard(spellSnap);
                 RefreshOpponentBoard(spellSnap);
                 // Player hero HP'si ana Refresh'te ertelenmişti (animBusy=spell coroutine çalışıyor),
@@ -2165,8 +2245,16 @@ namespace ForgeOfMagic.Board
                 ShowWarcryStatBadges(playerBoardZone,   warcryBefore);
                 ShowWarcryStatBadges(opponentBoardZone, warcryBefore);
             }
-            // Warcry hasar badge'leri — oyuncu oynuyor → caster'ın rakibi = OPPONENT hero.
-            ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
+            // Warcry hasar badge'leri — oyuncu oynuyor → caster'ın rakibi = OPPONENT hero/minyon.
+            if (snap.WarcryDamage != null && snap.WarcryDamage.Count > 0)
+            {
+                // Opponent board ana Refresh'te ERTELENDİ (playerWarcryDamage) → hedef minyon HÂLÂ canlı,
+                // shadow olsa bile. Önce badge, SONRA ölüm/HP (anim-önce-stat). Hero hedefi de kapsanır.
+                ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
+                yield return new WaitForSeconds(0.5f);
+                yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
+                RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
+            }
 
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
@@ -2553,6 +2641,12 @@ namespace ForgeOfMagic.Board
                     // Sadece stat göstergelerini güncelle — buff/debuff spell sonrası ATK/HP görünsün
                     if (attackEvents.Count == 0)
                     {
+                        // Spell ölümleri ANİMASYONLU olmalı (ışınlanma değil): badge gösterildi → ölü minyonlar
+                        // yavaşça küçülüp kaybolur + survivor'lar kayar (her iki board paralel), SONRA full refresh.
+                        var slideP = StartCoroutine(SlideBoardToNewPositions(playerBoardZone,   playerBoardLayout,   snap.Player.Board));
+                        var slideO = StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
+                        yield return slideP;
+                        yield return slideO;
                         RefreshPlayerBoard(snap);
                         RefreshOpponentBoard(snap);
                     }
