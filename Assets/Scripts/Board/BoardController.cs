@@ -1802,10 +1802,14 @@ namespace ForgeOfMagic.Board
         // PvP'de de rakip hızlı oynayıp tur bitirdiğinde aynı yol kullanılır (dallanma yok).
         IEnumerator PlayerTurnStartDeferred(GameSnapshot snap, int drawCount)
         {
-            // HARD board refresh YOK: board'lar zaten son CPU adımında doğru. HARD refresh MinionView'leri
-            // yeniden yaratıp son adımın warcry stat badge'ini keserdi (rapor edilen bug). Eski section 6 gibi
-            // yalnızca in-place regen HP + mana + çekme yap.
             manaDisplay?.Refresh(snap.Player.Mana, snap.Player.MaxMana);   // yeni tur manası
+
+            // Board'ları tur-başı state'ine oturt: oyuncu minyonları artık saldırabilir (hasAttacked=false) →
+            // sleeping animasyonu biter, yeşil saber açılır (Setup hasAttacked'a bakar). HARD refresh gerekli;
+            // son CPU adımının warcry stat badge'i o adım İÇİNDE tamamlandığı için (yukarıda BadgeAnimDuration
+            // beklenir) burada KESİLMEZ. Regen aşağıda in-place yansıtılır (refresh SONRASI → bozulmaz).
+            RefreshOpponentBoard(snap);
+            RefreshPlayerBoard(snap);
 
             if (snap.RegenHeals != null && snap.RegenHeals.Count > 0)
             {
@@ -2606,6 +2610,10 @@ namespace ForgeOfMagic.Board
                 // Warcry badge'leri: SADECE bu minyon event'lerinin kendi statChanges'ından (server'dan gelir).
                 // Snapshot diff DEĞİL → aynı turdaki büyü/saldırı ile karışmaz; her hamle kendi badge'ini gösterir.
                 ShowWarcryBadgesFromEvents(minionEvents);
+                // Warcry stat badge'i (BadgeAnimDuration) bu ADIM içinde tamamlansın → adım ortada bitip
+                // sonraki refresh'te (turn-handoff PlayerTurnStartDeferred / sonraki step) KESİLMESİN.
+                if (minionEvents.Exists(e => (e.WarcryStatChanges?.Count ?? 0) > 0))
+                    yield return new WaitForSeconds(BadgeAnimDuration);
             }
             else
             {
