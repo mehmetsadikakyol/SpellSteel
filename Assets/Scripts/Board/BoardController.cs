@@ -120,8 +120,7 @@ namespace ForgeOfMagic.Board
         {
             _heroPowerTargeting = false;
             var hp = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power;
-            PlayHeroPowerSound(hp);
-            FlashHeroPowerEffect(hp, targetMinionId: minionId);
+            TriggerPlayerHeroPower(hp, targetMinionId: minionId, targetIsHero: false);
             GameManager.Instance.UseHeroPower(minionId);
         }
 
@@ -147,6 +146,12 @@ namespace ForgeOfMagic.Board
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
         int       _pendingPlayHandIndex   = -1;
+        // Player hero power deferral: damage hero power'da badge → 0.5s → ölüm/HP (anim-önce-stat);
+        // buff hero power'da refresh → diff badge. armor/heal/summon/hero-damage instant kalır.
+        bool      _pendingHeroPowerAnim   = false;
+        ForgeOfMagic.Cards.HeroPower _pendingHpData = null;
+        string    _pendingHpTargetMinion  = null;
+        Dictionary<string, Vector2Int> _pendingHpBuffBefore = null;
         Coroutine     _overlayPulse           = null;
         Coroutine     _dimFade                = null;
         bool          _attackAnimating        = false;
@@ -290,8 +295,7 @@ namespace ForgeOfMagic.Board
             else
             {
                 // Hedef yok: direkt çalıştır
-                PlayHeroPowerSound(hp);
-                FlashHeroPowerEffect(hp);
+                TriggerPlayerHeroPower(hp, targetMinionId: null, targetIsHero: false);
                 GameManager.Instance.UseHeroPower();
             }
         }
@@ -305,8 +309,7 @@ namespace ForgeOfMagic.Board
             {
                 _heroPowerTargeting = false;
                 var hpHero = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.hero_power;
-                PlayHeroPowerSound(hpHero);
-                FlashHeroPowerEffect(hpHero, targetIsHero: true);
+                TriggerPlayerHeroPower(hpHero, targetMinionId: null, targetIsHero: true);
                 GameManager.Instance.UseHeroPower("hero");
                 return;
             }
@@ -836,6 +839,72 @@ namespace ForgeOfMagic.Board
             if (clip != null) audioSource.PlayOneShot(clip);
         }
 
+        // Player hero power tetikleyicisi. Damage(minyon) ve buff tipleri DEFERRED: animasyon (badge) →
+        // SONRA stat/ölüm (anim-önce-stat kuralı). Diğerleri (armor/heal/summon/hero-damage) instant kalır.
+        void TriggerPlayerHeroPower(HeroPower hp, string targetMinionId, bool targetIsHero)
+        {
+            PlayHeroPowerSound(hp);
+            bool deferred = hp != null && (
+                (hp.type == "damage" && !targetIsHero && !string.IsNullOrEmpty(targetMinionId)) ||
+                hp.type == "buff_attack_random" || hp.type == "buff_attack_all");
+            if (deferred)
+            {
+                _pendingHeroPowerAnim  = true;
+                _pendingHpData         = hp;
+                _pendingHpTargetMinion = targetMinionId;
+                _pendingHpBuffBefore   = (hp.type == "buff_attack_random" || hp.type == "buff_attack_all")
+                    ? CaptureBoardStats(player: true, opponent: false) : null;
+            }
+            else
+            {
+                FlashHeroPowerEffect(hp, targetMinionId, targetIsHero);
+            }
+        }
+
+        // Deferred player hero power animasyonu (anim kuyruğunda → board kilitli, badge erken stat yok).
+        // damage(minyon): badge göster → 0.5s → board refresh (ölüm/HP düşüşü badge'den SONRA).
+        // buff: board refresh → diff badge (refresh sonrası ki badge silinmesin).
+        IEnumerator PlayPlayerHeroPowerAnim(GameSnapshot snap)
+        {
+            var    hp        = _pendingHpData;
+            string type      = hp?.type;
+            int    val       = hp?.value ?? 0;
+            var    before    = _pendingHpBuffBefore;
+            string tgtMinion = _pendingHpTargetMinion;
+            _pendingHpData = null; _pendingHpTargetMinion = null; _pendingHpBuffBefore = null;
+
+            if (type == "damage" && !string.IsNullOrEmpty(tgtMinion))
+            {
+                var mv = FindMinionViewInZone(opponentBoardZone, tgtMinion);
+                if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); }
+                yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
+                bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
+                if (died)
+                {
+                    // Animasyonlu ölüm: ölü minyon yavaşça küçülüp kaybolur (death sound) + survivor'lar yavaşça kayar.
+                    yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
+                    RefreshOpponentBoardStatsOnly(snap);   // kalan stat'lar (recreate yok → kayma bozulmaz)
+                }
+                else if (mv != null)
+                {
+                    // Hayatta kaldı: sadece HP düş (recreate yok → badge/animasyon bozulmaz)
+                    var m = snap.Opponent.Board.Find(b => b.InstanceId == tgtMinion);
+                    if (m != null) mv.UpdateHealth(m.Health);
+                }
+                RefreshPlayerBoard(snap);
+            }
+            else   // buff_attack_random / buff_attack_all
+            {
+                RefreshOpponentBoard(snap);
+                RefreshPlayerBoard(snap);
+                if (before != null) ShowWarcryStatBadges(playerBoardZone, before);   // refresh SONRASI → badge kalıcı
+                yield return new WaitForSeconds(0.4f);
+            }
+            RefreshOpponentHand(snap);
+            RefreshHand(snap);
+            // Buton/glow/anim-lock kapanışı DrainAnimQueue sonunda yapılır.
+        }
+
         void FlashHeroPowerEffect(HeroPower hp, string targetMinionId = null, bool targetIsHero = false)
         {
             if (hp == null) return;
@@ -855,10 +924,13 @@ namespace ForgeOfMagic.Board
                     break;
                 case "damage":
                     if (targetIsHero)
+                    {
+                        opponentHeroView?.ShowDamage(hp.value);
                         opponentHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                    }
                     else if (targetMinionId != null)
                         foreach (Transform c in opponentBoardZone)
-                        { var mv = c.GetComponent<MinionView>(); if (mv?.MinionId == targetMinionId) { mv.FlashGlow(SaberPreset.SpellDamage); break; } }
+                        { var mv = c.GetComponent<MinionView>(); if (mv?.MinionId == targetMinionId) { mv.ShowDamage(hp.value); mv.FlashGlow(SaberPreset.SpellDamage); break; } }
                     break;
                 case "debuff":
                     foreach (Transform c in opponentBoardZone)
@@ -1608,6 +1680,8 @@ namespace ForgeOfMagic.Board
 
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
+            bool playingHeroPowerAnim = _pendingHeroPowerAnim;
+            _pendingHeroPowerAnim     = false;
 
             // Opponent animasyonları varsa player draw'u onların sonuna bırak
             bool playerDrewAfterOpponent = canAnimatePlayer && hasOpponentTurnAnim;
@@ -1625,7 +1699,7 @@ namespace ForgeOfMagic.Board
             else
                 RefreshHand(snap);
 
-            if (!playingMinionAnim)
+            if (!playingMinionAnim && !playingHeroPowerAnim)
             {
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
@@ -1636,12 +1710,15 @@ namespace ForgeOfMagic.Board
                 }
                 // hasOpponentTurnAnim: PlayOpponentTurnAnimations sonunda çağırır
                 // böylece opponent saldırısından önce minyon ekrandan kaybolmaz
+                // playingHeroPowerAnim: board refresh'i deferred coroutine yapar (badge→stat)
             }
 
             // ── Opponent side (kuyruklu) ──────────────────
             bool opponentAnimBusy = _animQueue.Count > 0 || _animProcessor != null;
 
-            if (hasOpponentTurnAnim)
+            if (playingHeroPowerAnim)
+                EnqueueAnim(PlayPlayerHeroPowerAnim(snap));   // badge → stat/ölüm; board refresh coroutine içinde
+            else if (hasOpponentTurnAnim)
                 EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, heroPowerEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
@@ -1656,7 +1733,7 @@ namespace ForgeOfMagic.Board
 
             // Glow'u sadece animasyon yoksa hemen güncelle.
             // Animasyon varsa ilgili coroutine bitince çağırır (DrawCardAnimation, DrainAnimQueue, PlayMinionCardAnimation).
-            bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim;
+            bool willAnimate = playingMinionAnim || canAnimatePlayer || hasOpponentTurnAnim || playingHeroPowerAnim;
             if (!willAnimate)
             {
                 if (isPlayerTurn) EnableEndTurnButton();
@@ -2088,6 +2165,8 @@ namespace ForgeOfMagic.Board
                 ShowWarcryStatBadges(playerBoardZone,   warcryBefore);
                 ShowWarcryStatBadges(opponentBoardZone, warcryBefore);
             }
+            // Warcry hasar badge'leri — oyuncu oynuyor → caster'ın rakibi = OPPONENT hero.
+            ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
 
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
@@ -2312,6 +2391,11 @@ namespace ForgeOfMagic.Board
                     // Event rarity'sini kullan: shadow minyonda mCard null gelir ama rarity gönderilir.
                     ShakeIfEpicRarity(minionEvents[i].Rarity ?? mCard?.rarity);
 
+                    // Warcry sesi — HER warcry minyon için (sadece son değil). Eskiden sadece isLast bloğunda
+                    // çalıyordu → CPU birden fazla minyon oynayınca sadece sonuncusu ses alıyordu (Goblin King bug).
+                    if (mCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
+                        audioSource.PlayOneShot(warcryClip);
+
                     // ── MinionView spawn + crossfade (her iki path için ortak) ──
                     if (isLast)
                     {
@@ -2414,8 +2498,7 @@ namespace ForgeOfMagic.Board
                             SetChildrenAlpha(landedGO, 1f);
                             var lv = landedGO.GetComponent<MinionView>();
                             if (lv?.minionFrameShadow != null) lv.minionFrameShadow.SetActive(true);
-                            if (lv?.GetMinion()?.Card?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
-                                audioSource.PlayOneShot(warcryClip);
+                            // (warcry sesi artık döngü içinde her minyon için çalıyor — buradan kaldırıldı)
                         }
 
                         yield return new WaitForSeconds(0.5f);
@@ -2438,7 +2521,10 @@ namespace ForgeOfMagic.Board
                 // Spell event varsa el sayısını spell animasyonu güncelleyecek — şimdi refresh etme (ışınlanma olur)
                 if (spellEvents.Count == 0)
                     RefreshOpponentHand(snap);
-                if (attackEvents.Count == 0)
+                // Spell VEYA hero power varsa board'u BURADA refresh etme → animasyondan ÖNCE stat'lar
+                // değişirdi (per-action CPU spell: "önce stat arttı"; hero power buff: stat zıplar, badge
+                // görünmez). İlgili bölüm (aşağıda) animasyon/badge SONRASI refresh eder.
+                if (attackEvents.Count == 0 && spellEvents.Count == 0 && heroPowerEvents.Count == 0)
                     RefreshOpponentBoard(snap);
             }
 
@@ -2530,8 +2616,12 @@ namespace ForgeOfMagic.Board
                     opponentHeroView?.FlashGlow(SaberPreset.SpellBuff, 0.6f);
                     PlayHeroPowerSound(snap.Opponent.Hero?.hero_power);
 
-                    // Damage tipi: player minyonu veya hero'ya badge göster
-                    if (!string.IsNullOrEmpty(ev.TargetId))
+                    string hpType = snap.Opponent.Hero?.hero_power?.type;
+                    int    hpVal  = snap.Opponent.Hero?.hero_power?.value ?? 0;
+
+                    // Damage tipi: player minyonu/hero'ya badge (refresh ÖNCESİ — hedef PLAYER board, erken
+                    // RefreshOpponentBoard'dan etkilenmez; ShowDamage sonra RefreshPlayerBoard ile HP düşer).
+                    if (hpType != "buff_attack_random" && hpType != "buff_attack_all" && !string.IsNullOrEmpty(ev.TargetId))
                     {
                         if (ev.TargetId == "hero")
                         {
@@ -2563,6 +2653,23 @@ namespace ForgeOfMagic.Board
                         RefreshPlayerBoardStatsOnly(snap);
                         RefreshOpponentBoardStatsOnly(snap);
                     }
+
+                    // Buff badge: refresh SONRASI (badge yeni MinionView'a biner → HARD refresh silmez). Stat
+                    // zaten refresh ile +N oldu; badge onun üstüne cyan +N gösterir (warcry buff badge mantığı).
+                    if (hpType == "buff_attack_all")
+                    {
+                        foreach (Transform child in opponentBoardZone)
+                        {
+                            var mv = child.GetComponent<MinionView>();
+                            if (mv != null) { mv.ShowStatChange(hpVal); mv.FlashGlow(SaberPreset.SpellBuff); }
+                        }
+                    }
+                    else if (hpType == "buff_attack_random" && !string.IsNullOrEmpty(ev.TargetId))
+                    {
+                        var mv = FindMinionViewInZone(opponentBoardZone, ev.TargetId);
+                        if (mv != null) { mv.ShowStatChange(hpVal); mv.FlashGlow(SaberPreset.SpellBuff); }
+                    }
+
                     yield return new WaitForSeconds(0.5f);
                 }
             }
@@ -3665,24 +3772,49 @@ namespace ForgeOfMagic.Board
             if (minionEvents == null) return;
             foreach (var ev in minionEvents)
             {
-                if (ev?.WarcryStatChanges == null) continue;
-                foreach (var sc in ev.WarcryStatChanges)
+                if (ev == null) continue;
+                // Stat değişimleri (buff/debuff attack)
+                if (ev.WarcryStatChanges != null)
                 {
-                    if (sc == null || string.IsNullOrEmpty(sc.InstanceId) || sc.AttackDelta == 0) continue;
-
-                    // Rakip board (dostane buff): stat RefreshOpponentBoardStatsOnly ile zaten güncellendi → sadece badge.
-                    var mv = FindMinionViewInZone(opponentBoardZone, sc.InstanceId);
-                    if (mv == null)
+                    foreach (var sc in ev.WarcryStatChanges)
                     {
-                        // Player board (rakip debuff, PvP): minyon-dalında refresh edilmez → attack'i delta ile
-                        // güncelle (HP'ye dokunma, erken combat HP göstermesin), sonra badge.
-                        mv = FindMinionViewInZone(playerBoardZone, sc.InstanceId);
-                        var m = mv?.GetMinion();
-                        if (mv != null && m != null) mv.UpdateAttackOnly(m.Attack + sc.AttackDelta);
+                        if (sc == null || string.IsNullOrEmpty(sc.InstanceId) || sc.AttackDelta == 0) continue;
+                        // Rakip board (dostane buff): stat RefreshOpponentBoardStatsOnly ile zaten güncellendi → sadece badge.
+                        var mv = FindMinionViewInZone(opponentBoardZone, sc.InstanceId);
+                        if (mv == null)
+                        {
+                            // Player board (rakip debuff, PvP): minyon-dalında refresh edilmez → attack'i delta ile güncelle.
+                            mv = FindMinionViewInZone(playerBoardZone, sc.InstanceId);
+                            var m = mv?.GetMinion();
+                            if (mv != null && m != null) mv.UpdateAttackOnly(m.Attack + sc.AttackDelta);
+                        }
+                        if (mv == null) continue;
+                        mv.ShowStatChange(sc.AttackDelta);
+                        mv.FlashGlow(sc.AttackDelta > 0 ? SaberPreset.SpellBuff : SaberPreset.SpellDebuff);
                     }
-                    if (mv == null) continue;
-                    mv.ShowStatChange(sc.AttackDelta);
-                    mv.FlashGlow(sc.AttackDelta > 0 ? SaberPreset.SpellBuff : SaberPreset.SpellDebuff);
+                }
+                // Warcry hasarı (debuff_health) — rakip oynuyor → caster'ın rakibi = PLAYER hero.
+                ShowWarcryDamageBadges(ev.WarcryDamage, playerHeroView);
+            }
+        }
+
+        // Warcry hasar badge'leri — spell ShowDamage'ı gibi. enemyHeroView = caster'ın rakibi
+        // (oyuncu oynarsa opponentHeroView, rakip oynarsa playerHeroView). 'enemy_hero' bağlama göre çözülür.
+        void ShowWarcryDamageBadges(List<WarcryDamage> dmg, HeroView enemyHeroView)
+        {
+            if (dmg == null) return;
+            foreach (var d in dmg)
+            {
+                if (d == null || d.Damage <= 0) continue;
+                if (d.TargetId == "enemy_hero")
+                {
+                    enemyHeroView?.ShowDamage(d.Damage);
+                    enemyHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                }
+                else
+                {
+                    var mv = FindMinionViewInZone(opponentBoardZone, d.TargetId) ?? FindMinionViewInZone(playerBoardZone, d.TargetId);
+                    if (mv != null) { mv.ShowDamage(d.Damage); mv.FlashGlow(SaberPreset.SpellDamage); }
                 }
             }
         }

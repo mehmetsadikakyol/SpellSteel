@@ -41,6 +41,14 @@ namespace ForgeOfMagic.Core
         public int    AttackDelta { get; set; }
     }
 
+    // Warcry'nin verdiği hasar (debuff_health). TargetId = minyon InstanceId veya 'enemy_hero'
+    // (caster'a göre). Spell hasar badge'i (ShowDamage) gibi gösterilir.
+    public class WarcryDamage
+    {
+        public string TargetId { get; set; }
+        public int    Damage   { get; set; }
+    }
+
     public class OpponentEvent
     {
         public string EventType          { get; set; }  // "minion" | "spell" | "attack"
@@ -50,6 +58,7 @@ namespace ForgeOfMagic.Core
         public string Rarity             { get; set; }  // shadow minyonda kart gizli olsa bile rarity (epik shake için)
         public CardData MinionCard       { get; set; }  // minion event'lerde: kart verisi (ses için)
         public List<WarcryStatChange> WarcryStatChanges { get; set; }  // minion event: warcry attack delta'ları
+        public List<WarcryDamage>     WarcryDamage      { get; set; }  // minion event: warcry'nin verdiği hasar
         public CardData SpellCard        { get; set; }  // spell event'lerde: büyü kartının tüm verisi
         public string SpellTargetId      { get; set; }  // targeted spell event'lerde: hedef player minyon ID'si
         public string AttackerInstanceId { get; set; }  // attack event'lerinde saldıran minyonun ID'si
@@ -109,5 +118,6 @@ namespace ForgeOfMagic.Core
         // Tur başı regen ile iyileşen minyonlar: instanceId → healAmount
         public Dictionary<string, int> RegenHeals                 { get; set; }
         public Dictionary<string, int> OpponentRegenHeals         { get; set; }
+        public List<WarcryDamage>      WarcryDamage               { get; set; }  // oyuncunun kendi warcry hasarı
     }
 }
