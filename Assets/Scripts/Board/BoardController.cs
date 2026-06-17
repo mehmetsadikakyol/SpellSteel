@@ -921,8 +921,15 @@ namespace ForgeOfMagic.Board
                     break;
                 case "heal":
                     playerHeroView?.FlashGlow(SaberPreset.SpellRegen);
+                    playerHeroView?.ShowHeal(hp.value);   // heal badge (eksikti — kural: stat badge'siz güncellenmez)
                     foreach (Transform c in playerBoardZone)
                         c.GetComponent<MinionView>()?.FlashGlow(SaberPreset.SpellRegen);
+                    break;
+                case "heal_hero":
+                    // Nature hero power: hero'ya +N can. Heal büyüleri gibi: yeşil saber + tint + heal badge.
+                    // FlashHeroPowerEffect tıklamada (UseHeroPower'dan ÖNCE) çalışır → badge önce, HP snapshot'la sonra.
+                    playerHeroView?.FlashGlow(SaberPreset.SpellRegen);
+                    playerHeroView?.ShowHeal(hp.value);
                     break;
                 case "damage":
                     if (targetIsHero)
@@ -946,12 +953,13 @@ namespace ForgeOfMagic.Board
             if (audioSource == null || hp == null) return;
             AudioClip clip = hp.type switch
             {
-                "armor"  => spellBuffClip,
-                "heal"   => spellHealClip,
-                "damage" => spellDamageClip,
-                "summon" => summonClip,
-                "buff"   => spellBuffClip,
-                "debuff" => spellDebuffClip,
+                "armor"     => spellBuffClip,
+                "heal"      => spellHealClip,
+                "heal_hero" => spellHealClip,
+                "damage"    => spellDamageClip,
+                "summon"    => summonClip,
+                "buff"      => spellBuffClip,
+                "debuff"    => spellDebuffClip,
                 _        => spellTacticClip,
             };
             if (clip != null) audioSource.PlayOneShot(clip);
@@ -2746,9 +2754,19 @@ namespace ForgeOfMagic.Board
                     string hpType = snap.Opponent.Hero?.hero_power?.type;
                     int    hpVal  = snap.Opponent.Hero?.hero_power?.value ?? 0;
 
+                    // Heal tipi: rakip KENDİ hero'sunu iyileştirdi → yeşil saber/tint + heal badge (heal büyüleri gibi).
+                    // Ana Refresh HP'yi post-heal yaptı; pre-heal'e çek → badge → post-heal (badge önce, sonra stat).
+                    if (hpType == "heal_hero")
+                    {
+                        opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health - hpVal, snap.Opponent.Armor);
+                        opponentHeroView?.FlashGlow(SaberPreset.SpellRegen);
+                        opponentHeroView?.ShowHeal(hpVal);
+                        yield return new WaitForSeconds(0.5f);
+                        opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+                    }
                     // Damage tipi: player minyonu/hero'ya badge (refresh ÖNCESİ — hedef PLAYER board, erken
                     // RefreshOpponentBoard'dan etkilenmez; ShowDamage sonra RefreshPlayerBoard ile HP düşer).
-                    if (hpType != "buff_attack_random" && hpType != "buff_attack_all" && !string.IsNullOrEmpty(ev.TargetId))
+                    else if (hpType != "buff_attack_random" && hpType != "buff_attack_all" && !string.IsNullOrEmpty(ev.TargetId))
                     {
                         if (ev.TargetId == "hero")
                         {
