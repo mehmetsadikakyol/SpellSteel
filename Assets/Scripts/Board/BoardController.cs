@@ -931,6 +931,12 @@ namespace ForgeOfMagic.Board
                     playerHeroView?.FlashGlow(SaberPreset.SpellRegen);
                     playerHeroView?.ShowHeal(hp.value);
                     break;
+                case "self_damage_draw":
+                    // Inferno hero power: KENDİ hero'na N hasar + 1 kart çek. Damage badge KENDİ hero'nda
+                    // (kural: stat badge'siz düşmez). Tıklamada gösterilir → badge önce, HP snapshot'la sonra.
+                    playerHeroView?.ShowDamage(hp.value);
+                    playerHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                    break;
                 case "damage":
                     if (targetIsHero)
                     {
