@@ -1631,10 +1631,14 @@ namespace ForgeOfMagic.Board
             int  playerHandCount   = snap.Player.Hand?.Count ?? 0;
             int  opponentHandCount = snap.Opponent.HandCount;
             // Player: el doluyken (10 kart) çekilen kart yanar — deste azalır ama el büyümez;
-            // o yüzden el gerçekten büyüdüyse oynar. Player tur başında oynama yapamadığı için
-            // (CPU turu sırasında) el her zaman çekme kadar büyür → güvenli.
+            // o yüzden TUR-BAŞI çekmede el gerçekten büyüdüyse oynar (yanma güvenliği).
+            // ANCAK MID-TURN (büyü/effect ile çekme, ör. "Lay on Hands": heal + draw): büyü elden çıkar
+            // (-1) + kart çekilir (+1) = el NET-SIFIR → playerHandGrew=false olur ama kart ele GİRDİ
+            // (oynanan kart slot açtı). Mid-turn'de deste azalmasını sinyal al → çekme animasyonu oynasın.
             bool playerHandGrew    = _prevPlayerHandCount   >= 0 && playerHandCount   > _prevPlayerHandCount;
-            bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount && playerHandGrew;
+            bool isNewTurnDraw     = (_prevTurn >= 0 && snap.Turn > _prevTurn) || snap.IsOpponentAction;
+            bool playerCardDrawn   = _prevPlayerDeckCount   > 0 && snap.Player.DeckCount   < _prevPlayerDeckCount
+                                     && (playerHandGrew || !isNewTurnDraw);
             // Opponent (CPU): tur birleşik snapshot'ta gelir — CPU önce ÇEKER (+1) sonra OYNAR (-1).
             // El artışına bakmak yanlıştı: çekilen==oynanan olunca (1 çek, 1 oyna) net el değişimi 0,
             // opponentHandGrew=false → çekme animasyonu atlanıyordu. O yüzden deste azalmasına bakarız.
