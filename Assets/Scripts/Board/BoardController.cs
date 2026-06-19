@@ -1703,9 +1703,14 @@ namespace ForgeOfMagic.Board
             // MANA güncellemesini kuyruğun SONUNA ertele. CPU senkron burst + PvP'de rakibin hızlı oynayıp tur
             // bitirmesi aynı durum → GENEL doğruluk düzeltmesi (CPU/PvP dallanması DEĞİL). Aksi halde tur-başı
             // CPU animasyonlarıyla çakışıp board'u erken bozar / mana CPU step'lerin eski değeriyle ezilir.
+            // TEK-SAHİPLİK: opponent-action snapshot'ları (CPU step) ve onları izleyen turn-handoff YALNIZ animasyon
+            // kuyruğuna aittir. animQueueBusy (kuyrukta CPU step animasyonları var) → handoff'u kuyruğun SONUNA ertele
+            // (PlayerTurnStartDeferred). _attackAnimating'i BLOKLAYICI olarak kullanma: oyuncunun paralel saldırı
+            // animasyonu sürse bile, kuyruktaki CPU animasyonları bitmeden tur-başı işlenMEZ. (Eskiden !_attackAnimating
+            // handoff'u _pendingBoardRefreshSnap'e yönlendirip, saldırı bitince HARD refresh ile minyonu ışınlıyordu.)
             bool animQueueBusy  = _animQueue.Count > 0 || _animProcessor != null;
             bool deferTurnStart = isPlayerTurn && isNewTurn && !hasOpponentTurnAnim
-                                  && !playingMinionAnim && !playingHeroPowerAnim && !_attackAnimating
+                                  && !playingMinionAnim && !playingHeroPowerAnim
                                   && animQueueBusy;
             // Handoff yukarıda SetTurnLocked(false) ile tur-kilidini erken açtı; ama CPU step'leri hâlâ
             // kuyrukta oynuyor → _animLocked'da boşluk olursa (mesajlar yayılı gelirse) oyuncu input açılır
@@ -1743,11 +1748,14 @@ namespace ForgeOfMagic.Board
             else
                 RefreshHand(snap);
 
-            if (!playingMinionAnim && !playingHeroPowerAnim && !deferTurnStart)
+            // TEK-SAHİPLİK: opponent-action snapshot'ları (hasOpponentTurnAnim) board'u KUYRUK üzerinden günceller
+            // (PlayOpponentTurnAnimations). Bu yol (immediate/pending player refresh) onlara DOKUNMAZ — yoksa
+            // _pendingBoardRefreshSnap saldırı-sonu HARD refresh ile CPU minyonunu kuyruktan ÖNCE ışınlardı.
+            if (!playingMinionAnim && !playingHeroPowerAnim && !deferTurnStart && !hasOpponentTurnAnim)
             {
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
-                else if (!hasOpponentTurnAnim)
+                else
                 {
                     RefreshPlayerBoard(snap);
                     if (isNewTurn) StartCoroutine(ShowRegenBadges(snap));
