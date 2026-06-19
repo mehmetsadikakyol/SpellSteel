@@ -1206,14 +1206,14 @@ namespace ForgeOfMagic.Core
             m.Health += amount;
         }
 
-        // Lifesteal: saldıran minyon, verdiği hasarın yarısını (veya sabit miktarı) kendine iyileştirir.
-        // Cap yok — base health'in üstüne çıkabilir.
+        // Lifesteal: saldıran minyon, verdiği hasarın ~1/3'ünü (veya sabit miktarı) kendine iyileştirir.
+        // Cap yok — base health'in üstüne çıkabilir. (Canlı oyun server-authoritative; bu yalnız offline parite.)
         void ApplyLifesteal(BoardMinion attacker, InternalPlayer owner, int damageDealt)
         {
             var ab = attacker.Card.special_abilities?.Find(a => a.type == "lifesteal");
             if (ab == null) return;
-            // value > 0 → sabit miktar, value == 0 → hasarın yarısı
-            int heal = ab.value > 0 ? ab.value : damageDealt / 2;
+            // value > 0 → sabit miktar, value == 0 → hasarın ~1/3'ü (eski: 1/2)
+            int heal = ab.value > 0 ? ab.value : damageDealt / 3;
             HealMinion(attacker, heal);  // kendi canını doldur, cap yok
             if (owner == _player) _attackerLifestealHeal += heal;
             _log.Add($"Lifesteal: {attacker.Card.name} restored {heal} HP to itself.");

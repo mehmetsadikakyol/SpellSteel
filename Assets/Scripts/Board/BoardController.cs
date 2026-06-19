@@ -2285,6 +2285,19 @@ namespace ForgeOfMagic.Board
                 RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
             }
 
+            // Heal warcry (ör. Elf Druid: buff_health + dost hero) — oyuncu KENDİ hero'sunu iyileştirdi.
+            // Yeşil saber + heal badge (heal_hero hero power'ı gibi). Pre-heal'e çek → badge → post-heal (badge önce, stat sonra).
+            var pHealAb = boardCard?.special_abilities?.Find(a => a.type == "warcry" && a.target == "hero");
+            if (pHealAb != null && playerHeroView != null)
+            {
+                int hv = pHealAb.value > 0 ? pHealAb.value : 1;
+                playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health - hv, snap.Player.Armor);
+                playerHeroView.FlashGlow(SaberPreset.SpellRegen);
+                playerHeroView.ShowHeal(hv);
+                yield return new WaitForSeconds(0.5f);
+                playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+            }
+
             EnablePlayerBoardShadows();
             SetAnimLocked(false);
             UpdateGlows();
@@ -2635,6 +2648,19 @@ namespace ForgeOfMagic.Board
                 // Warcry badge'leri: SADECE bu minyon event'lerinin kendi statChanges'ından (server'dan gelir).
                 // Snapshot diff DEĞİL → aynı turdaki büyü/saldırı ile karışmaz; her hamle kendi badge'ini gösterir.
                 ShowWarcryBadgesFromEvents(minionEvents);
+                // Heal warcry (ör. Elf Druid: buff_health + dost hero) — rakip KENDİ hero'sunu iyileştirdi.
+                // heal_hero hero power'ı gibi: pre-heal'e çek → yeşil saber + heal badge → post-heal.
+                var oHealEv = minionEvents.Find(e => e?.MinionCard?.special_abilities?.Find(a => a.type == "warcry" && a.target == "hero") != null);
+                if (oHealEv != null && opponentHeroView != null)
+                {
+                    var oAb = oHealEv.MinionCard.special_abilities.Find(a => a.type == "warcry" && a.target == "hero");
+                    int ohv = oAb.value > 0 ? oAb.value : 1;
+                    opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health - ohv, snap.Opponent.Armor);
+                    opponentHeroView.FlashGlow(SaberPreset.SpellRegen);
+                    opponentHeroView.ShowHeal(ohv);
+                    yield return new WaitForSeconds(0.5f);
+                    opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+                }
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
                 if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 // Warcry stat badge'i (BadgeAnimDuration) bu ADIM içinde tamamlansın → adım ortada bitip
