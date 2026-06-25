@@ -55,6 +55,7 @@ namespace ForgeOfMagic.MainMenu
             authPanel?.SetActive(true);
             mainMenuPanel?.SetActive(false);
             ScheduleMenuReady();   // ilk gerçek ekran (auth) → sayfa loading-screen'i kalkabilir
+            PlayMenuMusic();       // ilk açılış login/register'da da müzik başlasın; menüye geçince zaten çalıyorsa restart YOK
         }
 
         public void ShowMainMenu()
