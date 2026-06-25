@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using ForgeOfMagic.Core;
@@ -15,6 +17,17 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
+
+        [Header("Audio")]
+        public AudioClip menuMusic;                 // opsiyonel: Inspector'dan ata. Boşsa Resources/MenuMusic yüklenir.
+        [Range(0f, 1f)] public float menuMusicVolume = 0.5f;
+        AudioSource _musicSource;
+
+        bool _notifiedReady;   // sayfa loading-screen sinyali tek sefer (ilk gerçek ekran çizilince)
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern void NotifyMenuReady();
+#endif
 
         void Start()
         {
@@ -41,6 +54,7 @@ namespace ForgeOfMagic.MainMenu
             loadingPanel?.SetActive(false);
             authPanel?.SetActive(true);
             mainMenuPanel?.SetActive(false);
+            ScheduleMenuReady();   // ilk gerçek ekran (auth) → sayfa loading-screen'i kalkabilir
         }
 
         public void ShowMainMenu()
@@ -52,6 +66,44 @@ namespace ForgeOfMagic.MainMenu
             var session = PlayerSession.Instance;
             if (usernameText != null)
                 usernameText.text = session != null ? session.Username : "";
+
+            ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
+            PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
+        }
+
+        // İlk gerçek ekran çizildikten SONRA (engine hazır ≠ menü çizildi) sayfaya sinyal ver → loading screen kalksın.
+        // EndOfFrame beklenir ki ilk frame gerçekten ekrana gelsin; aksi halde Unity'nin boş/yükleme karesi görünürdü.
+        void ScheduleMenuReady()
+        {
+            if (_notifiedReady) return;
+            _notifiedReady = true;
+            StartCoroutine(NotifyAfterFrame());
+        }
+
+        IEnumerator NotifyAfterFrame()
+        {
+            yield return new WaitForEndOfFrame();   // ilk frame çizildi
+            yield return null;                       // bir frame daha güvenlik payı
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { NotifyMenuReady(); } catch { /* köprü yoksa sessizce geç */ }
+#endif
+        }
+
+        // Menü BG müziği: loop'lu. Sahne reload'unda (oyundan dönüş) yeniden başlar; oyuna LoadScene ile girince
+        // bu MonoBehaviour + AudioSource yok olur → müzik otomatik durur. Aynı sahnede tekrar çağrılırsa restart etmez.
+        void PlayMenuMusic()
+        {
+            if (_musicSource == null)
+            {
+                var clip = menuMusic != null ? menuMusic : Resources.Load<AudioClip>("MenuMusic");
+                if (clip == null) return;   // ses dosyası yoksa sessizce geç
+                _musicSource = gameObject.AddComponent<AudioSource>();
+                _musicSource.clip        = clip;
+                _musicSource.loop        = true;
+                _musicSource.playOnAwake = false;
+                _musicSource.volume      = menuMusicVolume;
+            }
+            if (!_musicSource.isPlaying) _musicSource.Play();
         }
 
         // ── Main Menu Buton Aksiyonları ───────────────────
