@@ -788,6 +788,13 @@ namespace ForgeOfMagic.Board
             {
                 ShowDirgeBadges(snap);
                 yield return new WaitForSeconds(0.85f);
+                // Dirge hero'ya çarptıysa badge SONRASI hero HP'sini yansıt (anim→stat kuralı). Bu yol (player'ın kendi
+                // saldırısı) board minyonlarını refresh ediyor ama hero'ları DEĞİL → dirge-on-hero kaçıyordu: minion
+                // statları güncelleniyordu ama hero HP rakip saldırana kadar eski kalıyordu. Her iki hero için simetrik.
+                bool dirgeHitPlayerHero   = snap.DirgeEvents.Exists(de => de.TargetId == "player_hero");
+                bool dirgeHitOpponentHero = snap.DirgeEvents.Exists(de => de.TargetId == "opponent_hero");
+                if (playerHeroView   != null && dirgeHitPlayerHero)   playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+                if (opponentHeroView != null && dirgeHitOpponentHero) opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
             }
 
             if (snap.DirgeSummons?.Count > 0) PlaySummonSound();
