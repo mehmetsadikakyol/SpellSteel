@@ -46,6 +46,45 @@ namespace ForgeOfMagic.MainMenu
             field.ForceLabelUpdate();
         }
 
+        // Tab → sonraki input alanına geç (Shift+Tab → önceki). Unity'de Tab varsayılan navigasyona dahil değil,
+        // o yüzden el ile. Aktif panele göre sıra: login (email→şifre), register (username→email→şifre→tekrar).
+        void Update()
+        {
+            if (!Input.GetKeyDown(KeyCode.Tab)) return;
+
+            TMP_InputField[] fields = null;
+            if (loginPanel != null && loginPanel.activeInHierarchy)
+                fields = new[] { loginEmail, loginPassword };
+            else if (registerPanel != null && registerPanel.activeInHierarchy)
+                fields = new[] { registerUsername, registerEmail, registerPassword, registerConfirmPassword };
+            if (fields == null) return;
+
+            int cur = -1;
+            for (int i = 0; i < fields.Length; i++)
+                if (fields[i] != null && fields[i].isFocused) { cur = i; break; }
+
+            // Hiçbiri odakta değilse ilk alana odaklan.
+            if (cur < 0)
+            {
+                foreach (var f in fields) if (f != null) { FocusField(f); break; }
+                return;
+            }
+
+            int dir = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? -1 : 1;
+            for (int step = 1; step <= fields.Length; step++)
+            {
+                int idx = ((cur + dir * step) % fields.Length + fields.Length) % fields.Length;
+                var f = fields[idx];
+                if (f != null && f.gameObject.activeInHierarchy) { FocusField(f); break; }
+            }
+        }
+
+        static void FocusField(TMP_InputField f)
+        {
+            f.Select();
+            f.ActivateInputField();
+        }
+
         void OnEnable() => ShowLanding();
 
         void ShowLanding()
