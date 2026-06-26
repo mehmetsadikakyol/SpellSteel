@@ -22,13 +22,28 @@ namespace ForgeOfMagic.MainMenu
         public TMP_InputField registerUsername;
         public TMP_InputField registerEmail;
         public TMP_InputField registerPassword;
+        public TMP_InputField registerConfirmPassword;   // YENİ: şifre tekrar (Unity sahnesinde ekle + wire et)
         public TextMeshProUGUI registerError;
+
+        const int MinPasswordLength = 8;
 
         MainMenuManager _manager;
 
         void Awake()
         {
             _manager = GetComponentInParent<MainMenuManager>() ?? FindFirstObjectByType<MainMenuManager>();
+
+            // Şifre alanlarını maskele (****) — Inspector'a gerek kalmadan kod ile (standart davranış).
+            SetPasswordMask(loginPassword);
+            SetPasswordMask(registerPassword);
+            SetPasswordMask(registerConfirmPassword);
+        }
+
+        static void SetPasswordMask(TMP_InputField field)
+        {
+            if (field == null) return;
+            field.contentType = TMP_InputField.ContentType.Password;
+            field.ForceLabelUpdate();
         }
 
         void OnEnable() => ShowLanding();
@@ -99,10 +114,27 @@ namespace ForgeOfMagic.MainMenu
             var username = registerUsername?.text.Trim() ?? "";
             var email    = registerEmail?.text.Trim()    ?? "";
             var password = registerPassword?.text        ?? "";
+            var confirm  = registerConfirmPassword?.text ?? "";
 
-            if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            // Confirm alanı wire edildiyse o da zorunlu (yoksa eski davranış bozulmaz).
+            bool confirmRequired = registerConfirmPassword != null;
+
+            if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password)
+                || (confirmRequired && string.IsNullOrEmpty(confirm)))
             {
                 if (registerError) registerError.text = "Please fill in all fields.";
+                return;
+            }
+
+            if (password.Length < MinPasswordLength)
+            {
+                if (registerError) registerError.text = $"Password must be at least {MinPasswordLength} characters.";
+                return;
+            }
+
+            if (confirmRequired && password != confirm)
+            {
+                if (registerError) registerError.text = "Passwords do not match.";
                 return;
             }
 
