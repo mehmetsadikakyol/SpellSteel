@@ -70,8 +70,18 @@ namespace ForgeOfMagic.MainMenu
                 usernameText.text = session != null ? session.Username : "";
 
             // Buton etiketi: giriş yapan kullanıcı → "Logout"; misafir (token yok) → "Login".
-            if (logoutButtonText != null)
-                logoutButtonText.text = (session != null && session.IsLoggedIn) ? "Logout" : "Login";
+            var btnText = logoutButtonText;
+            if (btnText == null && mainMenuPanel != null)
+            {
+                // Inspector'da wire edilmemişse otomatik bul: mainMenuPanel içinde metni "Logout"/"Login" olan TMP.
+                foreach (var t in mainMenuPanel.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
+                {
+                    var s = t.text.Trim();
+                    if (s == "Logout" || s == "Login") { btnText = t; break; }
+                }
+            }
+            if (btnText != null)
+                btnText.text = (session != null && session.IsLoggedIn) ? "Logout" : "Login";
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
