@@ -56,7 +56,8 @@ namespace ForgeOfMagic.Board
             var loader = ImageLoader.Instance;
             if (loader == null) { onDone?.Invoke(); yield break; }
 
-            // Hero resimlerini hemen göster
+            // Hero resimlerini göster — NetworkGameManager bunları sahne yüklenmeden ÖNCE preload ettiği için
+            // (ImageLoader cache'i DontDestroyOnLoad) burada cache hit olur → portreler ANINDA gelir, beyaz akma yok.
             if (!string.IsNullOrEmpty(playerHeroUrl))
                 yield return StartCoroutine(LoadSingle(loader, playerHeroUrl, playerHeroImage));
             if (!string.IsNullOrEmpty(opponentHeroUrl))
@@ -73,9 +74,12 @@ namespace ForgeOfMagic.Board
                     StartCoroutine(LoadParallel(loader, url, () => completed++));
             }
 
-            // Hepsi bitene kadar bekle, progress göster
-            while (completed < total)
+            // Hepsi GERÇEKTEN yüklenene kadar bekle, progress göster. Genel güvenlik tavanı (45s) → bir resim
+            // hiç yanıt vermezse panel sonsuza kadar takılmasın (DoLoad başarı/başarısızlıkta onDone tetikler).
+            float waited = 0f;
+            while (completed < total && waited < 45f)
             {
+                waited += Time.deltaTime;
                 if (progressBar) progressBar.value = (float)completed / total;
                 if (loadingText) loadingText.text   = $"Loading {completed}/{total}...";
                 yield return null;
@@ -89,13 +93,15 @@ namespace ForgeOfMagic.Board
             onDone?.Invoke();
         }
 
-        // Paralel çağrı için — tamamlanınca counter artırır
+        // Paralel çağrı için — resim GERÇEKTEN yüklenince (veya hata verince) counter artırır. Per-image timeout YOK.
+        // Eski 10s/resim timeout'u bug'a yol açıyordu: 60+ resmin coroutine'i aynı anda başlar ama tarayıcı ~6'sını
+        // paralel indirir → kuyruktakilerin timer'ı indirme BAŞLAMADAN dolar → 'completed' sahte dolup panel erken
+        // kapanır, kartlar beyaz kalırdı. Artık done bekleniyor (DoLoad başarı/başarısızlıkta onDone tetikler).
         IEnumerator LoadParallel(ImageLoader loader, string url, System.Action onDone)
         {
             bool done = false;
             loader.LoadImage(url, null, () => done = true);
-            float t = 0f;
-            while (!done && t < 10f) { t += Time.deltaTime; yield return null; }
+            while (!done) yield return null;
             onDone?.Invoke();
         }
 
