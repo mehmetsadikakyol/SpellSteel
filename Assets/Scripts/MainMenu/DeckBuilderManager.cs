@@ -11,15 +11,24 @@ namespace ForgeOfMagic.MainMenu
     // Akış: OnEnable → deste listesi. Deste seç → editör (solda koleksiyon, sağda deste).
     // Koleksiyondan tıkla→ekle, desteden tıkla→çıkar. Tüm kurallar sunucuda (sahiplik/kopya/30);
     // client sunucunun hata mesajını gösterir + başarıda yeniden yükler.
+    // Deste listesindeki bir ırk butonu (6 SABİT; scroll YOK). Inspector'da race + button (+ label/badge) bağla.
+    [System.Serializable]
+    public class RaceDeckButton
+    {
+        public string          race;         // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
+        public Button          button;
+        public TextMeshProUGUI label;        // opsiyonel: "30/30"
+        public GameObject      activeBadge;  // opsiyonel: aktif deste işareti
+    }
+
     public class DeckBuilderManager : MonoBehaviour
     {
         [Header("Views (alt görünümler)")]
         public GameObject deckListView;      // 6 deste listesi
         public GameObject deckEditorView;    // koleksiyon + deste editörü
 
-        [Header("Deste listesi")]
-        public Transform  deckListContainer;    // satırların parent'ı
-        public GameObject deckListItemPrefab;   // DeckListItem'lı prefab
+        [Header("Deste listesi — 6 SABİT ırk butonu (scroll YOK; battle menü gibi)")]
+        public RaceDeckButton[] raceButtons;    // her ırk için bir buton
 
         [Header("Editör")]
         public TextMeshProUGUI titleText;        // "Human Starter — 30/30 ★"
@@ -71,26 +80,36 @@ namespace ForgeOfMagic.MainMenu
             if (string.IsNullOrEmpty(token))
             {
                 SetError("Desteler için giriş yapmalısın.");   // misafirin hesabı/destesi yok
-                Debug.LogWarning("[DeckBuilder] Token YOK (misafir) → desteler yüklenmez. Gerçek hesapla giriş yap.");
-                return;
-            }
-            if (deckListContainer == null || deckListItemPrefab == null)
-            {
-                Debug.LogError($"[DeckBuilder] Bağlanmamış alan: deckListContainer={(deckListContainer == null ? "NULL" : "ok")}, deckListItemPrefab={(deckListItemPrefab == null ? "NULL" : "ok")}");
                 return;
             }
 
             ApiClient.Instance.GetDecks(token, decks =>
             {
                 Debug.Log($"[DeckBuilder] GetDecks OK — {decks.Count} deste geldi");
-                ClearChildren(deckListContainer);
-                foreach (var d in decks)
+                // race → deste eşlemesi; 6 sabit butonu buna göre bağla.
+                var byRace = new Dictionary<string, DeckSummary>();
+                foreach (var d in decks) byRace[d.race] = d;
+
+                if (raceButtons == null) return;
+                foreach (var rb in raceButtons)
                 {
-                    var go = Instantiate(deckListItemPrefab, deckListContainer);
-                    go.SetActive(true);
-                    var item = go.GetComponent<DeckListItem>();
-                    if (item == null) Debug.LogWarning("[DeckBuilder] deckListItemPrefab üzerinde DeckListItem component'i YOK.");
-                    else item.Setup(d, OpenEditor);
+                    if (rb == null || rb.button == null) continue;
+                    rb.button.onClick.RemoveAllListeners();
+                    if (byRace.TryGetValue(rb.race, out var deck) && deck != null)
+                    {
+                        rb.button.interactable = true;
+                        if (rb.label)       rb.label.text = $"{deck.card_count}/30";
+                        if (rb.activeBadge) rb.activeBadge.SetActive(deck.is_active);
+                        var captured = deck;                       // closure için kopya
+                        rb.button.onClick.AddListener(() => OpenEditor(captured));
+                    }
+                    else
+                    {
+                        rb.button.interactable = false;
+                        if (rb.label)       rb.label.text = "-";
+                        if (rb.activeBadge) rb.activeBadge.SetActive(false);
+                        Debug.LogWarning($"[DeckBuilder] '{rb.race}' için deste bulunamadı (raceButtons'ta ırk yazımını kontrol et).");
+                    }
                 }
             }, err => { SetError("Desteler yüklenemedi: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
         }
