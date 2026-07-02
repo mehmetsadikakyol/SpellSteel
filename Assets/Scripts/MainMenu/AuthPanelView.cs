@@ -146,6 +146,23 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnLoginBack() => ShowLanding();
 
+        // "Forgot password?" — login formundaki e-postaya (kayıtlıysa) yeni geçici şifre gönderir.
+        // Butonun OnClick'ine bunu bağla.
+        public void OnForgotPasswordClicked()
+        {
+            var email = loginEmail?.text.Trim() ?? "";
+            if (string.IsNullOrEmpty(email))
+            {
+                if (loginError) loginError.text = "Enter your email first.";
+                return;
+            }
+            if (loginError) loginError.text = "Sending...";
+            ApiClient.Instance.ForgotPassword(email,
+                onSuccess: msg => { if (loginError) loginError.text = msg; },
+                onError:   err => { if (loginError) loginError.text = ParseError(err); }
+            );
+        }
+
         // ── Register Formu ────────────────────────────────
 
         public void OnRegisterSubmit()
