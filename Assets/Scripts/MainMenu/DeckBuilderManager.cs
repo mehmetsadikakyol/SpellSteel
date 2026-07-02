@@ -121,16 +121,18 @@ namespace ForgeOfMagic.MainMenu
             if (deckListView)   deckListView.SetActive(false);
             if (deckEditorView) deckEditorView.SetActive(true);
             SetError("");
-            RefreshEditor();
+            LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
         }
 
-        void RefreshEditor()
+        // Editör açılışında bir kez: deste detayı + koleksiyon. Sonraki ekle/çıkarlar tamamen LOCAL
+        // (optimistic) → tıklama başına sunucu GET'i YOK. Koleksiyon (sahiplik) düzenleme boyunca değişmez.
+        void LoadEditorData()
         {
             if (_selected == null || string.IsNullOrEmpty(Token)) return;
-
             ApiClient.Instance.GetDeck(Token, _selected.id, deck =>
             {
                 _deck = deck;
+                if (_deck.cards == null) _deck.cards = new List<DeckCardData>();
                 ApiClient.Instance.GetCollection(Token, deck.race, col =>
                 {
                     _collection = col;
@@ -141,8 +143,9 @@ namespace ForgeOfMagic.MainMenu
 
         void RenderEditor()
         {
+            if (_deck == null) return;
             if (titleText)
-                titleText.text = $"{_deck.name}  {_deck.card_count}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
+                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
 
             // destedeki kopya sayıları
             var inDeck = new Dictionary<string, int>();
@@ -173,28 +176,76 @@ namespace ForgeOfMagic.MainMenu
                 }
         }
 
+        // Ekle: önce LOCAL doğrula + güncelle + çiz (ANINDA), sonra sunucuya arka planda git; hata→geri al.
         void OnCollectionClick(DeckCardData card)
         {
             SetError("");
+            int used  = InDeckCount(card.id);
+            int limit = Mathf.Min(CopyLimit(card.rarity), card.owned);
+            if (DeckTotal() >= DECK_SIZE) { SetError($"Deste dolu ({DECK_SIZE})"); return; }
+            if (used >= limit)            { SetError($"Kopya limiti ({limit})");   return; }
+
+            LocalAdd(card);
+            RenderEditor();   // ağ beklemeden anında görsel geri bildirim
             ApiClient.Instance.AddCardToDeck(Token, _deck.id, card.id,
-                _ => RefreshEditor(),
-                err => SetError(ParseError(err)));
+                _   => { },                                                          // başarı: local zaten doğru
+                err => { LocalRemove(card.id); RenderEditor(); SetError(ParseError(err)); });  // hata: geri al
         }
 
+        // Çıkar: optimistic.
         void OnDeckClick(DeckCardData card)
         {
             SetError("");
+            if (InDeckCount(card.id) <= 0) return;
+            LocalRemove(card.id);
+            RenderEditor();
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
-                _ => RefreshEditor(),
-                err => SetError(ParseError(err)));
+                _   => { },
+                err => { LocalAdd(card); RenderEditor(); SetError(ParseError(err)); });
         }
 
         void OnSetActive()
         {
             if (_deck == null || string.IsNullOrEmpty(Token)) return;
+            bool prev = _deck.is_active;
+            _deck.is_active = true;   // optimistic
+            RenderEditor();
             ApiClient.Instance.SetActiveDeck(Token, _deck.id,
-                () => { SetError("Aktif deste ayarlandı."); RefreshEditor(); },
-                err => SetError(ParseError(err)));
+                ()  => SetError("Aktif deste ayarlandı."),
+                err => { _deck.is_active = prev; RenderEditor(); SetError(ParseError(err)); });
+        }
+
+        // ── Local deste mutasyonu (optimistic; sunucu doğrulaması yine kaynak-of-truth) ──
+        DeckCardData FindInDeck(string id)
+        {
+            if (_deck?.cards == null) return null;
+            foreach (var c in _deck.cards) if (c.id == id) return c;
+            return null;
+        }
+        int InDeckCount(string id) => FindInDeck(id)?.quantity ?? 0;
+        int DeckTotal()
+        {
+            int t = 0;
+            if (_deck?.cards != null) foreach (var c in _deck.cards) t += c.quantity;
+            return t;
+        }
+        void LocalAdd(DeckCardData card)
+        {
+            var c = FindInDeck(card.id);
+            if (c != null) c.quantity++;
+            else
+            {
+                var nc = JsonUtility.FromJson<DeckCardData>(JsonUtility.ToJson(card));  // klon (_collection'ı bozma)
+                nc.quantity = 1;
+                _deck.cards.Add(nc);
+            }
+        }
+        void LocalRemove(string id)
+        {
+            var c = FindInDeck(id);
+            if (c == null) return;
+            c.quantity--;
+            if (c.quantity <= 0) _deck.cards.Remove(c);
         }
 
         // ── Yardımcılar ───────────────────────────────
