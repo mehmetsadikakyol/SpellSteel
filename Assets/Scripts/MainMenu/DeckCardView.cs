@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -32,8 +33,12 @@ namespace ForgeOfMagic.MainMenu
         public Sprite legendaryGem;
         public Sprite mythicGem;
 
+        [Header("Fade")]
+        [Range(0.05f, 1f)] public float fadeDuration = 0.2f;   // art yüklenince tüm kart bu sürede belirir
+
         DeckCardData _card;
         public DeckCardData Card => _card;
+        CanvasGroup _cg;   // tüm kartı (art+buton+count) birlikte fade etmek için (auto-eklenir)
 
         public void Setup(DeckCardData card, string badge, bool dimmed, Action<DeckCardData> onClick,
                           string actionLabel = "", Action<DeckCardData> onPreview = null)
@@ -48,19 +53,17 @@ namespace ForgeOfMagic.MainMenu
             if (attackText) { attackText.gameObject.SetActive(minion); attackText.text = card.attack.ToString(); }
             if (healthText) { healthText.gameObject.SetActive(minion); healthText.text = card.health.ToString(); }
 
+            // Tüm kartı (art + Add/Remove butonu + count) 0 alpha'dan başlat; art yüklenince fade-in.
+            if (_cg == null && !TryGetComponent(out _cg)) _cg = gameObject.AddComponent<CanvasGroup>();
+            _cg.alpha = 0f;
+            if (artImage) artImage.color = Color.white;   // reused view'da eski alpha kalmasın
+
             // Hızlı yüklensin diye 256px thumbnail'i tercih et; yoksa tam görsele düş.
             var imgUrl = !string.IsNullOrEmpty(card.thumb_image_url) ? card.thumb_image_url : card.image_url;
-            if (artImage != null)
-            {
-                // Yüklenene kadar art'ı ŞEFFAF tut (beyaz kutu görünmesin); yüklenince opak yap.
-                var col = artImage.color;
-                artImage.color = new Color(col.r, col.g, col.b, 0f);
-                if (!string.IsNullOrEmpty(imgUrl))
-                    ImageLoader.Instance?.LoadImage(imgUrl, artImage, () =>
-                    {
-                        if (artImage) { var c2 = artImage.color; artImage.color = new Color(c2.r, c2.g, c2.b, 1f); }
-                    });
-            }
+            if (artImage != null && !string.IsNullOrEmpty(imgUrl))
+                ImageLoader.Instance?.LoadImage(imgUrl, artImage, FadeIn);   // yüklenince (cache'liyse anında) fade
+            else
+                FadeIn();   // görsel yoksa yine de göster
 
             ApplyGem(card.Rarity);
 
@@ -82,6 +85,26 @@ namespace ForgeOfMagic.MainMenu
         // Incremental güncelleme — tüm Setup'ı (görsel yükleme dahil) tekrar çalıştırmadan sadece rozet/dim değişir.
         public void SetBadge(string badge) { if (countBadge) countBadge.text = badge ?? ""; }
         public void SetDimmed(bool dimmed) { if (dimOverlay) dimOverlay.SetActive(dimmed); }
+
+        // Art yüklenince tüm kartı (art+buton+count) 0→1 fade et.
+        void FadeIn()
+        {
+            if (_cg == null) return;
+            if (!isActiveAndEnabled) { _cg.alpha = 1f; return; }   // inaktifse coroutine başlatma
+            StopCoroutine("FadeCo");
+            StartCoroutine("FadeCo");
+        }
+        IEnumerator FadeCo()
+        {
+            float t = 0f;
+            while (t < fadeDuration)
+            {
+                t += Time.unscaledDeltaTime;
+                if (_cg) _cg.alpha = Mathf.Clamp01(t / fadeDuration);
+                yield return null;
+            }
+            if (_cg) _cg.alpha = 1f;
+        }
 
         void ApplyGem(Rarity r)
         {
