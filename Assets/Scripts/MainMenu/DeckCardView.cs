@@ -50,8 +50,17 @@ namespace ForgeOfMagic.MainMenu
 
             // Hızlı yüklensin diye 256px thumbnail'i tercih et; yoksa tam görsele düş.
             var imgUrl = !string.IsNullOrEmpty(card.thumb_image_url) ? card.thumb_image_url : card.image_url;
-            if (artImage != null && !string.IsNullOrEmpty(imgUrl))
-                ImageLoader.Instance?.LoadImage(imgUrl, artImage);
+            if (artImage != null)
+            {
+                // Yüklenene kadar art'ı ŞEFFAF tut (beyaz kutu görünmesin); yüklenince opak yap.
+                var col = artImage.color;
+                artImage.color = new Color(col.r, col.g, col.b, 0f);
+                if (!string.IsNullOrEmpty(imgUrl))
+                    ImageLoader.Instance?.LoadImage(imgUrl, artImage, () =>
+                    {
+                        if (artImage) { var c2 = artImage.color; artImage.color = new Color(c2.r, c2.g, c2.b, 1f); }
+                    });
+            }
 
             ApplyGem(card.Rarity);
 
