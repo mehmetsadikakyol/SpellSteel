@@ -14,6 +14,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject mainMenuPanel;
         public GameObject loadingPanel;
         public GameObject battleMenuPanel;
+        public GameObject deckBuilderPanel;   // DeckBuilderManager bu panelde; OnEnable'da kendini yükler
 
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
@@ -137,7 +138,8 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnDecksClicked()
         {
-            // TODO: Deck builder sahnesi
+            mainMenuPanel?.SetActive(false);
+            deckBuilderPanel?.SetActive(true);   // DeckBuilderManager.OnEnable desteleri yükler
         }
 
         public void OnCreditsClicked()
