@@ -11,11 +11,22 @@ namespace ForgeOfMagic.MainMenu
     // otomatik hook'lar — her butona ayrı component/elle bağlama GEREKMEZ.
     public class UISoundManager : MonoBehaviour
     {
+        public static UISoundManager Instance { get; private set; }
+
         [Tooltip("Boşsa Resources/ButtonClick yüklenir.")]
         public AudioClip buttonClickClip;
         [Range(0f, 1f)] public float volume = 0.7f;
 
         AudioSource _src;
+
+        void Awake() { Instance = this; }
+
+        // Runtime'da oluşturulan butonlar (deck-builder kartları gibi) Start'taki oto-hook'a yakalanmaz;
+        // onlar için bu çağrılır — menü click sesini çalar.
+        public void PlayClick()
+        {
+            if (buttonClickClip != null && _src != null) _src.PlayOneShot(buttonClickClip, volume);
+        }
 
         void Start()
         {

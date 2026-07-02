@@ -61,6 +61,10 @@ namespace ForgeOfMagic.MainMenu
             }
         }
 
+        // Incremental güncelleme — tüm Setup'ı (görsel yükleme dahil) tekrar çalıştırmadan sadece rozet/dim değişir.
+        public void SetBadge(string badge) { if (countBadge) countBadge.text = badge ?? ""; }
+        public void SetDimmed(bool dimmed) { if (dimOverlay) dimOverlay.SetActive(dimmed); }
+
         void ApplyGem(Rarity r)
         {
             if (rarityGem == null) return;

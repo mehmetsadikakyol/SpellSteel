@@ -51,6 +51,10 @@ namespace ForgeOfMagic.MainMenu
         DeckDetail         _deck;
         List<DeckCardData> _collection;
 
+        // incremental render — instantiate edilen view'lar kart-id ile tutulur (tüm grid'i baştan kurmamak için)
+        readonly Dictionary<string, DeckCardView> _collViews = new Dictionary<string, DeckCardView>();
+        readonly Dictionary<string, DeckCardView> _deckViews = new Dictionary<string, DeckCardView>();
+
         string Token => PlayerSession.Instance?.Token;
 
         void OnEnable()
@@ -141,42 +145,89 @@ namespace ForgeOfMagic.MainMenu
             }, err => SetError("Deste yüklenemedi: " + err));
         }
 
+        // TAM render (editör açılışında bir kez). View'ları dictionary'lere kaydeder → sonrası incremental.
         void RenderEditor()
         {
             if (_deck == null) return;
-            if (titleText)
-                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
+            UpdateTitle();
 
-            // destedeki kopya sayıları
             var inDeck = new Dictionary<string, int>();
             if (_deck.cards != null)
                 foreach (var c in _deck.cards) inDeck[c.id] = c.quantity;
 
-            // KOLEKSİYON (sahip olunan kartlar) — tıkla→ekle
-            ClearChildren(collectionContainer);
+            // KOLEKSİYON (sabit kartlar; sadece badge/dim değişir)
+            ClearChildren(collectionContainer); _collViews.Clear();
             if (_collection != null)
                 foreach (var card in _collection)
                 {
                     int used  = inDeck.TryGetValue(card.id, out var q) ? q : 0;
                     int limit = Mathf.Min(CopyLimit(card.rarity), card.owned);
-                    bool maxed = used >= limit;
-                    var go = Instantiate(cardPrefab, collectionContainer);
-                    go.SetActive(true);
-                    go.GetComponent<DeckCardView>()?.Setup(card, $"{used}/{limit}", maxed, OnCollectionClick);
+                    var view = Instantiate(cardPrefab, collectionContainer).GetComponent<DeckCardView>();
+                    if (view == null) continue;
+                    view.gameObject.SetActive(true);
+                    view.Setup(card, $"{used}/{limit}", used >= limit, OnCollectionClick);
+                    _collViews[card.id] = view;
                 }
 
-            // DESTE (kartlar) — tıkla→çıkar
-            ClearChildren(deckContainer);
+            // DESTE
+            ClearChildren(deckContainer); _deckViews.Clear();
             if (_deck.cards != null)
                 foreach (var c in _deck.cards)
                 {
-                    var go = Instantiate(cardPrefab, deckContainer);
-                    go.SetActive(true);
-                    go.GetComponent<DeckCardView>()?.Setup(c, "x" + c.quantity, false, OnDeckClick);
+                    var view = Instantiate(cardPrefab, deckContainer).GetComponent<DeckCardView>();
+                    if (view == null) continue;
+                    view.gameObject.SetActive(true);
+                    view.Setup(c, "x" + c.quantity, false, OnDeckClick);
+                    _deckViews[c.id] = view;
                 }
         }
 
-        // Ekle: önce LOCAL doğrula + güncelle + çiz (ANINDA), sonra sunucuya arka planda git; hata→geri al.
+        // INCREMENTAL — SADECE tek kartın UI'ını local state'e göre günceller (tüm grid'i baştan kurmaz).
+        void ApplyCardChange(string cardId)
+        {
+            int qty = InDeckCount(cardId);
+
+            // koleksiyon rozeti/dim
+            var col = FindCollection(cardId);
+            if (col != null && _collViews.TryGetValue(cardId, out var cv))
+            {
+                int limit = Mathf.Min(CopyLimit(col.rarity), col.owned);
+                cv.SetBadge($"{qty}/{limit}");
+                cv.SetDimmed(qty >= limit);
+            }
+
+            // deste view: ekle / güncelle / kaldır
+            if (qty > 0)
+            {
+                if (_deckViews.TryGetValue(cardId, out var dv))
+                    dv.SetBadge("x" + qty);
+                else
+                {
+                    var view = Instantiate(cardPrefab, deckContainer).GetComponent<DeckCardView>();
+                    if (view != null)
+                    {
+                        view.gameObject.SetActive(true);
+                        view.Setup(FindInDeck(cardId), "x" + qty, false, OnDeckClick);
+                        _deckViews[cardId] = view;
+                    }
+                }
+            }
+            else if (_deckViews.TryGetValue(cardId, out var dv))
+            {
+                Destroy(dv.gameObject);
+                _deckViews.Remove(cardId);
+            }
+
+            UpdateTitle();
+        }
+
+        void UpdateTitle()
+        {
+            if (titleText)
+                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
+        }
+
+        // Ekle: LOCAL doğrula + güncelle + SADECE o kartı çiz + click sesi; sunucu arka planda; hata→geri al.
         void OnCollectionClick(DeckCardData card)
         {
             SetError("");
@@ -186,22 +237,24 @@ namespace ForgeOfMagic.MainMenu
             if (used >= limit)            { SetError($"Kopya limiti ({limit})");   return; }
 
             LocalAdd(card);
-            RenderEditor();   // ağ beklemeden anında görsel geri bildirim
+            ApplyCardChange(card.id);
+            UISoundManager.Instance?.PlayClick();
             ApiClient.Instance.AddCardToDeck(Token, _deck.id, card.id,
-                _   => { },                                                          // başarı: local zaten doğru
-                err => { LocalRemove(card.id); RenderEditor(); SetError(ParseError(err)); });  // hata: geri al
+                _   => { },
+                err => { LocalRemove(card.id); ApplyCardChange(card.id); SetError(ParseError(err)); });
         }
 
-        // Çıkar: optimistic.
+        // Çıkar: optimistic + incremental + ses.
         void OnDeckClick(DeckCardData card)
         {
             SetError("");
             if (InDeckCount(card.id) <= 0) return;
             LocalRemove(card.id);
-            RenderEditor();
+            ApplyCardChange(card.id);
+            UISoundManager.Instance?.PlayClick();
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
                 _   => { },
-                err => { LocalAdd(card); RenderEditor(); SetError(ParseError(err)); });
+                err => { LocalAdd(card); ApplyCardChange(card.id); SetError(ParseError(err)); });
         }
 
         void OnSetActive()
@@ -209,10 +262,11 @@ namespace ForgeOfMagic.MainMenu
             if (_deck == null || string.IsNullOrEmpty(Token)) return;
             bool prev = _deck.is_active;
             _deck.is_active = true;   // optimistic
-            RenderEditor();
+            UpdateTitle();
+            UISoundManager.Instance?.PlayClick();
             ApiClient.Instance.SetActiveDeck(Token, _deck.id,
                 ()  => SetError("Aktif deste ayarlandı."),
-                err => { _deck.is_active = prev; RenderEditor(); SetError(ParseError(err)); });
+                err => { _deck.is_active = prev; UpdateTitle(); SetError(ParseError(err)); });
         }
 
         // ── Local deste mutasyonu (optimistic; sunucu doğrulaması yine kaynak-of-truth) ──
@@ -220,6 +274,12 @@ namespace ForgeOfMagic.MainMenu
         {
             if (_deck?.cards == null) return null;
             foreach (var c in _deck.cards) if (c.id == id) return c;
+            return null;
+        }
+        DeckCardData FindCollection(string id)
+        {
+            if (_collection == null) return null;
+            foreach (var c in _collection) if (c.id == id) return c;
             return null;
         }
         int InDeckCount(string id) => FindInDeck(id)?.quantity ?? 0;
