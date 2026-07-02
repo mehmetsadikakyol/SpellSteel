@@ -142,7 +142,7 @@ namespace ForgeOfMagic.MainMenu
         void RenderEditor()
         {
             if (titleText)
-                titleText.text = $"{_deck.name} — {_deck.card_count}/{DECK_SIZE}" + (_deck.is_active ? "  ★" : "");
+                titleText.text = $"{_deck.name}  {_deck.card_count}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
 
             // destedeki kopya sayıları
             var inDeck = new Dictionary<string, int>();
@@ -193,7 +193,7 @@ namespace ForgeOfMagic.MainMenu
         {
             if (_deck == null || string.IsNullOrEmpty(Token)) return;
             ApiClient.Instance.SetActiveDeck(Token, _deck.id,
-                () => { SetError("Aktif deste ayarlandı ✓"); RefreshEditor(); },
+                () => { SetError("Aktif deste ayarlandı."); RefreshEditor(); },
                 err => SetError(ParseError(err)));
         }
 
