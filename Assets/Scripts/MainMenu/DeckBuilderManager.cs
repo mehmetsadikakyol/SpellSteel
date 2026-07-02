@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using TMPro;
 using ForgeOfMagic.Core;
 using ForgeOfMagic.Network;
+using ForgeOfMagic.Board;   // in-game CardView (büyük preview için)
 
 namespace ForgeOfMagic.MainMenu
 {
@@ -36,14 +37,21 @@ namespace ForgeOfMagic.MainMenu
         public Transform  collectionContainer;   // sahip olunan kartlar grid parent'ı
         public Transform  deckContainer;         // destedeki kartlar grid parent'ı
         public GameObject cardPrefab;            // DeckCardView'lı prefab
-        public Button     setActiveButton;
         public Button     backToListButton;      // editör → deste listesi
 
         [Header("Navigasyon")]
         public GameObject mainMenuPanel;         // kapatınca dönülecek ana menü paneli
         public Button     closeButton;           // deck-builder → ana menü
 
+        [Header("Kart önizleme (art'a tıklayınca)")]
+        public GameObject previewPanel;          // solda büyük kart paneli (başta KAPALI)
+        public CardView   previewCard;           // paneldeki in-game CardView (normal cardprefab)
+        public Button     previewCloseButton;    // kapat (dim arkaplan / X)
+
         const int DECK_SIZE = 30;
+        // Kart buton etiketi. "Add"/"Remove" istersen bu ikisini değiştir yeter.
+        const string ADD_LABEL    = "Add";   // koleksiyon → ekle
+        const string REMOVE_LABEL = "Remove";   // deste → çıkar
         static readonly Dictionary<string, int> COPY_LIMIT = new Dictionary<string, int>
         { { "common", 3 }, { "rare", 2 }, { "epic", 2 }, { "legendary", 1 }, { "mythic", 1 } };
 
@@ -61,8 +69,35 @@ namespace ForgeOfMagic.MainMenu
         {
             WireButton(backToListButton, ShowDeckList);
             WireButton(closeButton, CloseToMenu);
-            WireButton(setActiveButton, OnSetActive);
+            WireButton(previewCloseButton, HidePreview);
+            if (previewPanel) previewPanel.SetActive(false);   // başta kapalı
             ShowDeckList();
+        }
+
+        // Art'a tıklayınca: büyük CardView'i doldur + paneli aç. Büyük karta tıklayınca kapanır.
+        void ShowPreview(DeckCardData card)
+        {
+            if (previewCard == null || previewPanel == null) return;
+
+            previewPanel.SetActive(true);   // ÖNCE aktive et — CardView.Setup StartCoroutine çağırıyor, inaktifken patlar
+            previewCard.Setup(card, 0);     // stat/frame/rarity + (tam görsel async yüklenir)
+
+            // Stale/yavaş görsel çözümü: cache'li 256 thumb'ı ANINDA bas (tile'lar zaten yükledi) →
+            // önceki kartın art'ı beklemez; tam görsel yüklenince netleşir.
+            if (previewCard.artImage != null && !string.IsNullOrEmpty(card.thumb_image_url))
+                ImageLoader.Instance?.LoadImage(card.thumb_image_url, previewCard.artImage);
+
+            // CardView.Setup in-game OnClicked listener'ı ekliyor; sıyırıp yerine "kapat" koy.
+            if (previewCard.cardButton != null)
+            {
+                previewCard.cardButton.onClick.RemoveAllListeners();
+                previewCard.cardButton.onClick.AddListener(HidePreview);
+            }
+        }
+
+        void HidePreview()
+        {
+            if (previewPanel) previewPanel.SetActive(false);
         }
 
         void CloseToMenu()
@@ -165,7 +200,7 @@ namespace ForgeOfMagic.MainMenu
                     var view = Instantiate(cardPrefab, collectionContainer).GetComponent<DeckCardView>();
                     if (view == null) continue;
                     view.gameObject.SetActive(true);
-                    view.Setup(card, $"{used}/{limit}", used >= limit, OnCollectionClick);
+                    view.Setup(card, $"{used}/{limit}", used >= limit, OnCollectionClick, ADD_LABEL, ShowPreview);
                     _collViews[card.id] = view;
                 }
 
@@ -177,7 +212,7 @@ namespace ForgeOfMagic.MainMenu
                     var view = Instantiate(cardPrefab, deckContainer).GetComponent<DeckCardView>();
                     if (view == null) continue;
                     view.gameObject.SetActive(true);
-                    view.Setup(c, "x" + c.quantity, false, OnDeckClick);
+                    view.Setup(c, "x" + c.quantity, false, OnDeckClick, REMOVE_LABEL, ShowPreview);
                     _deckViews[c.id] = view;
                 }
         }
@@ -207,7 +242,7 @@ namespace ForgeOfMagic.MainMenu
                     if (view != null)
                     {
                         view.gameObject.SetActive(true);
-                        view.Setup(FindInDeck(cardId), "x" + qty, false, OnDeckClick);
+                        view.Setup(FindInDeck(cardId), "x" + qty, false, OnDeckClick, REMOVE_LABEL, ShowPreview);
                         _deckViews[cardId] = view;
                     }
                 }
@@ -255,18 +290,6 @@ namespace ForgeOfMagic.MainMenu
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
                 _   => { },
                 err => { LocalAdd(card); ApplyCardChange(card.id); SetError(ParseError(err)); });
-        }
-
-        void OnSetActive()
-        {
-            if (_deck == null || string.IsNullOrEmpty(Token)) return;
-            bool prev = _deck.is_active;
-            _deck.is_active = true;   // optimistic
-            UpdateTitle();
-            UISoundManager.Instance?.PlayClick();
-            ApiClient.Instance.SetActiveDeck(Token, _deck.id,
-                ()  => SetError("Aktif deste ayarlandı."),
-                err => { _deck.is_active = prev; UpdateTitle(); SetError(ParseError(err)); });
         }
 
         // ── Local deste mutasyonu (optimistic; sunucu doğrulaması yine kaynak-of-truth) ──

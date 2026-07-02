@@ -20,7 +20,9 @@ namespace ForgeOfMagic.MainMenu
         public Image           artImage;
         public TextMeshProUGUI countBadge;   // "1/2" (koleksiyon: destede/limit) veya "x2" (deste) — opsiyonel
         public GameObject      dimOverlay;    // maxlanmış kartı soluklaştıran overlay — opsiyonel
-        public Button          button;
+        public Button          button;        // alttaki Add/Remove butonu
+        public TextMeshProUGUI buttonLabel;   // butonun içindeki Text (TMP) — "Add"/"Remove"
+        public Button          artButton;     // art image üzerindeki buton → tıklayınca büyük preview açılır
 
         [Header("Rarity gem (opsiyonel)")]
         public Image  rarityGem;
@@ -33,8 +35,10 @@ namespace ForgeOfMagic.MainMenu
         DeckCardData _card;
         public DeckCardData Card => _card;
 
-        public void Setup(DeckCardData card, string badge, bool dimmed, Action<DeckCardData> onClick)
+        public void Setup(DeckCardData card, string badge, bool dimmed, Action<DeckCardData> onClick,
+                          string actionLabel = "", Action<DeckCardData> onPreview = null)
         {
+            if (buttonLabel) buttonLabel.text = actionLabel;
             _card = card;
 
             if (nameText) nameText.text = card.name;
@@ -58,6 +62,11 @@ namespace ForgeOfMagic.MainMenu
             {
                 button.onClick.RemoveAllListeners();
                 button.onClick.AddListener(() => onClick?.Invoke(_card));
+            }
+            if (artButton)
+            {
+                artButton.onClick.RemoveAllListeners();
+                artButton.onClick.AddListener(() => onPreview?.Invoke(_card));
             }
         }
 
