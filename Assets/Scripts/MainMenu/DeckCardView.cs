@@ -44,8 +44,10 @@ namespace ForgeOfMagic.MainMenu
             if (attackText) { attackText.gameObject.SetActive(minion); attackText.text = card.attack.ToString(); }
             if (healthText) { healthText.gameObject.SetActive(minion); healthText.text = card.health.ToString(); }
 
-            if (artImage != null && !string.IsNullOrEmpty(card.image_url))
-                ImageLoader.Instance?.LoadImage(card.image_url, artImage);
+            // Hızlı yüklensin diye 256px thumbnail'i tercih et; yoksa tam görsele düş.
+            var imgUrl = !string.IsNullOrEmpty(card.thumb_image_url) ? card.thumb_image_url : card.image_url;
+            if (artImage != null && !string.IsNullOrEmpty(imgUrl))
+                ImageLoader.Instance?.LoadImage(imgUrl, artImage);
 
             ApplyGem(card.Rarity);
 
