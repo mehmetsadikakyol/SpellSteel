@@ -63,24 +63,36 @@ namespace ForgeOfMagic.MainMenu
         {
             if (deckEditorView) deckEditorView.SetActive(false);
             if (deckListView)   deckListView.SetActive(true);
+            else Debug.LogWarning("[DeckBuilder] deckListView referansı BOŞ — Inspector'da bağla.");
             SetError("");
 
-            if (string.IsNullOrEmpty(Token))
+            var token = Token;
+            Debug.Log($"[DeckBuilder] ShowDeckList — girisYapildi={!string.IsNullOrEmpty(token)}");
+            if (string.IsNullOrEmpty(token))
             {
                 SetError("Desteler için giriş yapmalısın.");   // misafirin hesabı/destesi yok
+                Debug.LogWarning("[DeckBuilder] Token YOK (misafir) → desteler yüklenmez. Gerçek hesapla giriş yap.");
+                return;
+            }
+            if (deckListContainer == null || deckListItemPrefab == null)
+            {
+                Debug.LogError($"[DeckBuilder] Bağlanmamış alan: deckListContainer={(deckListContainer == null ? "NULL" : "ok")}, deckListItemPrefab={(deckListItemPrefab == null ? "NULL" : "ok")}");
                 return;
             }
 
-            ApiClient.Instance.GetDecks(Token, decks =>
+            ApiClient.Instance.GetDecks(token, decks =>
             {
+                Debug.Log($"[DeckBuilder] GetDecks OK — {decks.Count} deste geldi");
                 ClearChildren(deckListContainer);
                 foreach (var d in decks)
                 {
                     var go = Instantiate(deckListItemPrefab, deckListContainer);
                     go.SetActive(true);
-                    go.GetComponent<DeckListItem>()?.Setup(d, OpenEditor);
+                    var item = go.GetComponent<DeckListItem>();
+                    if (item == null) Debug.LogWarning("[DeckBuilder] deckListItemPrefab üzerinde DeckListItem component'i YOK.");
+                    else item.Setup(d, OpenEditor);
                 }
-            }, err => SetError("Desteler yüklenemedi: " + err));
+            }, err => { SetError("Desteler yüklenemedi: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
         }
 
         // ── Editör ────────────────────────────────────

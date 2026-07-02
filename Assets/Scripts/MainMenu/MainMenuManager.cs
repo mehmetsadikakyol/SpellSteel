@@ -2,6 +2,7 @@ using System.Collections;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using ForgeOfMagic.Core;
 using ForgeOfMagic.Network;
 
@@ -19,6 +20,10 @@ namespace ForgeOfMagic.MainMenu
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
         public TMPro.TextMeshProUGUI logoutButtonText;   // giriş yapıldıysa "Logout", guest ise "Login" yazar
+
+        [Header("Hesap gerektiren butonlar (guest ise pasif)")]
+        public Button decksButton;    // guest'in destesi/koleksiyonu yok
+        public Button marketButton;   // opsiyonel — guest satın alamaz
 
         [Header("Audio")]
         public AudioClip menuMusic;                 // opsiyonel: Inspector'dan ata. Boşsa Resources/MenuMusic yüklenir.
@@ -81,8 +86,13 @@ namespace ForgeOfMagic.MainMenu
                     if (s == "Logout" || s == "Login") { btnText = t; break; }
                 }
             }
+            bool loggedIn = session != null && session.IsLoggedIn;
             if (btnText != null)
-                btnText.text = (session != null && session.IsLoggedIn) ? "Logout" : "Login";
+                btnText.text = loggedIn ? "Logout" : "Login";
+
+            // Hesap gerektiren butonlar: misafirken pasif (destesi/koleksiyonu yok).
+            if (decksButton)  decksButton.interactable  = loggedIn;
+            if (marketButton) marketButton.interactable = loggedIn;
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
