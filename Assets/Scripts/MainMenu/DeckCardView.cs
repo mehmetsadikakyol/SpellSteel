@@ -67,7 +67,11 @@ namespace ForgeOfMagic.MainMenu
 
             ApplyGem(card.Rarity);
 
-            if (countBadge) countBadge.text = badge ?? "";
+            if (countBadge)
+            {
+                countBadge.enableWordWrapping = false;   // "1/2" slash'ta satır kaydırıp yığılmasın (tek satır kalsın)
+                countBadge.text = badge ?? "";
+            }
             if (dimOverlay) dimOverlay.SetActive(dimmed);
 
             if (button)

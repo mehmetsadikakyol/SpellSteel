@@ -77,6 +77,7 @@ namespace ForgeOfMagic.MainMenu
         // Art'a tıklayınca: büyük CardView'i doldur + paneli aç. Büyük karta tıklayınca kapanır.
         void ShowPreview(DeckCardData card)
         {
+            UISoundManager.Instance?.PlayClick();   // art tıklaması da buton → click sesi
             if (previewCard == null || previewPanel == null) return;
 
             previewPanel.SetActive(true);   // ÖNCE aktive et — CardView.Setup StartCoroutine çağırıyor, inaktifken patlar
@@ -118,7 +119,7 @@ namespace ForgeOfMagic.MainMenu
             Debug.Log($"[DeckBuilder] ShowDeckList — girisYapildi={!string.IsNullOrEmpty(token)}");
             if (string.IsNullOrEmpty(token))
             {
-                SetError("Desteler için giriş yapmalısın.");   // misafirin hesabı/destesi yok
+                SetError("Log in to manage your decks.");   // misafirin hesabı/destesi yok
                 return;
             }
 
@@ -150,7 +151,7 @@ namespace ForgeOfMagic.MainMenu
                         Debug.LogWarning($"[DeckBuilder] '{rb.race}' için deste bulunamadı (raceButtons'ta ırk yazımını kontrol et).");
                     }
                 }
-            }, err => { SetError("Desteler yüklenemedi: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
+            }, err => { SetError("Failed to load decks: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
         }
 
         // ── Editör ────────────────────────────────────
@@ -176,8 +177,8 @@ namespace ForgeOfMagic.MainMenu
                 {
                     _collection = col;
                     RenderEditor();
-                }, err => SetError("Koleksiyon yüklenemedi: " + err));
-            }, err => SetError("Deste yüklenemedi: " + err));
+                }, err => SetError("Failed to load collection: " + err));
+            }, err => SetError("Failed to load deck: " + err));
         }
 
         // TAM render (editör açılışında bir kez). View'ları dictionary'lere kaydeder → sonrası incremental.
@@ -259,21 +260,21 @@ namespace ForgeOfMagic.MainMenu
         void UpdateTitle()
         {
             if (titleText)
-                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}" + (_deck.is_active ? "  (Aktif)" : "");
+                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}";
         }
 
         // Ekle: LOCAL doğrula + güncelle + SADECE o kartı çiz + click sesi; sunucu arka planda; hata→geri al.
         void OnCollectionClick(DeckCardData card)
         {
             SetError("");
+            UISoundManager.Instance?.PlayClick();   // her tıklamada ses — geçersiz (limit/dolu) olsa bile
             int used  = InDeckCount(card.id);
             int limit = Mathf.Min(CopyLimit(card.rarity), card.owned);
-            if (DeckTotal() >= DECK_SIZE) { SetError($"Deste dolu ({DECK_SIZE})"); return; }
-            if (used >= limit)            { SetError($"Kopya limiti ({limit})");   return; }
+            if (DeckTotal() >= DECK_SIZE) { SetError($"Deck is full ({DECK_SIZE})"); return; }
+            if (used >= limit)            { SetError($"You can't add more (max {limit})"); return; }
 
             LocalAdd(card);
             ApplyCardChange(card.id);
-            UISoundManager.Instance?.PlayClick();
             ApiClient.Instance.AddCardToDeck(Token, _deck.id, card.id,
                 _   => { },
                 err => { LocalRemove(card.id); ApplyCardChange(card.id); SetError(ParseError(err)); });
@@ -283,10 +284,10 @@ namespace ForgeOfMagic.MainMenu
         void OnDeckClick(DeckCardData card)
         {
             SetError("");
+            UISoundManager.Instance?.PlayClick();   // her tıklamada ses
             if (InDeckCount(card.id) <= 0) return;
             LocalRemove(card.id);
             ApplyCardChange(card.id);
-            UISoundManager.Instance?.PlayClick();
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
                 _   => { },
                 err => { LocalAdd(card); ApplyCardChange(card.id); SetError(ParseError(err)); });
