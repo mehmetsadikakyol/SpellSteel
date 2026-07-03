@@ -61,6 +61,7 @@ namespace ForgeOfMagic.MainMenu
             loadingPanel?.SetActive(false);
             authPanel?.SetActive(true);
             mainMenuPanel?.SetActive(false);
+            if (PlayerInfoBar.Instance) PlayerInfoBar.Instance.gameObject.SetActive(false);   // login ekranında bar gizli
             ScheduleMenuReady();   // ilk gerçek ekran (auth) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // ilk açılış login/register'da da müzik başlasın; menüye geçince zaten çalıyorsa restart YOK
         }
@@ -99,6 +100,12 @@ namespace ForgeOfMagic.MainMenu
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
+            // Bar menüde görünür + tazelenir (login/guest/oyun sonrası). Auth ekranında ShowAuthPanel gizler.
+            if (PlayerInfoBar.Instance)
+            {
+                PlayerInfoBar.Instance.gameObject.SetActive(true);
+                PlayerInfoBar.Instance.Refresh();
+            }
         }
 
         // İsim tek satıra sığmazsa 2. satıra GEÇMESİN, font otomatik küçülsün (idempotent).
