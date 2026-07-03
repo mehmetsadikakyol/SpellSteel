@@ -44,6 +44,14 @@ namespace ForgeOfMagic.Board
         public Sprite legendaryGem;
         public Sprite mythicGem;
 
+        [Header("Rarity Gem Glow (opsiyonel — additive)")]
+        public Image  rarityGemGlow;   // gem'in ARKASINA additive-blend glow; Image'e additive material ata
+        public Sprite commonGemGlow;
+        public Sprite rareGemGlow;
+        public Sprite epicGemGlow;
+        public Sprite legendaryGemGlow;
+        public Sprite mythicGemGlow;
+
         [Header("Ability Icons")]
         public AbilityIconEntry[] abilityIcons;
         public float   abilityIconSize    = 18f;
@@ -492,6 +500,21 @@ namespace ForgeOfMagic.Board
                 _                => commonGem,
             };
             if (sprite != null) rarityGem.sprite = sprite;
+
+            // Glow katmanı (opsiyonel): glow sprite'ı varsa additive blend ile gem'in ARKASINDA göster; yoksa gizle.
+            if (rarityGemGlow != null)
+            {
+                var glow = rarity switch
+                {
+                    Rarity.Rare      => rareGemGlow,
+                    Rarity.Epic      => epicGemGlow,
+                    Rarity.Legendary => legendaryGemGlow,
+                    Rarity.Mythic    => mythicGemGlow,
+                    _                => commonGemGlow,
+                };
+                rarityGemGlow.sprite  = glow;
+                rarityGemGlow.enabled = glow != null;
+            }
         }
 
         // ── Ability Icons ─────────────────────────────────

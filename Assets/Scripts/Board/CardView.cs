@@ -32,6 +32,14 @@ namespace ForgeOfMagic.Board
         public Sprite legendaryGem;
         public Sprite mythicGem;
 
+        [Header("Rarity Gem Glow (opsiyonel — additive)")]
+        public Image  rarityGemGlow;   // gem'in ARKASINA additive-blend glow; Image'e additive material ata
+        public Sprite commonGemGlow;
+        public Sprite rareGemGlow;
+        public Sprite epicGemGlow;
+        public Sprite legendaryGemGlow;
+        public Sprite mythicGemGlow;
+
         static readonly Color ColDefault = Color.white;
         static readonly Color ColBuffed  = new Color(0f, 208f / 255f, 1f);  // #00D0FF
         static readonly Color ColReduced = new Color(1f, 0.6f, 0.68f);  // pudra pembe
@@ -118,6 +126,22 @@ namespace ForgeOfMagic.Board
                 _                => commonGem,
             };
             if (sprite != null) rarityGem.sprite = sprite;
+
+            // Glow katmanı (opsiyonel): rarity'nin glow sprite'ı varsa additive blend (material Inspector'da)
+            // ile gem'in ARKASINDA göster; yoksa glow'u gizle. Gem sprite'ı zaten üstte.
+            if (rarityGemGlow != null)
+            {
+                var glow = rarity switch
+                {
+                    Rarity.Rare      => rareGemGlow,
+                    Rarity.Epic      => epicGemGlow,
+                    Rarity.Legendary => legendaryGemGlow,
+                    Rarity.Mythic    => mythicGemGlow,
+                    _                => commonGemGlow,
+                };
+                rarityGemGlow.sprite  = glow;
+                rarityGemGlow.enabled = glow != null;
+            }
         }
 
         public static void ClearCurrentSelected(bool animateScaleDown = true)

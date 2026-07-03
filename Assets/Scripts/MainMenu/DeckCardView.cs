@@ -33,6 +33,14 @@ namespace ForgeOfMagic.MainMenu
         public Sprite legendaryGem;
         public Sprite mythicGem;
 
+        [Header("Rarity gem glow (opsiyonel — additive)")]
+        public Image  rarityGemGlow;   // gem'in ARKASINA additive-blend glow; Image'e additive material ata
+        public Sprite commonGemGlow;
+        public Sprite rareGemGlow;
+        public Sprite epicGemGlow;
+        public Sprite legendaryGemGlow;
+        public Sprite mythicGemGlow;
+
         [Header("Fade")]
         [Range(0.05f, 1f)] public float fadeDuration = 0.2f;   // art yüklenince tüm kart bu sürede belirir
 
@@ -121,6 +129,21 @@ namespace ForgeOfMagic.MainMenu
                 Rarity.Mythic    => mythicGem,
                 _                => commonGem,
             };
+
+            // Glow katmanı (opsiyonel): glow sprite'ı varsa additive blend ile gem'in ARKASINDA göster; yoksa gizle.
+            if (rarityGemGlow != null)
+            {
+                var glow = r switch
+                {
+                    Rarity.Rare      => rareGemGlow,
+                    Rarity.Epic      => epicGemGlow,
+                    Rarity.Legendary => legendaryGemGlow,
+                    Rarity.Mythic    => mythicGemGlow,
+                    _                => commonGemGlow,
+                };
+                rarityGemGlow.sprite  = glow;
+                rarityGemGlow.enabled = glow != null;
+            }
         }
     }
 }
