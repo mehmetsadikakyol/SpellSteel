@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
 using ForgeOfMagic.Core;
+using ForgeOfMagic.Board;   // SaberSimpleController (seçili race highlight)
 
 namespace ForgeOfMagic.MainMenu
 {
@@ -25,10 +26,6 @@ namespace ForgeOfMagic.MainMenu
         public Button towerButton;
         public Button natureButton;
         public Button infernoButton;
-
-        [Header("Selected Race Highlight")]
-        public Color selectedColor   = new Color(0.78f, 0.66f, 0.43f);
-        public Color deselectedColor = Color.white;
 
         [Header("Settings")]
         public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
@@ -69,24 +66,25 @@ namespace ForgeOfMagic.MainMenu
         void SelectRace(string race)
         {
             _selectedRace = race;
-            UpdateRaceButtonColors();
+            UpdateRaceSabers();
         }
 
-        void UpdateRaceButtonColors()
+        void UpdateRaceSabers()
         {
-            SetButtonColor(humanButton,   _selectedRace == "human");
-            SetButtonColor(undeadButton,  _selectedRace == "undead");
-            SetButtonColor(chaosButton,   _selectedRace == "chaos");
-            SetButtonColor(towerButton,   _selectedRace == "tower");
-            SetButtonColor(natureButton,  _selectedRace == "nature");
-            SetButtonColor(infernoButton, _selectedRace == "inferno");
+            SetButtonSaber(humanButton,   _selectedRace == "human");
+            SetButtonSaber(undeadButton,  _selectedRace == "undead");
+            SetButtonSaber(chaosButton,   _selectedRace == "chaos");
+            SetButtonSaber(towerButton,   _selectedRace == "tower");
+            SetButtonSaber(natureButton,  _selectedRace == "nature");
+            SetButtonSaber(infernoButton, _selectedRace == "inferno");
         }
 
-        void SetButtonColor(Button btn, bool selected)
+        // Seçili race → saber açık, diğerleri kapalı. (Renk highlight KALDIRILDI; sadece saber.)
+        void SetButtonSaber(Button btn, bool selected)
         {
             if (btn == null) return;
-            var img = btn.GetComponent<Image>();
-            if (img) img.color = selected ? selectedColor : deselectedColor;
+            var saber = btn.GetComponentInChildren<SaberSimpleController>(true);
+            if (saber) saber.SetActive(selected);
         }
 
         // ── Start Battle ──────────────────────────────────

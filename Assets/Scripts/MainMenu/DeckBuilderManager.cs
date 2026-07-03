@@ -92,6 +92,7 @@ namespace ForgeOfMagic.MainMenu
             if (previewCard.cardButton != null)
             {
                 previewCard.cardButton.onClick.RemoveAllListeners();
+                previewCard.cardButton.onClick.AddListener(() => UISoundManager.Instance?.PlayClick());
                 previewCard.cardButton.onClick.AddListener(HidePreview);
             }
         }
@@ -141,7 +142,7 @@ namespace ForgeOfMagic.MainMenu
                         if (rb.label)       rb.label.text = $"{deck.card_count}/30";
                         if (rb.activeBadge) rb.activeBadge.SetActive(deck.is_active);
                         var captured = deck;                       // closure için kopya
-                        rb.button.onClick.AddListener(() => OpenEditor(captured));
+                        rb.button.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); SelectRaceSaber(captured.race); OpenEditor(captured); });
                     }
                     else
                     {
@@ -151,17 +152,39 @@ namespace ForgeOfMagic.MainMenu
                         Debug.LogWarning($"[DeckBuilder] '{rb.race}' için deste bulunamadı (raceButtons'ta ırk yazımını kontrol et).");
                     }
                 }
+                SelectRaceSaber(null);   // liste açılışında hiçbiri seçili değil → tüm saberler kapalı
             }, err => { SetError("Failed to load decks: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
+        }
+
+        // Seçili race'in saberi açık, diğerleri kapalı (null → hepsi kapalı). Saber, race butonunun
+        // altındaki SaberSimpleController'dan alınır (Inspector'da ekstra alan gerekmez).
+        void SelectRaceSaber(string race)
+        {
+            if (raceButtons == null) return;
+            foreach (var rb in raceButtons)
+            {
+                if (rb?.button == null) continue;
+                var saber = rb.button.GetComponentInChildren<SaberSimpleController>(true);
+                if (saber) saber.SetActive(rb.race == race);
+            }
         }
 
         // ── Editör ────────────────────────────────────
         void OpenEditor(DeckSummary d)
         {
             _selected = d;
-            if (deckListView)   deckListView.SetActive(false);
+            // Race butonları KAYBOLMASIN — liste görünür kalır, sadece butonlar disabled (seçili saber açık kalır).
+            SetRaceButtonsInteractable(false);
             if (deckEditorView) deckEditorView.SetActive(true);
             SetError("");
             LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
+        }
+
+        void SetRaceButtonsInteractable(bool on)
+        {
+            if (raceButtons == null) return;
+            foreach (var rb in raceButtons)
+                if (rb?.button != null) rb.button.interactable = on;
         }
 
         // Editör açılışında bir kez: deste detayı + koleksiyon. Sonraki ekle/çıkarlar tamamen LOCAL
@@ -343,10 +366,13 @@ namespace ForgeOfMagic.MainMenu
             catch { return json; }
         }
 
+        // KURAL: menüdeki her buton click sesi çalar. Kodla bağlanan butonlar RemoveAllListeners ile
+        // UISoundManager'ın sesini kaybettiği için, sesi burada tekrar ekliyoruz.
         static void WireButton(Button b, UnityEngine.Events.UnityAction action)
         {
             if (b == null) return;
             b.onClick.RemoveAllListeners();
+            b.onClick.AddListener(() => UISoundManager.Instance?.PlayClick());
             b.onClick.AddListener(action);
         }
 
