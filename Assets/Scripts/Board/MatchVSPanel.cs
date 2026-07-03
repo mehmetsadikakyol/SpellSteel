@@ -79,7 +79,7 @@ namespace ForgeOfMagic.Board
                 yield return StartCoroutine(LoadSingle(loader, opponentHeroUrl, opponentHeroImage));
 
             int total = imageUrls.Count;
-            if (loadingText) loadingText.text = $"Loading {total} images...";
+            if (loadingText) loadingText.text = "Loading...";
 
             // Paralel indirme — tüm requestler aynı anda başlar
             int completed = 0;
@@ -96,7 +96,6 @@ namespace ForgeOfMagic.Board
             {
                 waited += Time.deltaTime;
                 if (progressBar) progressBar.value = (float)completed / total;
-                if (loadingText) loadingText.text   = $"Loading {completed}/{total}...";
                 yield return null;
             }
 
