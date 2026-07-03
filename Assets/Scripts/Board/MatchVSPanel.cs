@@ -40,6 +40,21 @@ namespace ForgeOfMagic.Board
         }
 
         // NetworkGameManager tarafından çağrılır — deck URL'leri server'dan geliyor
+        // İsim tek satıra sığmazsa 2. satıra GEÇMESİN, font otomatik küçülsün. Idempotent:
+        // ilk çağrıda mevcut fontSize'ı üst sınır alır (gerekirse yarısına kadar küçültür).
+        static void FitOneLine(TextMeshProUGUI t)
+        {
+            if (t == null) return;
+            t.enableWordWrapping = false;
+            if (!t.enableAutoSizing)
+            {
+                float baseSize = t.fontSize;
+                t.enableAutoSizing = true;
+                t.fontSizeMax = baseSize;
+                t.fontSizeMin = Mathf.Max(8f, baseSize * 0.5f);
+            }
+        }
+
         public IEnumerator ShowAndPreloadUrls(
             string playerHeroUrl, string playerName,
             string opponentHeroUrl, string opponentName,
@@ -48,8 +63,8 @@ namespace ForgeOfMagic.Board
         {
             if (contentRoot) contentRoot.SetActive(true);
 
-            if (playerNameText)   playerNameText.text   = playerName;
-            if (opponentNameText) opponentNameText.text = opponentName;
+            if (playerNameText)   { playerNameText.text   = playerName;   FitOneLine(playerNameText); }
+            if (opponentNameText) { opponentNameText.text = opponentName; FitOneLine(opponentNameText); }
             if (loadingText)      loadingText.text       = "Loading...";
             if (progressBar)      progressBar.value      = 0f;
 

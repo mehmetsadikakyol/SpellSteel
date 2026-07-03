@@ -73,7 +73,10 @@ namespace ForgeOfMagic.MainMenu
 
             var session = PlayerSession.Instance;
             if (usernameText != null)
+            {
                 usernameText.text = session != null ? session.Username : "";
+                FitOneLine(usernameText);   // uzun isim 2. satıra düşmesin, otomatik küçülsün
+            }
 
             // Buton etiketi: giriş yapan kullanıcı → "Logout"; misafir (token yok) → "Login".
             var btnText = logoutButtonText;
@@ -96,6 +99,20 @@ namespace ForgeOfMagic.MainMenu
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
+        }
+
+        // İsim tek satıra sığmazsa 2. satıra GEÇMESİN, font otomatik küçülsün (idempotent).
+        static void FitOneLine(TMPro.TextMeshProUGUI t)
+        {
+            if (t == null) return;
+            t.enableWordWrapping = false;
+            if (!t.enableAutoSizing)
+            {
+                float baseSize = t.fontSize;
+                t.enableAutoSizing = true;
+                t.fontSizeMax = baseSize;
+                t.fontSizeMin = Mathf.Max(8f, baseSize * 0.5f);
+            }
         }
 
         // İlk gerçek ekran çizildikten SONRA (engine hazır ≠ menü çizildi) sayfaya sinyal ver → loading screen kalksın.

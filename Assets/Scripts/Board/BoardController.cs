@@ -98,6 +98,15 @@ namespace ForgeOfMagic.Board
         public GameObject      defeatPanel;
         public GameObject      victoryOpponentLeftInfo;  // victory panelinde "Opponent left" bilgisi (sadece terk durumunda)
 
+        [Header("Game Over — Reward (maç sonu score/gold delta)")]
+        public GameObject            victoryRewardGroup; // victory'de score+gold ikon+text container — GUEST'te gizlenir
+        public GameObject            defeatRewardGroup;  // defeat'te score ikon+text container — GUEST'te gizlenir
+        public TMPro.TextMeshProUGUI victoryScoreText;   // kazanınca "+25"
+        public TMPro.TextMeshProUGUI victoryGoldText;    // kazanınca "+5"
+        public TMPro.TextMeshProUGUI defeatScoreText;    // kaybedince "-25"
+        bool _rewardReceived;
+        int  _rewardScore, _rewardGold;
+
         [Header("Prefabs")]
         public GameObject cardPrefab;
         public GameObject minionPrefab;
@@ -1224,6 +1233,30 @@ namespace ForgeOfMagic.Board
             if (isVictory) { victoryPanel?.SetActive(true); defeatPanel?.SetActive(false); }
             else           { defeatPanel?.SetActive(true);  victoryPanel?.SetActive(false); }
             if (victoryOpponentLeftInfo != null) victoryOpponentLeftInfo.SetActive(isVictory && opponentLeft);
+            ApplyRewardText();   // ödül geldiyse yaz; gelmediyse SetMatchReward sonra günceller (guest'te boş kalır)
+        }
+
+        // Sunucudan maç ödülü (score/gold delta) gelince çağrılır (NetworkGameManager). Panel açıldıysa hemen yazar.
+        public void SetMatchReward(int scoreDelta, int goldDelta)
+        {
+            _rewardReceived = true;
+            _rewardScore = scoreDelta;
+            _rewardGold  = goldDelta;
+            if (_gameOverPanelShown) ApplyRewardText();
+        }
+
+        void ApplyRewardText()
+        {
+            // Guest'te (ödül gelmez) score/gold ikon+text container'ları gizle.
+            if (victoryRewardGroup) victoryRewardGroup.SetActive(_rewardReceived);
+            if (defeatRewardGroup)  defeatRewardGroup.SetActive(_rewardReceived);
+            if (!_rewardReceived) return;
+
+            string s = (_rewardScore >= 0 ? "+" : "") + _rewardScore;
+            string g = "+" + _rewardGold;
+            if (victoryScoreText) victoryScoreText.text = s;   // "+25"
+            if (victoryGoldText)  victoryGoldText.text  = g;   // "+5"
+            if (defeatScoreText)  defeatScoreText.text  = s;   // "-25" (delta zaten negatif)
         }
 
         public void OnGameOverReturnToMenu()
