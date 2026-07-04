@@ -39,6 +39,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject cardPrefab;            // DeckCardView'lı prefab
         public Button     backToListButton;      // editör → deste listesi
         public Image      heroPreviewImage;      // ırk seçilince o ırkın hero portresi (local sprite) — battle menü gibi
+        public Image      heroFrameImage;        // portrenin frame'i — portreyle birlikte görünür/gizlenir
         public AudioSource voiceSource;          // ırk sesi + hata sesleri (yoksa otomatik oluşturulur)
         [Range(0f, 1f)] public float heroVolume = 1f;
         // Ses klipleri (select + deck-full + cant-add-more) HeroSpriteLibrary'de, ırka özel.
@@ -180,15 +181,22 @@ namespace ForgeOfMagic.MainMenu
             // Race butonları KAYBOLMASIN — liste görünür kalır, sadece butonlar disabled (seçili saber açık kalır).
             SetRaceButtonsInteractable(false);
             if (deckEditorView) deckEditorView.SetActive(true);
-            // Seçilen ırkın hero portresini göster + sesini çal (local sprite/klip — battle menü gibi).
-            if (heroPreviewImage != null)
-            {
-                var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(d.race);
-                if (s != null) heroPreviewImage.sprite = s;
-            }
+            // Seçilen ırkın hero portresini + frame'ini göster + sesini çal (local sprite/klip — battle menü gibi).
+            ShowHero(d.race);
             PlayRaceVoice(d.race);
             SetError("");
             LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
+        }
+
+        // Irkın hero portresini + frame'ini göster (sprite varsa ikisi görünür, yoksa ikisi gizli).
+        void ShowHero(string race)
+        {
+            var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(race);
+            Debug.Log($"[DeckBuilder] ShowHero race='{race}' sprite={(s != null ? s.name : "NULL")} " +
+                      $"previewWired={heroPreviewImage != null} frameWired={heroFrameImage != null}");
+            bool has = s != null;
+            if (heroPreviewImage != null) { if (has) heroPreviewImage.sprite = s; heroPreviewImage.enabled = has; }
+            if (heroFrameImage   != null) heroFrameImage.enabled = has;
         }
 
         AudioSource EnsureAudio()
