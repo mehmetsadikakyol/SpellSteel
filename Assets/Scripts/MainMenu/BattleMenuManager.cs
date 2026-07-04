@@ -33,8 +33,7 @@ namespace ForgeOfMagic.MainMenu
         [Header("Race Voice (ırk seçilince kısa hero sesi)")]
         public AudioSource voiceSource;   // yoksa otomatik oluşturulur
         [Range(0f, 1f)] public float heroVolume = 1f;   // ırk sesi volume — Inspector'dan ayarla
-        [System.Serializable] public class RaceVoice { public string race; public AudioClip clip; }
-        public RaceVoice[] raceVoices;    // her ırk için kısa ses (ör. human "For honor")
+        // Ses klipleri HeroSpriteLibrary'de (Resources) — sprite'la aynı yerde, iki menü de oradan çalar.
 
         [Header("Settings")]
         public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
@@ -87,10 +86,7 @@ namespace ForgeOfMagic.MainMenu
         // Irk seçilince o ırkın kısa hero sesini çal (önceki sesi keserek — hızlı değişimde üst üste binmesin).
         void PlayRaceVoice(string race)
         {
-            AudioClip clip = null;
-            if (raceVoices != null)
-                foreach (var v in raceVoices)
-                    if (v != null && v.race == race) { clip = v.clip; break; }
+            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.VoiceForRace(race);
             if (clip == null) return;
 
             if (voiceSource == null)
@@ -99,7 +95,7 @@ namespace ForgeOfMagic.MainMenu
                 voiceSource.playOnAwake = false;
             }
             voiceSource.Stop();
-            voiceSource.spatialBlend = 0f;     // 2D — 3D mesafe-kısması olmasın (asıl "kısık" sebebi bu olabilir)
+            voiceSource.spatialBlend = 0f;     // 2D — 3D mesafe-kısması olmasın
             voiceSource.volume = heroVolume;   // Inspector'daki hero volume
             voiceSource.clip = clip;
             voiceSource.Play();

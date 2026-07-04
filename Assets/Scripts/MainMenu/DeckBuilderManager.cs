@@ -38,6 +38,9 @@ namespace ForgeOfMagic.MainMenu
         public Transform  deckContainer;         // destedeki kartlar grid parent'ı
         public GameObject cardPrefab;            // DeckCardView'lı prefab
         public Button     backToListButton;      // editör → deste listesi
+        public Image      heroPreviewImage;      // ırk seçilince o ırkın hero portresi (local sprite) — battle menü gibi
+        public AudioSource voiceSource;          // ırk sesi (yoksa otomatik oluşturulur); klipler HeroSpriteLibrary'de
+        [Range(0f, 1f)] public float heroVolume = 1f;
 
         [Header("Navigasyon")]
         public GameObject mainMenuPanel;         // kapatınca dönülecek ana menü paneli
@@ -176,8 +179,32 @@ namespace ForgeOfMagic.MainMenu
             // Race butonları KAYBOLMASIN — liste görünür kalır, sadece butonlar disabled (seçili saber açık kalır).
             SetRaceButtonsInteractable(false);
             if (deckEditorView) deckEditorView.SetActive(true);
+            // Seçilen ırkın hero portresini göster + sesini çal (local sprite/klip — battle menü gibi).
+            if (heroPreviewImage != null)
+            {
+                var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(d.race);
+                if (s != null) heroPreviewImage.sprite = s;
+            }
+            PlayRaceVoice(d.race);
             SetError("");
             LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
+        }
+
+        // Irk seçilince o ırkın kısa hero sesini çal (HeroSpriteLibrary'den; önceki sesi keserek).
+        void PlayRaceVoice(string race)
+        {
+            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.VoiceForRace(race);
+            if (clip == null) return;
+            if (voiceSource == null)
+            {
+                voiceSource = gameObject.AddComponent<AudioSource>();
+                voiceSource.playOnAwake = false;
+            }
+            voiceSource.Stop();
+            voiceSource.spatialBlend = 0f;     // 2D
+            voiceSource.volume = heroVolume;
+            voiceSource.clip = clip;
+            voiceSource.Play();
         }
 
         void SetRaceButtonsInteractable(bool on)

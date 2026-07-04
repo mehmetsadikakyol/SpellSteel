@@ -16,8 +16,9 @@ namespace ForgeOfMagic.Core
         [System.Serializable]
         public class Entry
         {
-            public string race;      // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
-            public Sprite portrait;
+            public string    race;      // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
+            public Sprite    portrait;
+            public AudioClip voice;     // ırk seçilince çalan kısa hero sesi (ör. human "For honor")
         }
 
         public Entry[] heroes;
@@ -39,16 +40,20 @@ namespace ForgeOfMagic.Core
             }
         }
 
-        public Sprite ByRace(string race)
+        Entry EntryByRace(string race)
         {
             if (heroes == null || string.IsNullOrEmpty(race)) return null;
             foreach (var e in heroes)
-                if (e != null && e.race == race) return e.portrait;
+                if (e != null && e.race == race) return e;
             return null;
         }
 
-        // Statik kısayollar — component'ler HeroSpriteLibrary.ForRace(...) çağırır.
-        public static Sprite ForRace(string race) => Instance != null ? Instance.ByRace(race) : null;
+        public Sprite    ByRace(string race)      => EntryByRace(race)?.portrait;
+        public AudioClip VoiceByRace(string race) => EntryByRace(race)?.voice;
+
+        // Statik kısayollar — component'ler HeroSpriteLibrary.ForRace(...) / VoiceForRace(...) çağırır.
+        public static Sprite    ForRace(string race)      => Instance != null ? Instance.ByRace(race)      : null;
+        public static AudioClip VoiceForRace(string race) => Instance != null ? Instance.VoiceByRace(race) : null;
 
         // "hero_undead_001" → "undead" → ByRace. Hero id'sinden ırk çıkarır.
         public static Sprite ForHeroId(string heroId)
