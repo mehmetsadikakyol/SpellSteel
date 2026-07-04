@@ -39,8 +39,9 @@ namespace ForgeOfMagic.MainMenu
         public GameObject cardPrefab;            // DeckCardView'lı prefab
         public Button     backToListButton;      // editör → deste listesi
         public Image      heroPreviewImage;      // ırk seçilince o ırkın hero portresi (local sprite) — battle menü gibi
-        public AudioSource voiceSource;          // ırk sesi (yoksa otomatik oluşturulur); klipler HeroSpriteLibrary'de
+        public AudioSource voiceSource;          // ırk sesi + hata sesleri (yoksa otomatik oluşturulur)
         [Range(0f, 1f)] public float heroVolume = 1f;
+        // Ses klipleri (select + deck-full + cant-add-more) HeroSpriteLibrary'de, ırka özel.
 
         [Header("Navigasyon")]
         public GameObject mainMenuPanel;         // kapatınca dönülecek ana menü paneli
@@ -190,21 +191,34 @@ namespace ForgeOfMagic.MainMenu
             LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
         }
 
-        // Irk seçilince o ırkın kısa hero sesini çal (HeroSpriteLibrary'den; önceki sesi keserek).
-        void PlayRaceVoice(string race)
+        AudioSource EnsureAudio()
         {
-            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.VoiceForRace(race);
-            if (clip == null) return;
             if (voiceSource == null)
             {
                 voiceSource = gameObject.AddComponent<AudioSource>();
-                voiceSource.playOnAwake = false;
+                voiceSource.playOnAwake  = false;
+                voiceSource.spatialBlend = 0f;   // 2D
             }
-            voiceSource.Stop();
-            voiceSource.spatialBlend = 0f;     // 2D
-            voiceSource.volume = heroVolume;
-            voiceSource.clip = clip;
-            voiceSource.Play();
+            return voiceSource;
+        }
+
+        // Irk seçilince o ırkın kısa hero sesini çal (HeroSpriteLibrary'den; önceki sesi keserek).
+        void PlayRaceVoice(string race)
+        {
+            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.SelectVoiceForRace(race);
+            if (clip == null) return;
+            var src = EnsureAudio();
+            src.Stop();
+            src.volume = heroVolume;
+            src.clip   = clip;
+            src.Play();
+        }
+
+        // Kısa hata/SFX sesi — hero voice'u kesmeden üstüne çalar.
+        void PlaySfx(AudioClip clip)
+        {
+            if (clip == null) return;
+            EnsureAudio().PlayOneShot(clip, heroVolume);
         }
 
         void SetRaceButtonsInteractable(bool on)
@@ -320,8 +334,9 @@ namespace ForgeOfMagic.MainMenu
             UISoundManager.Instance?.PlayClick();   // her tıklamada ses — geçersiz (limit/dolu) olsa bile
             int used  = InDeckCount(card.id);
             int limit = Mathf.Min(CopyLimit(card.rarity), card.owned);
-            if (DeckTotal() >= DECK_SIZE) { SetError($"Deck is full ({DECK_SIZE})"); return; }
-            if (used >= limit)            { SetError($"You can't add more (max {limit})"); return; }
+            var race = _selected?.race;   // düzenlenen ırk → hero kendi sesiyle söyler
+            if (DeckTotal() >= DECK_SIZE) { SetError($"Deck is full ({DECK_SIZE})"); PlaySfx(ForgeOfMagic.Core.HeroSpriteLibrary.DeckFullVoiceForRace(race)); return; }
+            if (used >= limit)            { SetError($"You can't add more (max {limit})"); PlaySfx(ForgeOfMagic.Core.HeroSpriteLibrary.CantAddMoreVoiceForRace(race)); return; }
 
             LocalAdd(card);
             ApplyCardChange(card.id);

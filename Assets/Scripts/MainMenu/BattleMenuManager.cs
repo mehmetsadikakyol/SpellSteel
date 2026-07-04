@@ -86,7 +86,7 @@ namespace ForgeOfMagic.MainMenu
         // Irk seçilince o ırkın kısa hero sesini çal (önceki sesi keserek — hızlı değişimde üst üste binmesin).
         void PlayRaceVoice(string race)
         {
-            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.VoiceForRace(race);
+            var clip = ForgeOfMagic.Core.HeroSpriteLibrary.SelectVoiceForRace(race);
             if (clip == null) return;
 
             if (voiceSource == null)

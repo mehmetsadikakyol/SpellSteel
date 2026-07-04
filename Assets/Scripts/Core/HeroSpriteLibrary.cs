@@ -16,9 +16,11 @@ namespace ForgeOfMagic.Core
         [System.Serializable]
         public class Entry
         {
-            public string    race;      // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
+            public string    race;             // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
             public Sprite    portrait;
-            public AudioClip voice;     // ırk seçilince çalan kısa hero sesi (ör. human "For honor")
+            public AudioClip selectVoice;      // ırk seçilince (ör. human "For honor")
+            public AudioClip deckFullVoice;    // "Deck is full" hatası
+            public AudioClip cantAddMoreVoice; // "You can't add more" (kopya limiti) hatası
         }
 
         public Entry[] heroes;
@@ -48,12 +50,16 @@ namespace ForgeOfMagic.Core
             return null;
         }
 
-        public Sprite    ByRace(string race)      => EntryByRace(race)?.portrait;
-        public AudioClip VoiceByRace(string race) => EntryByRace(race)?.voice;
+        public Sprite    ByRace(string race)                 => EntryByRace(race)?.portrait;
+        public AudioClip SelectVoiceByRace(string race)      => EntryByRace(race)?.selectVoice;
+        public AudioClip DeckFullVoiceByRace(string race)    => EntryByRace(race)?.deckFullVoice;
+        public AudioClip CantAddMoreVoiceByRace(string race) => EntryByRace(race)?.cantAddMoreVoice;
 
-        // Statik kısayollar — component'ler HeroSpriteLibrary.ForRace(...) / VoiceForRace(...) çağırır.
-        public static Sprite    ForRace(string race)      => Instance != null ? Instance.ByRace(race)      : null;
-        public static AudioClip VoiceForRace(string race) => Instance != null ? Instance.VoiceByRace(race) : null;
+        // Statik kısayollar — component'ler HeroSpriteLibrary.ForRace(...) / SelectVoiceForRace(...) çağırır.
+        public static Sprite    ForRace(string race)                 => Instance != null ? Instance.ByRace(race)                 : null;
+        public static AudioClip SelectVoiceForRace(string race)      => Instance != null ? Instance.SelectVoiceByRace(race)      : null;
+        public static AudioClip DeckFullVoiceForRace(string race)    => Instance != null ? Instance.DeckFullVoiceByRace(race)    : null;
+        public static AudioClip CantAddMoreVoiceForRace(string race) => Instance != null ? Instance.CantAddMoreVoiceByRace(race) : null;
 
         // "hero_undead_001" → "undead" → ByRace. Hero id'sinden ırk çıkarır.
         public static Sprite ForHeroId(string heroId)
