@@ -30,6 +30,12 @@ namespace ForgeOfMagic.MainMenu
         [Header("Selected Race Hero (opsiyonel)")]
         public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
 
+        [Header("Race Voice (ırk seçilince kısa hero sesi)")]
+        public AudioSource voiceSource;   // yoksa otomatik oluşturulur
+        [Range(0f, 1f)] public float heroVolume = 1f;   // ırk sesi volume — Inspector'dan ayarla
+        [System.Serializable] public class RaceVoice { public string race; public AudioClip clip; }
+        public RaceVoice[] raceVoices;    // her ırk için kısa ses (ör. human "For honor")
+
         [Header("Settings")]
         public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
 
@@ -48,7 +54,7 @@ namespace ForgeOfMagic.MainMenu
         void OnEnable()
         {
             ShowRaceSelect();
-            SelectRace("human");
+            SelectRace("human", false);   // menü açılışında ses ÇALMA (sadece kullanıcı ırk seçince)
         }
 
         void ShowRaceSelect()
@@ -66,7 +72,7 @@ namespace ForgeOfMagic.MainMenu
         public void OnNatureClicked()  => SelectRace("nature");
         public void OnInfernoClicked() => SelectRace("inferno");
 
-        void SelectRace(string race)
+        void SelectRace(string race, bool playVoice = true)
         {
             _selectedRace = race;
             UpdateRaceSabers();
@@ -75,6 +81,28 @@ namespace ForgeOfMagic.MainMenu
                 var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(race);
                 if (s != null) heroPreviewImage.sprite = s;
             }
+            if (playVoice) PlayRaceVoice(race);
+        }
+
+        // Irk seçilince o ırkın kısa hero sesini çal (önceki sesi keserek — hızlı değişimde üst üste binmesin).
+        void PlayRaceVoice(string race)
+        {
+            AudioClip clip = null;
+            if (raceVoices != null)
+                foreach (var v in raceVoices)
+                    if (v != null && v.race == race) { clip = v.clip; break; }
+            if (clip == null) return;
+
+            if (voiceSource == null)
+            {
+                voiceSource = gameObject.AddComponent<AudioSource>();
+                voiceSource.playOnAwake = false;
+            }
+            voiceSource.Stop();
+            voiceSource.spatialBlend = 0f;     // 2D — 3D mesafe-kısması olmasın (asıl "kısık" sebebi bu olabilir)
+            voiceSource.volume = heroVolume;   // Inspector'daki hero volume
+            voiceSource.clip = clip;
+            voiceSource.Play();
         }
 
         void UpdateRaceSabers()
