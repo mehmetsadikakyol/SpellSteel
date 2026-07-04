@@ -1,0 +1,61 @@
+using UnityEngine;
+
+namespace ForgeOfMagic.Core
+{
+    // Hero portrelerinin LOCAL (bundle içi) sprite kütüphanesi — network yerine.
+    // Menüde/loading'de/savaş ekranında her yerde kullanılır; loading network hero yüklemesini beklemez.
+    //
+    // KULLANIM (editör):
+    //   1) Hero sprite'larını projeye ekle (Sprites klasörü) — import type "Sprite (2D and UI)".
+    //   2) Assets/Resources/ altında sağ tık → Create → Spellsteel → Hero Sprite Library → adı "HeroSpriteLibrary".
+    //   3) 6 ırk için (human/undead/tower/chaos/nature/inferno) race + portrait ata.
+    //   Kod bunu Resources'tan otomatik yükler (Instance) — component'lere elle bağlamak GEREKMEZ.
+    [CreateAssetMenu(fileName = "HeroSpriteLibrary", menuName = "Spellsteel/Hero Sprite Library")]
+    public class HeroSpriteLibrary : ScriptableObject
+    {
+        [System.Serializable]
+        public class Entry
+        {
+            public string race;      // "human" | "undead" | "tower" | "chaos" | "nature" | "inferno"
+            public Sprite portrait;
+        }
+
+        public Entry[] heroes;
+
+        static HeroSpriteLibrary _cached;
+        static bool _tried;
+        public static HeroSpriteLibrary Instance
+        {
+            get
+            {
+                if (_cached == null && !_tried)
+                {
+                    _tried  = true;
+                    _cached = Resources.Load<HeroSpriteLibrary>("HeroSpriteLibrary");
+                    if (_cached == null)
+                        Debug.LogWarning("[HeroSpriteLibrary] Resources/HeroSpriteLibrary.asset bulunamadı — hero portreleri network'e düşer.");
+                }
+                return _cached;
+            }
+        }
+
+        public Sprite ByRace(string race)
+        {
+            if (heroes == null || string.IsNullOrEmpty(race)) return null;
+            foreach (var e in heroes)
+                if (e != null && e.race == race) return e.portrait;
+            return null;
+        }
+
+        // Statik kısayollar — component'ler HeroSpriteLibrary.ForRace(...) çağırır.
+        public static Sprite ForRace(string race) => Instance != null ? Instance.ByRace(race) : null;
+
+        // "hero_undead_001" → "undead" → ByRace. Hero id'sinden ırk çıkarır.
+        public static Sprite ForHeroId(string heroId)
+        {
+            if (string.IsNullOrEmpty(heroId)) return null;
+            var parts = heroId.Split('_');
+            return parts.Length >= 2 ? ForRace(parts[1]) : null;
+        }
+    }
+}

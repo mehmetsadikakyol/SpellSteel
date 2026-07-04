@@ -27,6 +27,9 @@ namespace ForgeOfMagic.MainMenu
         public Button natureButton;
         public Button infernoButton;
 
+        [Header("Selected Race Hero (opsiyonel)")]
+        public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
+
         [Header("Settings")]
         public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
 
@@ -67,6 +70,11 @@ namespace ForgeOfMagic.MainMenu
         {
             _selectedRace = race;
             UpdateRaceSabers();
+            if (heroPreviewImage != null)
+            {
+                var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(race);
+                if (s != null) heroPreviewImage.sprite = s;
+            }
         }
 
         void UpdateRaceSabers()

@@ -33,7 +33,9 @@ namespace ForgeOfMagic.Board
         void Awake()
         {
             Instance = this;
-            if (contentRoot) contentRoot.SetActive(false);
+            // Sahne yüklenir yüklenmez battlefield'i ÖRT — yoksa loading gelene kadar 1-2 frame battlefield görünür.
+            // ShowAndPreloadUrls içeriği doldurur + yükleme bitince gizler.
+            if (contentRoot) contentRoot.SetActive(true);
             // Panel tıklamayı engellemesin
             foreach (var img in GetComponentsInChildren<Image>(true))
                 img.raycastTarget = false;
@@ -56,8 +58,8 @@ namespace ForgeOfMagic.Board
         }
 
         public IEnumerator ShowAndPreloadUrls(
-            string playerHeroUrl, string playerName,
-            string opponentHeroUrl, string opponentName,
+            string playerHeroId, string playerName,
+            string opponentHeroId, string opponentName,
             HashSet<string> imageUrls,
             System.Action onDone)
         {
@@ -68,15 +70,12 @@ namespace ForgeOfMagic.Board
             if (loadingText)      loadingText.text       = "Loading...";
             if (progressBar)      progressBar.value      = 0f;
 
+            // Hero portreleri LOCAL sprite (bundle), snapshot hero.id'sine göre (doğru per-side) → ANINDA, network YOK.
+            if (playerHeroImage)   { var hs = ForgeOfMagic.Core.HeroSpriteLibrary.ForHeroId(playerHeroId);   if (hs) playerHeroImage.sprite   = hs; }
+            if (opponentHeroImage) { var hs = ForgeOfMagic.Core.HeroSpriteLibrary.ForHeroId(opponentHeroId); if (hs) opponentHeroImage.sprite = hs; }
+
             var loader = ImageLoader.Instance;
             if (loader == null) { onDone?.Invoke(); yield break; }
-
-            // Hero resimlerini göster — NetworkGameManager bunları sahne yüklenmeden ÖNCE preload ettiği için
-            // (ImageLoader cache'i DontDestroyOnLoad) burada cache hit olur → portreler ANINDA gelir, beyaz akma yok.
-            if (!string.IsNullOrEmpty(playerHeroUrl))
-                yield return StartCoroutine(LoadSingle(loader, playerHeroUrl, playerHeroImage));
-            if (!string.IsNullOrEmpty(opponentHeroUrl))
-                yield return StartCoroutine(LoadSingle(loader, opponentHeroUrl, opponentHeroImage));
 
             int total = imageUrls.Count;
             if (loadingText) loadingText.text = "Loading...";

@@ -86,13 +86,22 @@ namespace ForgeOfMagic.Board
                 if (sprite != null) heroPowerButtonImage.sprite = sprite;
             }
 
-            // Görseli yalnızca URL değişince yükle
+            // Portre — ÖNCE local sprite (bundle), yoksa network URL'e düş (eski davranış).
             var targetImage = portraitImage != null ? portraitImage : portrait;
-            if (targetImage != null && hero?.image_url != _lastImageUrl)
+            if (targetImage != null && hero != null)
             {
-                _lastImageUrl = hero?.image_url;
-                if (!string.IsNullOrEmpty(hero?.image_url))
-                    ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
+                var localSprite = ForgeOfMagic.Core.HeroSpriteLibrary.ForHeroId(hero.id);
+                if (localSprite != null)
+                {
+                    if (targetImage.sprite != localSprite) targetImage.sprite = localSprite;
+                    _lastImageUrl = hero.image_url;   // network yüklemeyi atla
+                }
+                else if (hero.image_url != _lastImageUrl)   // local yoksa network fallback
+                {
+                    _lastImageUrl = hero.image_url;
+                    if (!string.IsNullOrEmpty(hero.image_url))
+                        ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
+                }
             }
         }
 
