@@ -16,6 +16,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject loadingPanel;
         public GameObject battleMenuPanel;
         public GameObject deckBuilderPanel;   // DeckBuilderManager bu panelde; OnEnable'da kendini yükler
+        public GameObject marketPanel;        // MarketManager bu panelde; OnEnable'da market'i yükler
 
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
@@ -167,7 +168,16 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnMarketClicked()
         {
-            // TODO: Market sahnesi
+            mainMenuPanel?.SetActive(false);
+            marketPanel?.SetActive(true);   // MarketManager.OnEnable market'i yükler
+        }
+
+        // Market'i kapat → ana menü. marketPanel referansı burada olduğu için MarketManager panel root'unda
+        // olmasa da doğru paneli kapatır; ShowMainMenu bar/gold'u tazeler (alışverişten sonra güncel görünsün).
+        public void CloseMarket()
+        {
+            marketPanel?.SetActive(false);
+            ShowMainMenu();
         }
 
         public void OnDecksClicked()
