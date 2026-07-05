@@ -39,16 +39,16 @@ namespace ForgeOfMagic.MainMenu
             LoadMarket();
         }
 
-        // Close butonuna bağla (Inspector'da butonun onClick'ine MarketManager → OnBackClicked; BattleMenuManager ile aynı).
-        // closeButton alanını bağladıysan OnEnable zaten otomatik bağlar; ikisi de olur.
+        // Close butonuna bağla — BattleMenuManager.OnBackClicked ile BİREBİR aynı.
+        // MarketManager MarketPanel root'unda → gameObject.SetActive(false) tüm paneli kapatır; ShowMainMenu ana menüyü açar + gold'u tazeler.
         public void OnBackClicked()
         {
-            // Kapamayı MainMenuManager yapsın — marketPanel referansı onda; MarketManager panel root'unda
-            // olmasa da doğru paneli kapatır + ShowMainMenu ile gold/bar tazelenir.
+            Debug.Log("[Market] OnBackClicked ÇAĞRILDI");
             var mm = FindFirstObjectByType<MainMenuManager>();
-            if (mm != null) { mm.CloseMarket(); return; }
-            gameObject.SetActive(false);                              // fallback
-            if (mainMenuPanel) mainMenuPanel.SetActive(true);
+            Debug.Log($"[Market] MainMenuManager bulundu={mm != null}");
+            gameObject.SetActive(false);
+            if (mm != null) mm.ShowMainMenu();
+            else if (mainMenuPanel) mainMenuPanel.SetActive(true);
         }
 
         // ── Market yükle ──────────────────────────────
