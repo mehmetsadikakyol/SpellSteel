@@ -24,6 +24,7 @@ namespace ForgeOfMagic.MainMenu
         public Button          button;        // alttaki Add/Remove butonu
         public TextMeshProUGUI buttonLabel;   // butonun içindeki Text (TMP) — "Add"/"Remove"
         public Button          artButton;     // art image üzerindeki buton → tıklayınca büyük preview açılır
+        public Material        grayscaleMaterial;  // sahip OLUNMAYAN kart art'ı için siyah-beyaz material (UI/Grayscale)
 
         [Header("Rarity gem (opsiyonel)")]
         public Image  rarityGem;
@@ -49,7 +50,7 @@ namespace ForgeOfMagic.MainMenu
         CanvasGroup _cg;   // tüm kartı (art+buton+count) birlikte fade etmek için (auto-eklenir)
 
         public void Setup(DeckCardData card, string badge, bool dimmed, Action<DeckCardData> onClick,
-                          string actionLabel = "", Action<DeckCardData> onPreview = null)
+                          string actionLabel = "", Action<DeckCardData> onPreview = null, bool owned = true)
         {
             if (buttonLabel) buttonLabel.text = actionLabel;
             _card = card;
@@ -73,6 +74,10 @@ namespace ForgeOfMagic.MainMenu
             else
                 FadeIn();   // görsel yoksa yine de göster
 
+            // Sahip OLUNMAYAN kart → art'ı siyah-beyaz (grayscale material); sahip olunan → normal.
+            if (artImage != null && grayscaleMaterial != null)
+                artImage.material = owned ? null : grayscaleMaterial;
+
             ApplyGem(card.Rarity);
 
             if (countBadge)
@@ -84,6 +89,7 @@ namespace ForgeOfMagic.MainMenu
 
             if (button)
             {
+                button.gameObject.SetActive(owned);   // sahip OLUNMAYAN kartta Add butonu GİZLİ
                 button.onClick.RemoveAllListeners();
                 button.onClick.AddListener(() => onClick?.Invoke(_card));
             }

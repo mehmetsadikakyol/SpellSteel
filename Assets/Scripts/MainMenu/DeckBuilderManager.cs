@@ -268,12 +268,15 @@ namespace ForgeOfMagic.MainMenu
             if (_collection != null)
                 foreach (var card in _collection)
                 {
+                    bool owned = card.owned > 0;   // koleksiyonda TÜM kartlar var; sahip değilse grayscale + Add gizli
                     int used  = inDeck.TryGetValue(card.id, out var q) ? q : 0;
                     int limit = Mathf.Min(CopyLimit(card.rarity), card.owned);
+                    string badge  = owned ? $"{used}/{limit}" : "";        // sahip değilse rozet boş
+                    bool   dimmed = owned && used >= limit;                 // maxed-dim SADECE sahip olunanlarda
                     var view = Instantiate(cardPrefab, collectionContainer).GetComponent<DeckCardView>();
                     if (view == null) continue;
                     view.gameObject.SetActive(true);
-                    view.Setup(card, $"{used}/{limit}", used >= limit, OnCollectionClick, ADD_LABEL, ShowPreview);
+                    view.Setup(card, badge, dimmed, OnCollectionClick, ADD_LABEL, ShowPreview, owned);
                     _collViews[card.id] = view;
                 }
 
