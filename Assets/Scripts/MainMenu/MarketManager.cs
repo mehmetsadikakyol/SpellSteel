@@ -107,9 +107,6 @@ namespace ForgeOfMagic.MainMenu
         void ShowPreview(MarketCard card)
         {
             UISoundManager.Instance?.PlayClick();
-            Debug.Log($"[Market] ShowPreview card={card?.name} previewCardWired={previewCard != null} " +
-                      $"sahneInstance={(previewCard != null && previewCard.gameObject.scene.IsValid())} " +
-                      $"panelWired={previewPanel != null}");
             if (previewCard == null || previewPanel == null) return;
             previewPanel.SetActive(true);
             previewCard.Setup(card, 0);
