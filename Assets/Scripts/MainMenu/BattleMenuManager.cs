@@ -26,6 +26,8 @@ namespace ForgeOfMagic.MainMenu
         public Button towerButton;
         public Button natureButton;
         public Button infernoButton;
+        public Button startButton;   // Start'a basınca gizlenir; cancel'da geri gelir
+        public Button backButton;    // "back to main menu" — Start'ta gizlenir; cancel'da geri gelir
 
         [Header("Selected Race Hero (opsiyonel)")]
         public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
@@ -61,6 +63,20 @@ namespace ForgeOfMagic.MainMenu
         {
             raceSelectPanel?.SetActive(true);
             matchmakingPanel?.SetActive(false);
+            SetRaceButtonsInteractable(true);                          // butonları tekrar aktif et
+            if (startButton) startButton.gameObject.SetActive(true);   // Start'ı geri göster
+            if (backButton)  backButton.gameObject.SetActive(true);    // back to main menu'yü geri göster
+        }
+
+        // Race butonlarını aç/kapa — Start'ta disabled (deck builder gibi; disabled sprite Transition'dan gelir).
+        void SetRaceButtonsInteractable(bool on)
+        {
+            if (humanButton)   humanButton.interactable   = on;
+            if (undeadButton)  undeadButton.interactable  = on;
+            if (chaosButton)   chaosButton.interactable   = on;
+            if (towerButton)   towerButton.interactable   = on;
+            if (natureButton)  natureButton.interactable  = on;
+            if (infernoButton) infernoButton.interactable = on;
         }
 
         // ── Race Seçimi ───────────────────────────────────
@@ -129,7 +145,10 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnStartClicked()
         {
-            raceSelectPanel?.SetActive(false);
+            // Irk seçimi + hero KAYBOLMASIN — race butonları disabled (deck builder gibi), sadece Start gizlensin.
+            SetRaceButtonsInteractable(false);
+            if (startButton) startButton.gameObject.SetActive(false);
+            if (backButton)  backButton.gameObject.SetActive(false);
             matchmakingPanel?.SetActive(true);
 
             var heroId = RaceToHero.TryGetValue(_selectedRace, out var h) ? h : "hero_human_001";

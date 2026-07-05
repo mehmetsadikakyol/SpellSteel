@@ -119,6 +119,9 @@ namespace ForgeOfMagic.MainMenu
             if (deckEditorView) deckEditorView.SetActive(false);
             if (deckListView)   deckListView.SetActive(true);
             else Debug.LogWarning("[DeckBuilder] deckListView referansı BOŞ — Inspector'da bağla.");
+            // Back'e basılır basılmaz collection + deck listelerini TEMİZLE — yeni ırk yüklenene kadar eski kartlar görünmesin.
+            ClearChildren(collectionContainer); _collViews.Clear();
+            ClearChildren(deckContainer);       _deckViews.Clear();
             ShowHero(null);   // liste görünümünde hiçbir ırk seçili değil → hero portresi + frame GİZLİ
             SetError("");
 
