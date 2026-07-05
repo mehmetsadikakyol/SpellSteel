@@ -43,18 +43,18 @@ namespace ForgeOfMagic.MainMenu
         // MarketManager MarketPanel root'unda → gameObject.SetActive(false) tüm paneli kapatır; ShowMainMenu ana menüyü açar + gold'u tazeler.
         public void OnBackClicked()
         {
-            Debug.Log("[Market] OnBackClicked ÇAĞRILDI");
-            var mm = FindFirstObjectByType<MainMenuManager>();
-            Debug.Log($"[Market] MainMenuManager bulundu={mm != null}");
             gameObject.SetActive(false);
-            if (mm != null) mm.ShowMainMenu();
-            else if (mainMenuPanel) mainMenuPanel.SetActive(true);
+            FindFirstObjectByType<MainMenuManager>()?.ShowMainMenu();
         }
 
         // ── Market yükle ──────────────────────────────
         public void LoadMarket()
         {
             SetError("");
+            // Veri gelene kadar tüm slotları GİZLE — boş/placeholder prefab görünmesin (RenderSlots kart gelince açar).
+            if (slotViews != null)
+                foreach (var v in slotViews) if (v != null) v.gameObject.SetActive(false);
+
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetError("Log in to access the market."); return; }
 
