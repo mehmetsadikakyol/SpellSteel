@@ -33,13 +33,15 @@ namespace ForgeOfMagic.MainMenu
 
         void OnEnable()
         {
-            WireButton(closeButton, CloseToMenu);
+            WireButton(closeButton, OnBackClicked);
             WireButton(previewCloseButton, HidePreview);
             if (previewPanel) previewPanel.SetActive(false);
             LoadMarket();
         }
 
-        void CloseToMenu()
+        // Close butonuna bağla (Inspector'da butonun onClick'ine MarketManager → OnBackClicked; BattleMenuManager ile aynı).
+        // closeButton alanını bağladıysan OnEnable zaten otomatik bağlar; ikisi de olur.
+        public void OnBackClicked()
         {
             // Kapamayı MainMenuManager yapsın — marketPanel referansı onda; MarketManager panel root'unda
             // olmasa da doğru paneli kapatır + ShowMainMenu ile gold/bar tazelenir.
