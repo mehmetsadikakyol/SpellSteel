@@ -119,6 +119,7 @@ namespace ForgeOfMagic.MainMenu
             if (deckEditorView) deckEditorView.SetActive(false);
             if (deckListView)   deckListView.SetActive(true);
             else Debug.LogWarning("[DeckBuilder] deckListView referansı BOŞ — Inspector'da bağla.");
+            ShowHero(null);   // liste görünümünde hiçbir ırk seçili değil → hero portresi + frame GİZLİ
             SetError("");
 
             var token = Token;
@@ -189,11 +190,10 @@ namespace ForgeOfMagic.MainMenu
         }
 
         // Irkın hero portresini + frame'ini göster (sprite varsa ikisi görünür, yoksa ikisi gizli).
+        // race null/geçersizse (liste görünümü) hero portresi + frame GİZLİ; ırk seçiliyse ikisi görünür.
         void ShowHero(string race)
         {
             var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(race);
-            Debug.Log($"[DeckBuilder] ShowHero race='{race}' sprite={(s != null ? s.name : "NULL")} " +
-                      $"previewWired={heroPreviewImage != null} frameWired={heroFrameImage != null}");
             bool has = s != null;
             if (heroPreviewImage != null) { if (has) heroPreviewImage.sprite = s; heroPreviewImage.enabled = has; }
             if (heroFrameImage   != null) heroFrameImage.enabled = has;
