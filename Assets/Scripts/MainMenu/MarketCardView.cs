@@ -76,8 +76,13 @@ namespace ForgeOfMagic.MainMenu
             if (artButton)
             {
                 artButton.onClick.RemoveAllListeners();
-                artButton.onClick.AddListener(() => onPreview?.Invoke(_card));
+                artButton.onClick.AddListener(() =>
+                {
+                    Debug.Log($"[Market] artButton TIKLANDI card={_card?.name} onPreviewWired={onPreview != null}");
+                    onPreview?.Invoke(_card);
+                });
             }
+            else Debug.Log("[Market] artButton NULL (prefab'da bağlı değil)");
         }
 
         // available değilse (SOLD veya KAPASİTE DOLU): Buy butonu GİZLİ + art grayscale. Fiyat her zaman görünür.

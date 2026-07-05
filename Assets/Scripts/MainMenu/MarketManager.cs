@@ -107,6 +107,9 @@ namespace ForgeOfMagic.MainMenu
         void ShowPreview(MarketCard card)
         {
             UISoundManager.Instance?.PlayClick();
+            Debug.Log($"[Market] ShowPreview card={card?.name} previewCardWired={previewCard != null} " +
+                      $"sahneInstance={(previewCard != null && previewCard.gameObject.scene.IsValid())} " +
+                      $"panelWired={previewPanel != null}");
             if (previewCard == null || previewPanel == null) return;
             previewPanel.SetActive(true);
             previewCard.Setup(card, 0);
@@ -130,7 +133,7 @@ namespace ForgeOfMagic.MainMenu
             if (refreshTimerText != null)
             {
                 var ts = TimeSpan.FromMilliseconds(remaining);
-                refreshTimerText.text = $"Refreshes in {(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}";
+                refreshTimerText.text = $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}";
             }
         }
 
