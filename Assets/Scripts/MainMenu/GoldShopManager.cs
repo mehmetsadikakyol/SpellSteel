@@ -25,10 +25,13 @@ namespace ForgeOfMagic.MainMenu
         public GameObject      panel;          // gold shop paneli (başta KAPALI); boşsa bu GameObject kullanılır
         public Button          closeButton;
         public TextMeshProUGUI statusText;     // opsiyonel (durum/hata)
+        public GameObject      cardItemsPanel; // Buy Gold açılınca GİZLE, close'da geri GÖSTER (market kart paneli) — opsiyonel
 
-        [Header("Başarı mesajı (opsiyonel — checkout bitince popup)")]
-        public GameObject      successPanel;   // "Purchase successful" popup — başta KAPALI
+        [Header("Sonuç mesajı (opsiyonel — başarı VEYA iptal/hata popup)")]
+        public GameObject      successPanel;        // sonuç popup'ı (başarı/başarısız aynı panel) — başta KAPALI
         public TextMeshProUGUI successText;
+        public Button          successCloseButton;  // popup'ı kapat + gold'u tazele
+        public TextMeshProUGUI goldText;            // güncellenecek gold text (PlayerInfoBar'daki) — Inspector'da bağla
 
         [Header("Package slots — 3 (sırayla 500/1000/2500)")]
         public PackageSlot[] slots;
@@ -40,15 +43,28 @@ namespace ForgeOfMagic.MainMenu
 
         void OnEnable()
         {
-            if (!_wired) { WireButton(closeButton, Close); _wired = true; }
+            if (!_wired) { WireButton(closeButton, Close); WireButton(successCloseButton, CloseSuccess); _wired = true; }
             PaddleBridge.OnCheckoutCompleted += OnPurchased;
+            PaddleBridge.OnCheckoutFailed    += OnFailed;
             LoadPackages();
         }
-        void OnDisable() { PaddleBridge.OnCheckoutCompleted -= OnPurchased; }
+        void OnDisable()
+        {
+            PaddleBridge.OnCheckoutCompleted -= OnPurchased;
+            PaddleBridge.OnCheckoutFailed    -= OnFailed;
+        }
 
         // Market'teki "Buy Gold" butonunun onClick'ine bağla (Inspector).
-        public void Open()  { if (panel) panel.SetActive(true);  else gameObject.SetActive(true); }
-        public void Close() { if (panel) panel.SetActive(false); else gameObject.SetActive(false); }
+        public void Open()
+        {
+            if (cardItemsPanel) cardItemsPanel.SetActive(false);   // market kart panelini gizle
+            if (panel) panel.SetActive(true); else gameObject.SetActive(true);
+        }
+        public void Close()
+        {
+            if (panel) panel.SetActive(false); else gameObject.SetActive(false);
+            if (cardItemsPanel) cardItemsPanel.SetActive(true);    // market kart panelini geri göster
+        }
 
         void LoadPackages()
         {
@@ -110,17 +126,43 @@ namespace ForgeOfMagic.MainMenu
             UISoundManager.Instance?.PlayClick();
         }
 
-        // Gold webhook'la async eklenir → bakiyeyi birkaç kez tazele; sonunda başarı popup'ını gizle.
+        // checkout.closed (iptal) / checkout.error → aynı panelde "gerçekleşmedi" mesajı. Gold verilmez, refresh yok.
+        void OnFailed(string reason)
+        {
+            StopAllCoroutines();
+            string msg = reason == "error"
+                ? "Purchase not completed.\nAn error occurred."
+                : "Purchase not completed.";   // cancelled
+            if (successPanel != null) { successPanel.SetActive(true); if (successText) successText.text = msg; }
+            SetStatus(msg);
+        }
+
+        // Gold webhook'la async eklenir → bakiyeyi birkaç kez tazele. Popup auto-kapanmaz; kullanıcı close ile kapatır.
         IEnumerator RefreshGoldRepeated()
         {
             for (int i = 0; i < 3; i++)   // 0s / 2s / 4s
             {
-                FindFirstObjectByType<PlayerInfoBar>()?.Refresh();
-                var mkt = FindFirstObjectByType<MarketManager>();
-                if (mkt != null) mkt.LoadMarket();
+                RefreshGold();
                 yield return new WaitForSeconds(2f);
             }
-            if (successPanel != null) successPanel.SetActive(false);   // ~6s sonra popup'ı kapat
+        }
+
+        // Success popup'ının close butonu → popup'ı kapat + gold'u tazele.
+        public void CloseSuccess()
+        {
+            if (successPanel != null) successPanel.SetActive(false);
+            RefreshGold();
+        }
+
+        // Bağlı goldText'i (GetMe) + PlayerInfoBar + market'i güncel gold ile tazele.
+        void RefreshGold()
+        {
+            var token = Token;
+            if (!string.IsNullOrEmpty(token) && goldText != null)
+                ApiClient.Instance?.GetMe(token, resp => { if (resp?.user != null && goldText) goldText.text = resp.user.resources.ToString(); });
+            FindFirstObjectByType<PlayerInfoBar>()?.Refresh();
+            var mkt = FindFirstObjectByType<MarketManager>();
+            if (mkt != null) mkt.LoadMarket();
         }
 
         void SetStatus(string m) { if (statusText) statusText.text = m; }
