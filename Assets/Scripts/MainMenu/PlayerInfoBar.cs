@@ -39,6 +39,7 @@ namespace ForgeOfMagic.MainMenu
             ApiClient.Instance?.GetMe(token, resp =>
             {
                 if (resp == null || resp.user == null) return;
+                ForgeOfMagic.Core.PlayerSession.Instance?.SetUserId(resp.user.id);   // Paddle için userId backfill
                 if (goldText)  goldText.text  = resp.user.resources.ToString();     // gold
                 if (scoreText) scoreText.text = resp.user.rank_points.ToString();   // score
             });
