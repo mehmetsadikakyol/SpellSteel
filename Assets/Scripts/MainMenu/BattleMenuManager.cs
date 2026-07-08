@@ -38,8 +38,10 @@ namespace ForgeOfMagic.MainMenu
         [Range(0f, 1f)] public float heroVolume = 1f;   // ırk sesi volume — Inspector'dan ayarla
         // Ses klipleri HeroSpriteLibrary'de (Resources) — sprite'la aynı yerde, iki menü de oradan çalar.
 
-        [Header("Settings")]
-        public float matchmakingDelay = 45f;  // CPU ile eşleşme süresi (saniye)
+        [Header("Matchmaking")]
+        public float minMatchTime = 35f;            // rakip bulunamazsa CPU eşleşme MIN süresi (saniye)
+        public float maxMatchTime = 55f;            // CPU eşleşme MAX süresi (gerçek süre bu aralıkta random)
+        public int   estimatedDisplaySeconds = 45;  // ekranda gösterilen tahmini süre (sabit); 0'da durur, negatife düşmez
 
         static readonly Dictionary<string, string> RaceToHero = new()
         {
@@ -153,21 +155,26 @@ namespace ForgeOfMagic.MainMenu
 
             var heroId = RaceToHero.TryGetValue(_selectedRace, out var h) ? h : "hero_human_001";
 
+            // Rakip bulunamazsa CPU eşleşme süresi: min-max arası RANDOM (gerçek bekleme). Server'a iletilir.
+            int cpuDelay = UnityEngine.Random.Range((int)minMatchTime, (int)maxMatchTime + 1);
+
             // NetworkGameManager varsa server matchmaking kullan
             var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
             if (nwm != null)
             {
                 nwm.OnStatusChanged += OnNetworkStatus;
                 nwm.OnWaitTick      += OnWaitTick;
-                nwm.Connect(heroId, _selectedRace);
+                nwm.Connect(heroId, _selectedRace, cpuDelay);
                 if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
+                StopCountdown();
+                _countdownCo = StartCoroutine(DisplayCountdown());   // ekranda sabit 45'ten geri sayım (0'da durur)
             }
             else
             {
                 // Fallback: local CPU (editor test)
                 GameManager.PendingRace   = _selectedRace;
                 GameManager.PendingHeroId = heroId;
-                StartCoroutine(LocalCpuDelay());
+                StartCoroutine(LocalCpuDelay(cpuDelay));
             }
         }
 
@@ -177,6 +184,7 @@ namespace ForgeOfMagic.MainMenu
             if (status == "found")
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
                 if (estimatedTimeText)     estimatedTimeText.text     = "";
                 // GameScene NetworkGameManager tarafından yükleniyor
@@ -184,13 +192,14 @@ namespace ForgeOfMagic.MainMenu
             else if (status == "error")
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = "Connection error.";
             }
         }
 
         void OnWaitTick(int remaining)
         {
-            if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {remaining}s";
+            // Ekrandaki sayı artık client-side DisplayCountdown'dan (sabit 45→0 clamp). Server tick'i kullanılmıyor.
         }
 
         public void OnCancelClicked()
@@ -201,13 +210,37 @@ namespace ForgeOfMagic.MainMenu
             ShowRaceSelect();
         }
 
-        IEnumerator LocalCpuDelay()
+        Coroutine _countdownCo;
+
+        // Ekranda tahmini süre: sabit estimatedDisplaySeconds'tan (45) geri say, 0'da DUR (negatife düşme, eşleşene kadar 0 kalır).
+        IEnumerator DisplayCountdown()
+        {
+            int t = Mathf.Max(0, estimatedDisplaySeconds);
+            while (t > 0)
+            {
+                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {t}s";
+                yield return new WaitForSeconds(1f);
+                t--;
+            }
+            if (estimatedTimeText) estimatedTimeText.text = "Estimated wait: 0s";
+        }
+
+        void StopCountdown()
+        {
+            if (_countdownCo != null) { StopCoroutine(_countdownCo); _countdownCo = null; }
+        }
+
+        // Editor fallback (server yok): gerçek bekleme cpuDelay (random min-max); ekran sabit 45'ten 0'a sayar.
+        IEnumerator LocalCpuDelay(int cpuDelay)
         {
             if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
-            for (int i = (int)matchmakingDelay; i >= 0; i--)
+            float elapsed = 0f;
+            while (elapsed < cpuDelay)
             {
-                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {i}s";
+                int shown = Mathf.Max(0, estimatedDisplaySeconds - Mathf.FloorToInt(elapsed));   // 45→0 clamp
+                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {shown}s";
                 yield return new WaitForSeconds(1f);
+                elapsed += 1f;
             }
             if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
             if (estimatedTimeText)     estimatedTimeText.text     = "";
