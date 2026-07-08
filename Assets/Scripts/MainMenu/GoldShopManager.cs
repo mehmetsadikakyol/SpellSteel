@@ -116,7 +116,7 @@ namespace ForgeOfMagic.MainMenu
         // Belirgin başarı geri bildirimi — panel varsa popup, yoksa statusText. +X Gold gösterir.
         void ShowSuccess(int gold)
         {
-            string msg = gold > 0 ? $"Purchase successful!\n+{gold} Gold added 🎉" : "Purchase successful! 🎉";
+            string msg = gold > 0 ? $"Purchase successful!\n+{gold} Gold added." : "Purchase successful!";
             if (successPanel != null)
             {
                 successPanel.SetActive(true);
