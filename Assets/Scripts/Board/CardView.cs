@@ -198,9 +198,9 @@ namespace ForgeOfMagic.Board
             if (bc?.audioSource != null && bc.cardSelectClip != null)
                 bc.audioSource.PlayOneShot(bc.cardSelectClip);
 
-            // Scale-up + aynı anda sabit X'e kay (board'u kapatmasın); Y korunur. Deselect'te orijinaline döner.
+            // Scale-up + aynı anda sabit X'e kay + Y offset (board'u kapatmasın). Deselect'te orijinaline döner.
             if (!_posStored) { _origAnchoredPos = _rt.anchoredPosition; _posStored = true; }
-            AnimateScalePos(new Vector3(1.8f, 1.8f, 1f), new Vector2(selectedX, _origAnchoredPos.y));
+            AnimateScalePos(new Vector3(1.8f, 1.8f, 1f), new Vector2(selectedX, _origAnchoredPos.y + selectedY));
             _currentSelected = this;
             minionFrameShadow?.SetActive(false);
 
@@ -267,7 +267,8 @@ namespace ForgeOfMagic.Board
 
         // ── Seçilince kayma (scale-up + pozisyon birlikte animasyon) ──
         [Header("Seçilince pozisyon (board'u kapatmasın)")]
-        public float selectedX = -450f;   // seçili kart bu SABİT X'e gider (tüm kartlar aynı); Y korunur. Inspector'dan tune et.
+        public float selectedX = -450f;   // seçili kart bu SABİT X'e gider (tüm kartlar aynı). Inspector'dan tune et.
+        public float selectedY = 0f;      // orijinal Y'ye OFFSET (0 = mevcut Y'de kal; +yukarı / −aşağı ince ayar). Inspector'dan tune et.
         Vector2 _origAnchoredPos;
         bool    _posStored;
 
