@@ -345,7 +345,9 @@ namespace ForgeOfMagic.Board
                 EnqueueAnim(CastPlayerSpell(selCard, t));
                 return;
             }
-            if (selCard?.IsDamageSpell == true) return;
+            // Seçili herhangi bir SPELL (yukarıda SpellHitsEnemyHero zaten cast edildi) → hero'ya çarpmayan büyü,
+            // AttackTarget("hero")'a düşmesin (Cursed Flames gibi debuff/friendly büyülerde "no selected minion" hatası olurdu).
+            if (selCard?.CardType == CardType.Spell) return;
 
             if (GameManager.Instance?.HasMinionSelection() == true)
             {
