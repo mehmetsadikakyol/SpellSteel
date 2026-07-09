@@ -223,7 +223,7 @@ namespace ForgeOfMagic.Board
         public void Deselect()
         {
             GameManager.Instance?.ClearHandSelection();
-            transform.SetSiblingIndex(_originalSiblingIndex);
+            // sibling'i BURADA restore ETME — kart yerine yerleşene kadar üstte kalsın; DeselectVisual animasyon bitince restore eder.
             var bc = BoardController.Instance;
             if (bc?.audioSource != null && bc.cardSelectClip != null)
                 bc.audioSource.PlayOneShot(bc.cardSelectClip);
@@ -273,18 +273,20 @@ namespace ForgeOfMagic.Board
         Vector2 _origAnchoredPos;
         bool    _posStored;
 
-        void DeselectVisual()   // scale-down + orijinal pozisyona geri dön
+        void DeselectVisual()   // scale-down + orijinal pozisyona dön; ANİMASYON BİTİNCE sibling'i restore et (yerleşene kadar ÜSTTE kalır)
         {
-            AnimateScalePos(Vector3.one, _posStored ? _origAnchoredPos : _rt.anchoredPosition);
+            int restoreIdx = _originalSiblingIndex;
+            AnimateScalePos(Vector3.one, _posStored ? _origAnchoredPos : _rt.anchoredPosition,
+                            () => transform.SetSiblingIndex(restoreIdx));
         }
 
-        void AnimateScalePos(Vector3 targetScale, Vector2 targetPos)
+        void AnimateScalePos(Vector3 targetScale, Vector2 targetPos, System.Action onComplete = null)
         {
             StopAllCoroutines();
-            StartCoroutine(ScalePosRoutine(targetScale, targetPos));
+            StartCoroutine(ScalePosRoutine(targetScale, targetPos, onComplete));
         }
 
-        System.Collections.IEnumerator ScalePosRoutine(Vector3 targetScale, Vector2 targetPos)
+        System.Collections.IEnumerator ScalePosRoutine(Vector3 targetScale, Vector2 targetPos, System.Action onComplete)
         {
             Vector3 fromScale = _rt.localScale;
             Vector2 fromPos   = _rt.anchoredPosition;
@@ -300,6 +302,7 @@ namespace ForgeOfMagic.Board
             }
             _rt.localScale       = targetScale;
             _rt.anchoredPosition = targetPos;
+            onComplete?.Invoke();   // deselect'te: sibling'i burada restore et (kart yerine oturunca), önce değil
         }
     }
 }
