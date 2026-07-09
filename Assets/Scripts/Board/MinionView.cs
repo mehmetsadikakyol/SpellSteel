@@ -206,8 +206,8 @@ namespace ForgeOfMagic.Board
                 return;
             }
 
-            // Damage spell seçiliyse: sadece minyonları hedef alan spell'lerde çalışır
-            if (selCard?.SpellHitsEnemyMinions == true)
+            // Tüm düşman minyonları hedef alan büyü (AoE hasar VEYA AoE atak-debuff, ör. Cursed Flames) → düşman minyona tıklanınca cast
+            if (selCard?.TargetsAllEnemyMinions == true)
             {
                 if (!IsOpponentShadow)
                 {

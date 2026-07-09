@@ -150,7 +150,7 @@ namespace ForgeOfMagic.Board
             // animateScaleDown=false: kartı yere oynarken küçültme animasyonu OYNATMA — kart
             // selected ölçeğinde (1.8) kalsın, PlayMinionCardAnimation onu gizleyip aynı pozisyon/
             // ölçekteki uçan kartla değiştirsin (deselect "geri zıplama" hissi olmasın).
-            if (animateScaleDown) _currentSelected.AnimateScale(Vector3.one);
+            if (animateScaleDown) _currentSelected.DeselectVisual();   // scale-down + pozisyonu geri al
             _currentSelected._saberSimple?.SetActive(false);
             _currentSelected = null;
         }
@@ -198,7 +198,9 @@ namespace ForgeOfMagic.Board
             if (bc?.audioSource != null && bc.cardSelectClip != null)
                 bc.audioSource.PlayOneShot(bc.cardSelectClip);
 
-            AnimateScale(new Vector3(1.8f, 1.8f, 1f));
+            // Scale-up + aynı anda sabit X'e kay (board'u kapatmasın); Y korunur. Deselect'te orijinaline döner.
+            if (!_posStored) { _origAnchoredPos = _rt.anchoredPosition; _posStored = true; }
+            AnimateScalePos(new Vector3(1.8f, 1.8f, 1f), new Vector2(selectedX, _origAnchoredPos.y));
             _currentSelected = this;
             minionFrameShadow?.SetActive(false);
 
@@ -225,7 +227,7 @@ namespace ForgeOfMagic.Board
             var bc = BoardController.Instance;
             if (bc?.audioSource != null && bc.cardSelectClip != null)
                 bc.audioSource.PlayOneShot(bc.cardSelectClip);
-            AnimateScale(Vector3.one);
+            DeselectVisual();   // scale-down + pozisyonu geri al (sağa kayıp yerine gelir)
             _saberSimple?.SetActive(false);
             minionFrameShadow?.SetActive(true);
             if (_currentSelected == this) _currentSelected = null;
@@ -261,6 +263,41 @@ namespace ForgeOfMagic.Board
             }
 
             _rt.localScale = target;
+        }
+
+        // ── Seçilince kayma (scale-up + pozisyon birlikte animasyon) ──
+        [Header("Seçilince pozisyon (board'u kapatmasın)")]
+        public float selectedX = -450f;   // seçili kart bu SABİT X'e gider (tüm kartlar aynı); Y korunur. Inspector'dan tune et.
+        Vector2 _origAnchoredPos;
+        bool    _posStored;
+
+        void DeselectVisual()   // scale-down + orijinal pozisyona geri dön
+        {
+            AnimateScalePos(Vector3.one, _posStored ? _origAnchoredPos : _rt.anchoredPosition);
+        }
+
+        void AnimateScalePos(Vector3 targetScale, Vector2 targetPos)
+        {
+            StopAllCoroutines();
+            StartCoroutine(ScalePosRoutine(targetScale, targetPos));
+        }
+
+        System.Collections.IEnumerator ScalePosRoutine(Vector3 targetScale, Vector2 targetPos)
+        {
+            Vector3 fromScale = _rt.localScale;
+            Vector2 fromPos   = _rt.anchoredPosition;
+            float elapsed = 0f, duration = 0.35f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / duration);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                _rt.localScale       = Vector3.LerpUnclamped(fromScale, targetScale, ease);
+                _rt.anchoredPosition = Vector2.LerpUnclamped(fromPos, targetPos, ease);
+                yield return null;
+            }
+            _rt.localScale       = targetScale;
+            _rt.anchoredPosition = targetPos;
         }
     }
 }

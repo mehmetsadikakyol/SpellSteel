@@ -241,6 +241,7 @@ namespace ForgeOfMagic.Board
             StartBgMusic();
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
+            GameManager.Instance.OnNotEnoughMana    += OnNotEnoughManaHandler;
             endTurnButton.AddClickListener(() =>
             {
                 if (_gameOverPanelShown) return;  // oyun bitti → end-turn yok (savunma amaçlı)
@@ -276,7 +277,19 @@ namespace ForgeOfMagic.Board
             {
                 GameManager.Instance.OnSnapshotChanged  -= Refresh;
                 GameManager.Instance.OnSelectionChanged -= OnSelectionChangedHandler;
+                GameManager.Instance.OnNotEnoughMana    -= OnNotEnoughManaHandler;
             }
+        }
+
+        // Mana yetersizken kart oynanmaya çalışılınca (GameManager.OnNotEnoughMana) → player ırkının "not enough mana" sesi.
+        void OnNotEnoughManaHandler()
+        {
+            var heroId = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.id;
+            if (string.IsNullOrEmpty(heroId)) return;
+            var parts = heroId.Split('_');
+            var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
+            var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.NotEnoughManaVoiceForRace(race);
+            if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
         }
 
         void OnSelectionChangedHandler()
@@ -326,6 +339,7 @@ namespace ForgeOfMagic.Board
             var selCard = GameManager.Instance?.GetSelectedHandCard();
             if (selCard?.SpellHitsEnemyHero == true)
             {
+                if (!GameManager.Instance.CanAffordSelected()) { OnNotEnoughManaHandler(); return; }
                 var rt = opponentHeroView?.GetComponent<RectTransform>();
                 Vector3 t = rt != null ? rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0)) : Vector3.zero;
                 EnqueueAnim(CastPlayerSpell(selCard, t));
@@ -358,6 +372,7 @@ namespace ForgeOfMagic.Board
             var selCard = GameManager.Instance?.GetSelectedHandCard();
             if (selCard?.IsFriendlySpell == true)
             {
+                if (!GameManager.Instance.CanAffordSelected()) { OnNotEnoughManaHandler(); return; }
                 var rt = playerHeroView?.GetComponent<RectTransform>();
                 Vector3 t = rt != null ? rt.TransformPoint(new Vector3(rt.rect.center.x, rt.rect.center.y, 0)) : Vector3.zero;
                 EnqueueAnim(CastPlayerSpell(selCard, t));
@@ -368,6 +383,7 @@ namespace ForgeOfMagic.Board
         public void TriggerPlayerSpellCast(CardData card, Vector3 targetWorld, string targetMinionId = null)
         {
             if (IsInputLocked) return;
+            if (GameManager.Instance != null && !GameManager.Instance.CanAffordSelected()) { OnNotEnoughManaHandler(); return; }
             EnqueueAnim(CastPlayerSpell(card, targetWorld, targetMinionId));
         }
 
@@ -377,6 +393,8 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
+            // Mana yetmezse: deselect ETME, oynatma — sadece "not enough mana" sesi; kart SEÇİLİ kalır.
+            if (!gm.CanAffordSelected()) { OnNotEnoughManaHandler(); return; }
             _pendingPlayHandIndex  = gm.GetSelectedHandIndexValue();
             _pendingPlayStartWorld = CardView.GetCurrentSelectedWorldCenter();
             _pendingPlayAnimation  = true;
@@ -1344,7 +1362,7 @@ namespace ForgeOfMagic.Board
             bool handMinionReady         = hasHand && selCard?.CardType == CardType.Minion;
             bool handFriendlySpell       = hasHand && (selCard?.IsFriendlySpell          == true);
             bool handHitsEnemyHero       = hasHand && (selCard?.SpellHitsEnemyHero       == true);
-            bool handHitsEnemyMinions    = hasHand && (selCard?.SpellHitsEnemyMinions    == true);
+            bool handHitsEnemyMinions    = hasHand && (selCard?.TargetsAllEnemyMinions   == true);   // AoE hasar VEYA AoE debuff → düşman minyonlar kırmızı
             bool handTargetsEnemyMinion  = hasHand && (selCard?.RequiresEnemyMinionTarget == true);
 
             // Player tarafını karart: minyon saldırı seçimi varsa

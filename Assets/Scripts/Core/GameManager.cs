@@ -16,6 +16,7 @@ namespace ForgeOfMagic.Core
         // ── Events (UI'lar bunlara subscribe olur) ───────
         public event Action<GameSnapshot> OnSnapshotChanged;
         public event Action               OnSelectionChanged;
+        public event Action               OnNotEnoughMana;   // Play denendi ama mana yetmedi → UI "not enough mana" hero sesi çalar
         public event Action<string>       OnError;
 
         // ── State ────────────────────────────────────────
@@ -146,7 +147,7 @@ namespace ForgeOfMagic.Core
                 if (snap?.Active != "player") return;
                 if (index < 0 || index >= snap.Player?.Hand?.Count) return;
                 var card = snap.Player.Hand[index];
-                if (snap.Player.Mana < card.mana_cost) return;
+                // Mana kontrolü ARTIK seçimde değil — kart seçilebilir; oynanınca (Play) mana yetmezse reddedilir + ses çalar.
                 if (card.CardType == Cards.CardType.Minion && snap.Player.Board?.Count >= 7) return;
                 _selectedHandIndex = index.ToString();
                 _selectedMinionId  = null;
@@ -184,11 +185,23 @@ namespace ForgeOfMagic.Core
             else { ClearSelection(); }
         }
 
+        // Seçili kartın manası yetiyor mu (network snapshot). UI, deselect'ten ÖNCE bunu kontrol eder.
+        public bool CanAffordSelected()
+        {
+            var snap = CurrentSnapshot;
+            var card = GetSelectedHandCard();
+            if (snap?.Player == null || card == null) return false;
+            return snap.Player.Mana >= card.mana_cost;
+        }
+
         public void PlaySelectedCard()
         {
             if (_selectedHandIndex == null) return;
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex)); ClearSelection(); return; }
+            {
+                if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex)); ClearSelection(); return;
+            }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex));
             ClearSelection(); Publish(snap);
         }
@@ -197,7 +210,10 @@ namespace ForgeOfMagic.Core
         {
             if (_selectedHandIndex == null) return;
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex), targetId); ClearSelection(); return; }
+            {
+                if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex), targetId); ClearSelection(); return;
+            }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex), targetId);
             ClearSelection(); Publish(snap);
         }

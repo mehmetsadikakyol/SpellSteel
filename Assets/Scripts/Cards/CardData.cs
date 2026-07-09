@@ -76,11 +76,16 @@ namespace ForgeOfMagic.Cards
         // Spell targeting helpers — hedef bazlı
         public bool IsDamageSpell              => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "damage");
         public bool RequiresEnemyMinionTarget  => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "debuff_attack" && a.target == "enemy_minion");
-        public bool IsFriendlySpell            => CardType == CardType.Spell && !IsDamageSpell && !RequiresEnemyMinionTarget;
+        // Tüm düşman minyonlara AoE atak-debuff (ör. Cursed Flames: debuff_attack + all_enemies) — TEK hedef değil.
+        public bool DebuffsAllEnemyMinions     => CardType == CardType.Spell && special_abilities.Exists(a => a.type == "debuff_attack" && a.target == "all_enemies");
+        // Friendly = damage DEĞİL + tek-hedef-debuff DEĞİL + AoE-düşman-debuff DEĞİL (yoksa Cursed Flames yanlışlıkla friendly sayılırdı).
+        public bool IsFriendlySpell            => CardType == CardType.Spell && !IsDamageSpell && !RequiresEnemyMinionTarget && !DebuffsAllEnemyMinions;
         // Büyü rakip heroya çarpıyor mu? (enemy_hero veya all_enemies_and_hero)
         public bool SpellHitsEnemyHero   => IsDamageSpell && special_abilities.Exists(a => a.type == "damage" && (a.target == "enemy_hero" || a.target == "all_enemies_and_hero"));
         // Büyü rakip minyonlara çarpıyor mu? (all_enemies veya all_enemies_and_hero)
         public bool SpellHitsEnemyMinions => IsDamageSpell && special_abilities.Exists(a => a.type == "damage" && (a.target == "all_enemies" || a.target == "all_enemies_and_hero"));
+        // Tüm düşman minyonları hedef alan büyü (AoE hasar VEYA AoE atak-debuff) → herhangi bir düşman minyona tıklanarak cast, hepsi KIRMIZI glow.
+        public bool TargetsAllEnemyMinions => SpellHitsEnemyMinions || DebuffsAllEnemyMinions;
 
         // Her deck kartı için bağımsız bir kopya — buff/nerf izolasyonu için
         public CardData Clone()
