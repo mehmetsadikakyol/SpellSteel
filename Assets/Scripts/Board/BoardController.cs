@@ -155,6 +155,10 @@ namespace ForgeOfMagic.Board
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
         int       _pendingPlayHandIndex   = -1;
+        // Player büyü cast'i çalışırken TRUE → ana Refresh handler'ı player board'u HARD refresh ETMEZ
+        // (badge'leri CastPlayerSpell gösterip SONRA board'u kendi yeniler; anim-önce-stat). Minyon oynamadaki
+        // _pendingPlayAnimation ile aynı deferral mantığı — spell'de eksikti, buff badge'i erken siliniyordu.
+        bool      _pendingSpellAnimation  = false;
         // Player hero power deferral: damage hero power'da badge → 0.5s → ölüm/HP (anim-önce-stat);
         // buff hero power'da refresh → diff badge. armor/heal/summon/hero-damage instant kalır.
         bool      _pendingHeroPowerAnim   = false;
@@ -1757,6 +1761,10 @@ namespace ForgeOfMagic.Board
             _pendingPlayAnimation  = false;
             bool playingHeroPowerAnim = _pendingHeroPowerAnim;
             _pendingHeroPowerAnim     = false;
+            // Player büyü cast'i: board refresh'i CastPlayerSpell'e ertele (badge → SONRA stat). Opponent tarafı
+            // zaten opponentAnimBusy ile erteleniyor; player board (buff hedefi) burada kilitlenmezse erken silinirdi.
+            bool playingSpellAnim  = _pendingSpellAnimation;
+            _pendingSpellAnimation = false;
 
             // Turn-handoff (oyuncu tur-başı: active=player, opponent event yok) ama anim kuyruğu DOLU
             // (CPU step'leri / önceki opponent aksiyonları hâlâ oynuyor) → çekme + board refresh + kilit-açma +
@@ -1811,7 +1819,7 @@ namespace ForgeOfMagic.Board
             // TEK-SAHİPLİK: opponent-action snapshot'ları (hasOpponentTurnAnim) board'u KUYRUK üzerinden günceller
             // (PlayOpponentTurnAnimations). Bu yol (immediate/pending player refresh) onlara DOKUNMAZ — yoksa
             // _pendingBoardRefreshSnap saldırı-sonu HARD refresh ile CPU minyonunu kuyruktan ÖNCE ışınlardı.
-            if (!playingMinionAnim && !playingHeroPowerAnim && !deferTurnStart && !hasOpponentTurnAnim)
+            if (!playingMinionAnim && !playingHeroPowerAnim && !deferTurnStart && !hasOpponentTurnAnim && !playingSpellAnim)
             {
                 if (_attackAnimating)
                     _pendingBoardRefreshSnap = snap; // animasyon bitince refresh edilecek
@@ -2022,7 +2030,10 @@ namespace ForgeOfMagic.Board
             flyGO.transform.position = targetWorld;
             PlaySpellSound(card);
 
-            // Büyüyü uygula (Refresh → hand yeniden kurulur)
+            // Büyüyü uygula (Refresh → hand yeniden kurulur). Ana Refresh handler'ı bu snapshot'ta player
+            // board'u HARD refresh ETMESİN diye flag'i set et — badge'ler aşağıda gösterilip SONRA board bu
+            // coroutine tarafından yenilenir (2064+). Aksi halde RefreshPlayerBoard buff badge'lerini erken siler.
+            _pendingSpellAnimation = true;
             if (targetMinionId != null)
                 gm.PlaySelectedCardWithTarget(targetMinionId);
             else
@@ -3963,7 +3974,12 @@ namespace ForgeOfMagic.Board
         void RefreshOpponentBoardStatsOnly(GameSnapshot snap)
         {
             AnimDiag($"RefreshOpponentBoardStatsOnly (silmez, sadece stat) preAtk=[{Ids(snap.OpponentBoardBeforeAttacks)}]");
-            var preAttack = snap.OpponentBoardBeforeAttacks ?? snap.Opponent.Board;
+            // KRİTİK: kart-oynama snapshot'ında server OpponentBoardBeforeAttacks'i BOŞ liste yapar (saldırı yok).
+            // Boş liste null DEĞİL → '?? snap.Opponent.Board' TETİKLENMEZ ve hiçbir minyon güncellenmezdi.
+            // Sonuç: warcry hasarı (ör. Salamander → random enemy minion) badge gösterip HP'yi yansıtmıyordu
+            // (stat ancak sonraki tur full refresh'te düşüyordu). Boşsa canlı board'a düş — o zaten hasarı içerir.
+            var preAttack = (snap.OpponentBoardBeforeAttacks != null && snap.OpponentBoardBeforeAttacks.Count > 0)
+                ? snap.OpponentBoardBeforeAttacks : snap.Opponent.Board;
             foreach (Transform child in opponentBoardZone)
             {
                 var mv = child.GetComponent<MinionView>();
