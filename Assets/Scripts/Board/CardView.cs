@@ -269,6 +269,7 @@ namespace ForgeOfMagic.Board
         [Header("Seçilince pozisyon (board'u kapatmasın)")]
         public float selectedX = -450f;   // seçili kart bu SABİT X'e gider (tüm kartlar aynı). Inspector'dan tune et.
         public float selectedY = 0f;      // orijinal Y'ye OFFSET (0 = mevcut Y'de kal; +yukarı / −aşağı ince ayar). Inspector'dan tune et.
+        public float selectDuration = 0.35f;   // select/deselect (scale + pozisyon) animasyon süresi (s). Büyüt = yavaşlar.
         Vector2 _origAnchoredPos;
         bool    _posStored;
 
@@ -287,7 +288,7 @@ namespace ForgeOfMagic.Board
         {
             Vector3 fromScale = _rt.localScale;
             Vector2 fromPos   = _rt.anchoredPosition;
-            float elapsed = 0f, duration = 0.35f;
+            float elapsed = 0f, duration = Mathf.Max(0.01f, selectDuration);
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
