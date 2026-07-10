@@ -53,12 +53,22 @@ namespace ForgeOfMagic.MainMenu
             { "inferno", "hero_inferno_001" },
         };
 
-        string _selectedRace = "human";
+        // static → menüden çıkıp tekrar girince son seçili ırk KORUNUR (ilk açılışta "human").
+        static string _selectedRace = "human";
 
         void OnEnable()
         {
             ShowRaceSelect();
-            SelectRace("human", false);   // menü açılışında ses ÇALMA (sadece kullanıcı ırk seçince)
+            // Son seçili ırkı geri getir. Menü açılışında ses ÇALMA (playVoice=false) — sadece kullanıcı
+            // ırk butonuna basınca çalsın. Böylece görsel seçim ile ses her zaman AYNI ırkta olur.
+            SelectRace(_selectedRace, false);
+        }
+
+        void OnDisable()
+        {
+            // Menüden çıkarken çalan hero sesini durdur. Yoksa GO tekrar aktifleşince Unity o sesi devam
+            // ettiriyor → eski ırkın sesi yeni görselle çelişiyordu ("human seçili ama nature sesi").
+            if (voiceSource != null) voiceSource.Stop();
         }
 
         void ShowRaceSelect()
