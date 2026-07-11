@@ -124,6 +124,9 @@ namespace ForgeOfMagic.MainMenu
             // Veri gelene kadar tüm slotları GİZLE — boş/placeholder prefab görünmesin (RenderSlots kart gelince açar).
             if (slotViews != null)
                 foreach (var v in slotViews) if (v != null) v.gameObject.SetActive(false);
+            // Verify butonunu da veri gelene kadar GİZLE → doğrulanmış kullanıcı butonu HİÇ görmesin (flash yok).
+            // GetMarket cevabında SADECE doğrulanmamış + pending-değil ise geri açılır.
+            if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);
 
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetError("Log in to access the market."); return; }
