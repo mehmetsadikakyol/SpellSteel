@@ -111,6 +111,10 @@ namespace ForgeOfMagic.Board
         public GameObject cardPrefab;
         public GameObject minionPrefab;
 
+        [Header("Kart Önizleme (minion basılı-tut → soldaki büyük kart)")]
+        public float   cardPreviewScale  = 2.4f;                    // önizleme kartı ölçeği. Inspector'dan tune et.
+        public Vector2 cardPreviewOffset = new Vector2(-550f, 0f);  // MERKEZE göre konum (sol = negatif x). Anchor 0.5,0.5 → mobil/desktop AYNI yer.
+
         [Header("Mulligan")]
         public GameObject      mulliganPanel;
         public Transform       mulliganCardZone;

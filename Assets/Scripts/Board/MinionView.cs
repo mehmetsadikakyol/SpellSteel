@@ -300,13 +300,16 @@ namespace ForgeOfMagic.Board
             var hl    = bc.handLayout;
             float w   = hl != null ? hl.cardWidth  : 180f;
             float h   = hl != null ? hl.cardHeight : 270f;
-            float s   = 2.0f;
+            float s   = bc.cardPreviewScale;
             var rt    = _cardPreview.GetComponent<RectTransform>();
             rt.sizeDelta        = new Vector2(w, h);
             rt.pivot            = new Vector2(0.5f, 0.5f);
-            rt.anchorMin        = new Vector2(0f, 0.5f);
-            rt.anchorMax        = new Vector2(0f, 0.5f);
-            rt.anchoredPosition = new Vector2(250f, 0f);
+            // MERKEZ anchor → Expand scaler'da canvas genişliği ekran oranına göre değişse bile önizleme
+            // board'a göre AYNI yerde kalır. Eskiden sol-kenar anchor'lıydı (0, 0.5) + x=250 → "sol kenardan
+            // 250px" mobil/desktop'ta board'a göre farklı yerdeydi (kullanıcı bunu fark etti).
+            rt.anchorMin        = new Vector2(0.5f, 0.5f);
+            rt.anchorMax        = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = bc.cardPreviewOffset;
             rt.localScale       = new Vector3(s, s, 1f);
 
             bc.SetFullScreenDim(0.45f);
