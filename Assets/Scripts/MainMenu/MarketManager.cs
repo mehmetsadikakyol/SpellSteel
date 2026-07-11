@@ -72,14 +72,18 @@ namespace ForgeOfMagic.MainMenu
             SetError("");
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetError("Log in first."); return; }
+            // Basar basmaz gizle — cevabı BEKLEME (kullanıcı iki kez basmasın / anında geri bildirim).
+            if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);
             ApiClient.Instance.SendActivationEmail(token,
                 () => {
                     SetError("Verification email sent! Open the link in your inbox to get +500 gold.");
-                    if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);   // token pending → tekrar mail atma
                     _awaitingActivation = true;
                     StartActivationPoll();   // oyun AÇIK kaldıkça aktivasyonu yakala → dialog
                 },
-                err => SetError(ParseError(err)));
+                err => {
+                    SetError(ParseError(err));
+                    if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(true);   // hata → butonu geri getir (tekrar denesin)
+                });
         }
 
         // Oyun AÇIK + Verify'a basılmış iken aktivasyonu bekle. Kullanıcı maildeki linke tıklayınca is_email_verified
