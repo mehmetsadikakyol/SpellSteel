@@ -24,6 +24,7 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("Email doğrulama (+500 gold)")]
         public Button          verifyEmailButton;   // basınca doğrulama maili gönderir; zaten doğrulanmışsa gizlenir
+        public GameObject      activationDialog;    // doğrulama OYUN AÇIKKEN tamamlanınca gösterilir (UI'ı SEN ekle, kapalı başlat)
 
         [Header("Preview (opsiyonel — art'a tıklayınca)")]
         public GameObject previewPanel;
@@ -34,13 +35,25 @@ namespace ForgeOfMagic.MainMenu
         MarketResponse _market;
         string Token => PlayerSession.Instance?.Token;
 
+        // Verify'a basıldıysa TRUE; oyun AÇIK kalırken kullanıcı maildeki linke tıklayınca poll yakalayıp dialog gösterir.
+        // static → market kapanıp açılınca korunur; oyun tamamen kapanınca (sayfa reload) sıfırlanır → kapalı oyunda dialog YOK (istenen).
+        static bool _awaitingActivation;
+        Coroutine   _activationPoll;
+
         void OnEnable()
         {
             WireButton(closeButton, OnBackClicked);
             WireButton(previewCloseButton, HidePreview);
             WireButton(verifyEmailButton, OnVerifyEmailClicked);
             if (previewPanel) previewPanel.SetActive(false);
+            if (activationDialog) activationDialog.SetActive(false);
             LoadMarket();
+            if (_awaitingActivation) StartActivationPoll();   // Verify'a basılmıştı, hâlâ bekliyoruz → poll'a devam
+        }
+
+        void OnDisable()
+        {
+            _activationPoll = null;   // Unity coroutine'i disable'da durdurur; ref'i temizle ki tekrar açılınca başlayabilsin
         }
 
         // Close butonuna bağla — BattleMenuManager.OnBackClicked ile BİREBİR aynı.
@@ -63,8 +76,45 @@ namespace ForgeOfMagic.MainMenu
                 () => {
                     SetError("Verification email sent! Open the link in your inbox to get +500 gold.");
                     if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);   // token pending → tekrar mail atma
+                    _awaitingActivation = true;
+                    StartActivationPoll();   // oyun AÇIK kaldıkça aktivasyonu yakala → dialog
                 },
                 err => SetError(ParseError(err)));
+        }
+
+        // Oyun AÇIK + Verify'a basılmış iken aktivasyonu bekle. Kullanıcı maildeki linke tıklayınca is_email_verified
+        // TRUE olur → dialog + gold tazele. Oyun kapalıysa poll çalışmaz → kullanıcı bir şey görmez (istenen davranış).
+        void StartActivationPoll()
+        {
+            if (_activationPoll == null && isActiveAndEnabled)
+                _activationPoll = StartCoroutine(ActivationPollRoutine());
+        }
+
+        System.Collections.IEnumerator ActivationPollRoutine()
+        {
+            while (_awaitingActivation)
+            {
+                yield return new WaitForSeconds(4f);
+                var token = Token;
+                if (string.IsNullOrEmpty(token)) break;
+                ApiClient.Instance.GetMe(token, me =>
+                {
+                    if (me?.user != null && me.user.is_email_verified)
+                        OnActivationDetected(me.user.resources);
+                }, _ => { });
+            }
+            _activationPoll = null;
+        }
+
+        // Doğrulama tamamlandı (oyun açıkken) → dialog göster + gold tazele + Verify butonunu gizle. Tek sefer.
+        void OnActivationDetected(int newGold)
+        {
+            if (!_awaitingActivation) return;
+            _awaitingActivation = false;
+            if (activationDialog)  activationDialog.SetActive(true);   // "Email Verified! +500 Gold" — UI'ı SEN kur (OK butonu → SetActive(false))
+            if (goldText)          goldText.text = newGold.ToString();
+            if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);
+            SetError("");
         }
 
         // ── Market yükle ──────────────────────────────
@@ -85,6 +135,8 @@ namespace ForgeOfMagic.MainMenu
                 if (goldText) goldText.text = m.gold.ToString();
                 // Buton yalnızca: doğrulanmamış VE bekleyen geçerli token yok → görünür (token bitene kadar spam engeli).
                 if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!m.is_email_verified && !m.activation_pending);
+                // Verify'a basmıştık ve bu arada doğrulanmış (ör. market kapalıyken link'e tıklandı, şimdi açıldı) → dialog
+                if (_awaitingActivation && m.is_email_verified) OnActivationDetected(m.gold);
                 RenderSlots();
             }, err => SetError("Failed to load market: " + err));
         }
