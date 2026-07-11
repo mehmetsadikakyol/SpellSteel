@@ -22,6 +22,9 @@ namespace ForgeOfMagic.MainMenu
         public Button          closeButton;        // market → ana menü
         public GameObject      mainMenuPanel;
 
+        [Header("Email doğrulama (+500 gold)")]
+        public Button          verifyEmailButton;   // basınca doğrulama maili gönderir; zaten doğrulanmışsa gizlenir
+
         [Header("Preview (opsiyonel — art'a tıklayınca)")]
         public GameObject previewPanel;
         public CardView   previewCard;
@@ -35,6 +38,7 @@ namespace ForgeOfMagic.MainMenu
         {
             WireButton(closeButton, OnBackClicked);
             WireButton(previewCloseButton, HidePreview);
+            WireButton(verifyEmailButton, OnVerifyEmailClicked);
             if (previewPanel) previewPanel.SetActive(false);
             LoadMarket();
         }
@@ -45,6 +49,19 @@ namespace ForgeOfMagic.MainMenu
         {
             gameObject.SetActive(false);
             FindFirstObjectByType<MainMenuManager>()?.ShowMainMenu();
+        }
+
+        // ── Email doğrulama (+500 gold) ───────────────
+        // Butona basınca sunucu aktivasyon linki maille; kullanıcı link'e tıklayınca is_email_verified=TRUE olup
+        // +500 gold alır (server, idempotent). Doğrulama sonrası markete dönünce LoadMarket butonu gizler + gold'u tazeler.
+        void OnVerifyEmailClicked()
+        {
+            SetError("");
+            var token = Token;
+            if (string.IsNullOrEmpty(token)) { SetError("Log in first."); return; }
+            ApiClient.Instance.SendActivationEmail(token,
+                () => SetError("Verification email sent! Open the link in your inbox to get +500 gold."),
+                err => SetError(ParseError(err)));
         }
 
         // ── Market yükle ──────────────────────────────
@@ -63,6 +80,7 @@ namespace ForgeOfMagic.MainMenu
                 _market = m;
                 _nextRefreshMs = m.nextRefreshMs;
                 if (goldText) goldText.text = m.gold.ToString();
+                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!m.is_email_verified);   // doğrulanmışsa gizle
                 RenderSlots();
             }, err => SetError("Failed to load market: " + err));
         }
