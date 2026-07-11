@@ -60,7 +60,10 @@ namespace ForgeOfMagic.MainMenu
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetError("Log in first."); return; }
             ApiClient.Instance.SendActivationEmail(token,
-                () => SetError("Verification email sent! Open the link in your inbox to get +500 gold."),
+                () => {
+                    SetError("Verification email sent! Open the link in your inbox to get +500 gold.");
+                    if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);   // token pending → tekrar mail atma
+                },
                 err => SetError(ParseError(err)));
         }
 
@@ -80,7 +83,8 @@ namespace ForgeOfMagic.MainMenu
                 _market = m;
                 _nextRefreshMs = m.nextRefreshMs;
                 if (goldText) goldText.text = m.gold.ToString();
-                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!m.is_email_verified);   // doğrulanmışsa gizle
+                // Buton yalnızca: doğrulanmamış VE bekleyen geçerli token yok → görünür (token bitene kadar spam engeli).
+                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!m.is_email_verified && !m.activation_pending);
                 RenderSlots();
             }, err => SetError("Failed to load market: " + err));
         }
