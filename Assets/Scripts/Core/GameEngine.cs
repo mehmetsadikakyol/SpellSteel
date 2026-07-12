@@ -1529,6 +1529,15 @@ namespace ForgeOfMagic.Core
                         _dirgeEvents.Add(new DirgeEvent { TargetId = heroId, TargetSide = enemySide, Damage = val });
                         _log.Add($"Dirge: {dying.Card.name} dealt {val} damage to all enemies.");
                         break;
+                    case "all_friendly":
+                    {
+                        // Dost tüm (yaşayan) minyonlara +val atak. Ölen minyonlar (dying dahil) Health<=0 → hariç.
+                        var boost = friendly.Board.FindAll(m => m.Health > 0);
+                        foreach (var m in boost) m.Attack += val;
+                        Log($"[Dirge] {dying.Card.name} ({friendlySide}): all_friendly +{val} ATK → [{string.Join(", ", boost.Select(m => m.Card.name))}]");
+                        _log.Add($"Dirge: {dying.Card.name} gave all friendly units +{val} Attack.");
+                        break;
+                    }
                 }
             }
         }
