@@ -76,6 +76,7 @@ namespace ForgeOfMagic.Core
         public List<string>    AttackCombatDeadPlayerIds   { get; set; }
         public List<string>    AttackCombatDeadOpponentIds { get; set; }
         public List<DirgeEvent> AttackDirgeEvents          { get; set; }
+        public List<WarcryStatChange> AttackDirgeStatChanges { get; set; }  // dirge all_friendly buff → "+N" badge
         public List<string>    AttackDirgeDeadPlayerIds    { get; set; }
         public List<string>    AttackDirgeDeadOpponentIds  { get; set; }
         // Dirge tetiklendikten sonra player hero HP/Armor — badge animasyonu biter bitmez uygulanır
@@ -108,6 +109,7 @@ namespace ForgeOfMagic.Core
         public int                  PlayerHealthAfterSpells        { get; set; }
         public int                  PlayerArmorAfterSpells         { get; set; }
         public List<DirgeEvent>     DirgeEvents                    { get; set; }
+        public List<WarcryStatChange> DirgeStatChanges             { get; set; }  // dirge all_friendly buff → "+N" badge
         public List<BoardMinion>    DirgeSummons                   { get; set; }
         public List<string>         AegisAbsorbedIds               { get; set; }
         // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için

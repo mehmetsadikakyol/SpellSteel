@@ -1670,7 +1670,14 @@ namespace ForgeOfMagic.Board
 
             if (!deferPlayerHp)
                 playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor, playerName);
-            opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
+            // Rakip bu tur heal_hero hero power (ör. Nature) kullanacaksa HP'yi TUR BAŞINDA post-heal'e ZIPLATMA →
+            // pre-heal'de bırak; aşağıdaki hero-power animasyon bloğu heal'i yeşil badge ile animate edip post-heal'e çeker.
+            // (Player HP deferral'ın rakip-hero muadili — "önce stat sonra animasyon" yerine doğru sıra.)
+            int oppHealth = snap.Opponent.Health;
+            if (willHaveOppAnim && snap.Opponent.Hero?.hero_power?.type == "heal_hero"
+                && snap.OpponentEvents.Exists(e => e.EventType == "hero_power"))
+                oppHealth -= snap.Opponent.Hero.hero_power.value;
+            opponentHeroView?.Refresh(snap.Opponent.Hero, oppHealth, snap.Opponent.Armor, opponentName);
 
             if (snap.IsMulliganPhase)
             {
@@ -3212,6 +3219,13 @@ namespace ForgeOfMagic.Board
 
                     // ── Per-attack Phase B: bu saldırının dirge rozeti + dirge ölümleri
                     var atkDirgeEvents = attackEvents[i].AttackDirgeEvents;
+                    // Dirge all_friendly buff badge'i — hasar dirge'i olmasa da (pure buff) göster
+                    var atkDirgeStat = attackEvents[i].AttackDirgeStatChanges;
+                    if (atkDirgeStat != null && atkDirgeStat.Count > 0)
+                    {
+                        ShowDirgeStatBadges(atkDirgeStat);
+                        yield return new WaitForSeconds(0.85f);
+                    }
                     if (atkDirgeEvents != null && atkDirgeEvents.Count > 0)
                     {
                         ShowDirgeBadges(atkDirgeEvents);
@@ -4130,7 +4144,26 @@ namespace ForgeOfMagic.Board
 
         // ── Dirge Badges ─────────────────────────────────
 
-        void ShowDirgeBadges(GameSnapshot snap) => ShowDirgeBadges(snap.DirgeEvents);
+        void ShowDirgeBadges(GameSnapshot snap) { ShowDirgeBadges(snap.DirgeEvents); ShowDirgeStatBadges(snap.DirgeStatChanges); }
+
+        // Dirge all_friendly buff → etkilenen dost minyonlara "+N" atak badge'i (warcry buff badge'iyle aynı makine: ShowStatChange).
+        void ShowDirgeStatBadges(List<WarcryStatChange> changes)
+        {
+            if (changes == null || changes.Count == 0) return;
+            foreach (var ch in changes)
+            {
+                foreach (Transform child in playerBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); break; }
+                }
+                foreach (Transform child in opponentBoardZone)
+                {
+                    var mv = child.GetComponent<MinionView>();
+                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); break; }
+                }
+            }
+        }
 
         void ShowDirgeBadges(List<DirgeEvent> dirgeEvents)
         {
