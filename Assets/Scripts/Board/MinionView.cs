@@ -113,6 +113,19 @@ namespace ForgeOfMagic.Board
             tmp.color = StatColor(current, baseVal);
         }
 
+        // Kare art dikey minion frame'inde sol/sağ kırpılır. Merkez-dışı odaklı kartlar için Card.art_offset_x
+        // ile art yatay kaydırılır. Prefab base pozisyonu BİR KEZ yakalanır → base + offset (birikmeyen, idempotent).
+        Vector2 _artBasePos;
+        bool    _artBaseCaptured;
+
+        void ApplyArtOffset()
+        {
+            if (artImage == null || _minion?.Card == null) return;
+            var rt = artImage.rectTransform;
+            if (!_artBaseCaptured) { _artBasePos = rt.anchoredPosition; _artBaseCaptured = true; }
+            rt.anchoredPosition = _artBasePos + new Vector2(_minion.Card.art_offset_x, 0f);
+        }
+
         public void Setup(BoardMinion minion, bool isOpponent)
         {
             _minion     = minion;
@@ -144,6 +157,8 @@ namespace ForgeOfMagic.Board
 
             if (!hiddenByShadow && artImage != null && !string.IsNullOrEmpty(minion.Card.image_url))
                 ImageLoader.Instance?.LoadImage(minion.Card.image_url, artImage);
+
+            ApplyArtOffset();   // art'ı Card.art_offset_x kadar yatay kaydır (crop odağı)
 
             if (!isOpponent)
                 minionButton?.onClick.AddListener(OnPlayerMinionClicked);
@@ -486,6 +501,7 @@ namespace ForgeOfMagic.Board
             if (tauntBorder)      tauntBorder.gameObject.SetActive(_minion.Taunt);
             if (artImage != null && !string.IsNullOrEmpty(_minion.Card.image_url))
                 ImageLoader.Instance?.LoadImage(_minion.Card.image_url, artImage);
+            ApplyArtOffset();
             RefreshAbilityIcons(false);
         }
 

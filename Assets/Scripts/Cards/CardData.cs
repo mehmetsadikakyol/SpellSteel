@@ -31,6 +31,7 @@ namespace ForgeOfMagic.Cards
         public string       race;
         public string       image_url;
         public string       play_sound;
+        public int          art_offset_x;   // board/minion art yatay crop offset (0=merkez, + sağa, - sola)
         public List<Ability> special_abilities = new();
 
         // ── Base values (buff/nerf renk karşılaştırması için) ─
@@ -104,6 +105,7 @@ namespace ForgeOfMagic.Cards
                 race       = race,
                 image_url  = image_url,
                 play_sound = play_sound,
+                art_offset_x = art_offset_x,
                 special_abilities = new List<Ability>(special_abilities),
             };
             return c;
