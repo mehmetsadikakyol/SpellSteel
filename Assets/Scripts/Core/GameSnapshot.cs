@@ -110,6 +110,7 @@ namespace ForgeOfMagic.Core
         public int                  PlayerArmorAfterSpells         { get; set; }
         public List<DirgeEvent>     DirgeEvents                    { get; set; }
         public List<WarcryStatChange> DirgeStatChanges             { get; set; }  // dirge all_friendly buff → "+N" badge
+        public List<DirgeEvent>     DirgeHeals                     { get; set; }  // dirge target:hero heal → heal badge (Damage = heal miktarı)
         public List<BoardMinion>    DirgeSummons                   { get; set; }
         public List<string>         AegisAbsorbedIds               { get; set; }
         // Dirge tetiklenmeden önce doğrudan savaştan ölen minyonlar — animasyonu ikiye bölmek için

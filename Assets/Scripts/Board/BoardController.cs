@@ -821,7 +821,7 @@ namespace ForgeOfMagic.Board
             if (anyCombatDead) yield return new WaitForSeconds(0.3f);
 
             // ── Faz B: Dirge hasar rozeti — hedef minyonlar hâlâ sahada ──
-            if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
+            if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0)
             {
                 ShowDirgeBadges(snap);
                 yield return new WaitForSeconds(0.85f);
@@ -923,7 +923,7 @@ namespace ForgeOfMagic.Board
                 if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); }
                 yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
                 // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
-                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
                 if (died)
                 {
@@ -2082,7 +2082,7 @@ namespace ForgeOfMagic.Board
             {
                 // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                 // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
-                if (spellSnap.DirgeEvents?.Count > 0 || spellSnap.DirgeStatChanges?.Count > 0)
+                if (spellSnap.DirgeEvents?.Count > 0 || spellSnap.DirgeStatChanges?.Count > 0 || spellSnap.DirgeHeals?.Count > 0)
                 {
                     ShowDirgeBadges(spellSnap);
                     yield return new WaitForSeconds(0.85f);
@@ -2380,7 +2380,7 @@ namespace ForgeOfMagic.Board
                 ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
                 yield return new WaitForSeconds(0.5f);
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
-                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
             }
@@ -2762,7 +2762,7 @@ namespace ForgeOfMagic.Board
                     opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                 }
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
-                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 // Warcry stat badge'i (BadgeAnimDuration) bu ADIM içinde tamamlansın → adım ortada bitip
                 // sonraki refresh'te (turn-handoff PlayerTurnStartDeferred / sonraki step) KESİLMESİN.
                 if (minionEvents.Exists(e => (e.WarcryStatChanges?.Count ?? 0) > 0))
@@ -2809,7 +2809,7 @@ namespace ForgeOfMagic.Board
 
                     // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                     // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
-                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
+                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0)
                     {
                         ShowDirgeBadges(snap);
                         yield return new WaitForSeconds(0.85f);
@@ -2928,7 +2928,7 @@ namespace ForgeOfMagic.Board
 
                     // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                     // Hedefler hâlâ sahada (refresh ÖNCESİ) → badge göster. (Kural: hasar badge'siz verilmez.)
-                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
+                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0)
                     {
                         ShowDirgeBadges(snap);
                         yield return new WaitForSeconds(0.85f);
@@ -4161,6 +4161,19 @@ namespace ForgeOfMagic.Board
             Debug.Log($"[FOM-DIAG] ShowDirgeBadges: net={ForgeOfMagic.Network.NetworkGameManager.IsActive} dirgeEvents={(snap.DirgeEvents?.Count ?? -1)} dirgeStatChanges={(snap.DirgeStatChanges?.Count ?? -1)}");
             ShowDirgeBadges(snap.DirgeEvents);
             ShowDirgeStatBadges(snap.DirgeStatChanges);
+            ShowDirgeHeals(snap.DirgeHeals);
+        }
+
+        // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
+        // Damage alanı heal miktarını taşır (server dirgeHeals). HP zaten snapshot Refresh'iyle uygulanır; bu SADECE badge.
+        void ShowDirgeHeals(List<DirgeEvent> heals)
+        {
+            if (heals == null || heals.Count == 0) return;
+            foreach (var h in heals)
+            {
+                if (h.TargetId == "player_hero") playerHeroView?.ShowHeal(h.Damage);
+                else if (h.TargetId == "opponent_hero") opponentHeroView?.ShowHeal(h.Damage);
+            }
         }
 
         // Dirge all_friendly buff → etkilenen dost minyonlara "+N" atak badge'i (warcry buff badge'iyle aynı makine: ShowStatChange).
