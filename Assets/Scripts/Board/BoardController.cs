@@ -821,7 +821,7 @@ namespace ForgeOfMagic.Board
             if (anyCombatDead) yield return new WaitForSeconds(0.3f);
 
             // ── Faz B: Dirge hasar rozeti — hedef minyonlar hâlâ sahada ──
-            if (snap.DirgeEvents?.Count > 0)
+            if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
             {
                 ShowDirgeBadges(snap);
                 yield return new WaitForSeconds(0.85f);
@@ -923,7 +923,7 @@ namespace ForgeOfMagic.Board
                 if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); }
                 yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
                 // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
-                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
                 if (died)
                 {
@@ -1670,14 +1670,20 @@ namespace ForgeOfMagic.Board
 
             if (!deferPlayerHp)
                 playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor, playerName);
-            // Rakip bu tur heal_hero hero power (ör. Nature) kullanacaksa HP'yi TUR BAŞINDA post-heal'e ZIPLATMA →
-            // pre-heal'de bırak; aşağıdaki hero-power animasyon bloğu heal'i yeşil badge ile animate edip post-heal'e çeker.
-            // (Player HP deferral'ın rakip-hero muadili — "önce stat sonra animasyon" yerine doğru sıra.)
-            int oppHealth = snap.Opponent.Health;
-            if (willHaveOppAnim && snap.Opponent.Hero?.hero_power?.type == "heal_hero"
-                && snap.OpponentEvents.Exists(e => e.EventType == "hero_power"))
-                oppHealth -= snap.Opponent.Hero.hero_power.value;
-            opponentHeroView?.Refresh(snap.Opponent.Hero, oppHealth, snap.Opponent.Armor, opponentName);
+
+            // Rakip hero HP tek-sahipliği. İki değişim kaynağı var, her biri KENDİ aksiyonunun animasyonuna ait:
+            //   (a) OYUNCU rakibe saldırır (oyuncunun turu)  → hasar; Refresh anında uygular (saldırı badge'iyle senkron).
+            //   (b) RAKİP kendini iyileştirir (rakibin turu)  → heal; sahibi rakibin animasyonu → Refresh UYGULAMAZ,
+            //       yoksa heal tur başında zıplardı. Heal animasyon bloğu (hero-power/warcry) doğru anda yükseltir.
+            // Böylece "önce hamle → badge → stat" korunur; ne hasar kaçar (regresyon yok) ne heal zıplar.
+            // Rakip KENDİ aksiyonunu oynuyor (willHaveOppAnim/isOppAct) VEYA rakip-turu animasyon KUYRUĞU hâlâ işleniyor
+            // (_animQueue/_animProcessor). Kuyruk şart: heal, turdan SONRAKİ player snapshot'ında hâlâ kuyrukta olabilir →
+            // o snapshot HP'yi erken uygulamasın. Senin saldırın (_attackAnimating) HARİÇ → rakip hasarı anında görünür.
+            bool oppQueueBusy = _animQueue.Count > 0 || _animProcessor != null;
+            bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy;
+            Debug.Log($"[FOM-DIAG] oppHP: t={snap.Turn} active={snap.Active} willAnim={willHaveOppAnim} isOppAct={snap.IsOpponentAction} qBusy={oppQueueBusy} deferOpp={deferOppHp} finalHP={snap.Opponent.Health} ev=[{(snap.OpponentEvents != null ? string.Join(",", snap.OpponentEvents.ConvertAll(e => e.EventType)) : "")}]");
+            if (!deferOppHp)
+                opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
             if (snap.IsMulliganPhase)
             {
@@ -2076,7 +2082,7 @@ namespace ForgeOfMagic.Board
             {
                 // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                 // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
-                if (spellSnap.DirgeEvents?.Count > 0)
+                if (spellSnap.DirgeEvents?.Count > 0 || spellSnap.DirgeStatChanges?.Count > 0)
                 {
                     ShowDirgeBadges(spellSnap);
                     yield return new WaitForSeconds(0.85f);
@@ -2374,7 +2380,7 @@ namespace ForgeOfMagic.Board
                 ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
                 yield return new WaitForSeconds(0.5f);
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
-                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
             }
@@ -2756,7 +2762,7 @@ namespace ForgeOfMagic.Board
                     opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                 }
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
-                if (snap.DirgeEvents?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 // Warcry stat badge'i (BadgeAnimDuration) bu ADIM içinde tamamlansın → adım ortada bitip
                 // sonraki refresh'te (turn-handoff PlayerTurnStartDeferred / sonraki step) KESİLMESİN.
                 if (minionEvents.Exists(e => (e.WarcryStatChanges?.Count ?? 0) > 0))
@@ -2796,9 +2802,14 @@ namespace ForgeOfMagic.Board
                     // Badge'ler: opponent caster
                     yield return StartCoroutine(ShowSpellBadges(ev.SpellCard, playerIsCasting: false, targetMinionId: ev.SpellTargetId));
 
+                    // Rakip büyüsü KENDİ hero HP'sini değiştirmiş olabilir (heal büyüsü, ör. Recover: hero'ya +N can).
+                    // deferOppHp ana Refresh'ten aldı → sahibi BU animasyon: badge SONRASI HP'yi uygula (badge→stat).
+                    // Hasar/buff büyüsünde rakip hero HP'si değişmez → aynı değeri set eder, zararsız.
+                    opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+
                     // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                     // Hedefler hâlâ sahada (slide ÖNCESİ) → badge göster, SONRA ölüm/refresh. (Kural: hasar badge'siz verilmez.)
-                    if (snap.DirgeEvents?.Count > 0)
+                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
                     {
                         ShowDirgeBadges(snap);
                         yield return new WaitForSeconds(0.85f);
@@ -2884,6 +2895,7 @@ namespace ForgeOfMagic.Board
                     // Ana Refresh HP'yi post-heal yaptı; pre-heal'e çek → badge → post-heal (badge önce, sonra stat).
                     if (hpType == "heal_hero")
                     {
+                        Debug.Log($"[FOM-DIAG] heroPowerHeal ANIM (batch): hpVal={hpVal} finalHP={snap.Opponent.Health} preHeal={snap.Opponent.Health - hpVal}");
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health - hpVal, snap.Opponent.Armor);
                         opponentHeroView?.FlashGlow(SaberPreset.SpellRegen);
                         opponentHeroView?.ShowHeal(hpVal);
@@ -2916,7 +2928,7 @@ namespace ForgeOfMagic.Board
 
                     // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                     // Hedefler hâlâ sahada (refresh ÖNCESİ) → badge göster. (Kural: hasar badge'siz verilmez.)
-                    if (snap.DirgeEvents?.Count > 0)
+                    if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0)
                     {
                         ShowDirgeBadges(snap);
                         yield return new WaitForSeconds(0.85f);
@@ -4144,24 +4156,32 @@ namespace ForgeOfMagic.Board
 
         // ── Dirge Badges ─────────────────────────────────
 
-        void ShowDirgeBadges(GameSnapshot snap) { ShowDirgeBadges(snap.DirgeEvents); ShowDirgeStatBadges(snap.DirgeStatChanges); }
+        void ShowDirgeBadges(GameSnapshot snap)
+        {
+            Debug.Log($"[FOM-DIAG] ShowDirgeBadges: net={ForgeOfMagic.Network.NetworkGameManager.IsActive} dirgeEvents={(snap.DirgeEvents?.Count ?? -1)} dirgeStatChanges={(snap.DirgeStatChanges?.Count ?? -1)}");
+            ShowDirgeBadges(snap.DirgeEvents);
+            ShowDirgeStatBadges(snap.DirgeStatChanges);
+        }
 
         // Dirge all_friendly buff → etkilenen dost minyonlara "+N" atak badge'i (warcry buff badge'iyle aynı makine: ShowStatChange).
         void ShowDirgeStatBadges(List<WarcryStatChange> changes)
         {
-            if (changes == null || changes.Count == 0) return;
+            if (changes == null || changes.Count == 0) { Debug.Log("[FOM-DIAG] ShowDirgeStatBadges: yok (null/0)"); return; }
             foreach (var ch in changes)
             {
+                bool found = false;
                 foreach (Transform child in playerBoardZone)
                 {
                     var mv = child.GetComponent<MinionView>();
-                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); break; }
+                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); found = true; break; }
                 }
+                if (!found)
                 foreach (Transform child in opponentBoardZone)
                 {
                     var mv = child.GetComponent<MinionView>();
-                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); break; }
+                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); found = true; break; }
                 }
+                Debug.Log($"[FOM-DIAG] dirge buff badge id={ch.InstanceId} +{ch.AttackDelta} bulundu={found}");
             }
         }
 
