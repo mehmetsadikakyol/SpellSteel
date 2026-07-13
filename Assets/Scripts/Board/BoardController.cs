@@ -1681,7 +1681,6 @@ namespace ForgeOfMagic.Board
             // o snapshot HP'yi erken uygulamasın. Senin saldırın (_attackAnimating) HARİÇ → rakip hasarı anında görünür.
             bool oppQueueBusy = _animQueue.Count > 0 || _animProcessor != null;
             bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy;
-            Debug.Log($"[FOM-DIAG] oppHP: t={snap.Turn} active={snap.Active} willAnim={willHaveOppAnim} isOppAct={snap.IsOpponentAction} qBusy={oppQueueBusy} deferOpp={deferOppHp} finalHP={snap.Opponent.Health} ev=[{(snap.OpponentEvents != null ? string.Join(",", snap.OpponentEvents.ConvertAll(e => e.EventType)) : "")}]");
             if (!deferOppHp)
                 opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
@@ -2895,7 +2894,6 @@ namespace ForgeOfMagic.Board
                     // Ana Refresh HP'yi post-heal yaptı; pre-heal'e çek → badge → post-heal (badge önce, sonra stat).
                     if (hpType == "heal_hero")
                     {
-                        Debug.Log($"[FOM-DIAG] heroPowerHeal ANIM (batch): hpVal={hpVal} finalHP={snap.Opponent.Health} preHeal={snap.Opponent.Health - hpVal}");
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health - hpVal, snap.Opponent.Armor);
                         opponentHeroView?.FlashGlow(SaberPreset.SpellRegen);
                         opponentHeroView?.ShowHeal(hpVal);
@@ -4158,7 +4156,6 @@ namespace ForgeOfMagic.Board
 
         void ShowDirgeBadges(GameSnapshot snap)
         {
-            Debug.Log($"[FOM-DIAG] ShowDirgeBadges: net={ForgeOfMagic.Network.NetworkGameManager.IsActive} dirgeEvents={(snap.DirgeEvents?.Count ?? -1)} dirgeStatChanges={(snap.DirgeStatChanges?.Count ?? -1)}");
             ShowDirgeBadges(snap.DirgeEvents);
             ShowDirgeStatBadges(snap.DirgeStatChanges);
             ShowDirgeHeals(snap.DirgeHeals);
@@ -4179,7 +4176,7 @@ namespace ForgeOfMagic.Board
         // Dirge all_friendly buff → etkilenen dost minyonlara "+N" atak badge'i (warcry buff badge'iyle aynı makine: ShowStatChange).
         void ShowDirgeStatBadges(List<WarcryStatChange> changes)
         {
-            if (changes == null || changes.Count == 0) { Debug.Log("[FOM-DIAG] ShowDirgeStatBadges: yok (null/0)"); return; }
+            if (changes == null || changes.Count == 0) return;
             foreach (var ch in changes)
             {
                 bool found = false;
@@ -4192,9 +4189,8 @@ namespace ForgeOfMagic.Board
                 foreach (Transform child in opponentBoardZone)
                 {
                     var mv = child.GetComponent<MinionView>();
-                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); found = true; break; }
+                    if (mv != null && mv.MinionId == ch.InstanceId) { mv.ShowStatChange(ch.AttackDelta); break; }
                 }
-                Debug.Log($"[FOM-DIAG] dirge buff badge id={ch.InstanceId} +{ch.AttackDelta} bulundu={found}");
             }
         }
 
