@@ -327,6 +327,16 @@ namespace ForgeOfMagic.Board
         }
         Sprite PlayerCardBack()   => CardBackForHeroId(GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.id);
         Sprite OpponentCardBack() => CardBackForHeroId(GameManager.Instance?.CurrentSnapshot?.Opponent?.Hero?.id);
+        // Deste-yığını card-back'i pile rect'in İLK child'ındaki Image (ikinci child = DeckCountText, Image yok).
+        // Statik scene sprite'ı ırk-bazlı sprite'la runtime'da ez → pile arkası da angelic/demonic olur.
+        void UpdateDeckPileBacks(GameSnapshot snap)
+        {
+            if (snap == null) return;
+            var pImg = playerDeckPileRect != null ? playerDeckPileRect.GetComponentInChildren<Image>() : null;
+            if (pImg != null) { var s = CardBackForHeroId(snap.Player?.Hero?.id);   if (s != null) pImg.sprite = s; }
+            var oImg = opponentDeckPileRect != null ? opponentDeckPileRect.GetComponentInChildren<Image>() : null;
+            if (oImg != null) { var s = CardBackForHeroId(snap.Opponent?.Hero?.id); if (s != null) oImg.sprite = s; }
+        }
 
         void OnSelectionChangedHandler()
         {
@@ -1673,6 +1683,8 @@ namespace ForgeOfMagic.Board
         void Refresh(GameSnapshot snap)
         {
             if (snap == null) return;
+
+            UpdateDeckPileBacks(snap);   // deste-yığını arkalarını ırk-bazlı tut (statik scene sprite'ını ez)
 
             SetMutCtx($"Refresh(turn={snap.Turn} active={snap.Active} oppAct={snap.IsOpponentAction} oppEv={(snap.OpponentEvents?.Count ?? 0)} oppBoard=[{Ids(snap.Opponent?.Board)}])");
 
