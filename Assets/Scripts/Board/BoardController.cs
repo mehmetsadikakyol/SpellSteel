@@ -60,6 +60,10 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI opponentDeckCountText;
         public Sprite          cardBackSprite;
         public Sprite          opponentCardBackSprite;
+        // Irk-bazlı kapalı-kart arkası (rol/player-opponent farkı YOK): angelic = human/tower/nature,
+        // demonic = chaos/undead/inferno. Her deste KENDİ ırkına göre seçer; ırk çözülemezse cardBackSprite'a düşer.
+        public Sprite          angelicCardBackSprite;
+        public Sprite          demonicCardBackSprite;
 
         [Header("Audio")]
         public AudioSource audioSource;
@@ -299,6 +303,30 @@ namespace ForgeOfMagic.Board
             var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.NotEnoughManaVoiceForRace(race);
             if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
         }
+
+        // ── Irk-bazlı kapalı-kart arkası ──────────────────────────────────
+        // Hero id'sinden (hero_<race>_001) ırkı çözüp arka sprite'ı seçer:
+        // angelic = human/tower/nature, demonic = chaos/undead/inferno. Çözülemezse cardBackSprite (fallback).
+        Sprite CardBackForHeroId(string heroId)
+        {
+            if (!string.IsNullOrEmpty(heroId))
+            {
+                var parts = heroId.Split('_');
+                var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
+                switch (race)
+                {
+                    case "human": case "tower": case "nature":
+                        if (angelicCardBackSprite != null) return angelicCardBackSprite;
+                        break;
+                    case "chaos": case "undead": case "inferno":
+                        if (demonicCardBackSprite != null) return demonicCardBackSprite;
+                        break;
+                }
+            }
+            return cardBackSprite;
+        }
+        Sprite PlayerCardBack()   => CardBackForHeroId(GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.id);
+        Sprite OpponentCardBack() => CardBackForHeroId(GameManager.Instance?.CurrentSnapshot?.Opponent?.Hero?.id);
 
         void OnSelectionChangedHandler()
         {
@@ -1745,7 +1773,7 @@ namespace ForgeOfMagic.Board
             _prevOpponentBoardCount = snap.Opponent.Board.Count;
             _prevTurn               = snap.Turn;
 
-            bool canAnimatePlayer = playerCardDrawn && playerDeckPileRect != null && cardBackSprite != null && handLayout != null;
+            bool canAnimatePlayer = playerCardDrawn && playerDeckPileRect != null && PlayerCardBack() != null && handLayout != null;
 
             // Sadece yeni tur snapshot'larında OpponentEvents'i işle
             var minionEvents = (isNewTurn && snap.OpponentEvents != null)
@@ -2455,7 +2483,7 @@ namespace ForgeOfMagic.Board
             }
 
             // ── 1. Kart çekme animasyonu ──────────────────
-            var oppBack = opponentCardBackSprite ?? cardBackSprite;
+            var oppBack = OpponentCardBack();
             if (didDraw && opponentDeckPileRect != null && oppBack != null)
             {
                 // Draw öncesi görsel el sayısını yakala
@@ -3363,7 +3391,7 @@ namespace ForgeOfMagic.Board
                 yield return new WaitForSeconds(0.5f);
             }
 
-            if (playerDrawCount > 0 && playerDeckPileRect != null && cardBackSprite != null && handLayout != null)
+            if (playerDrawCount > 0 && playerDeckPileRect != null && PlayerCardBack() != null && handLayout != null)
             {
                 yield return new WaitForSeconds(1f);
                 yield return StartCoroutine(DrawCardAnimation(snap, playerDrawCount));
@@ -3441,7 +3469,7 @@ namespace ForgeOfMagic.Board
                 backGO.transform.SetParent(canvas.transform, false);
                 backGO.transform.SetAsLastSibling();
                 var backImg    = backGO.AddComponent<Image>();
-                backImg.sprite = cardBackSprite;
+                backImg.sprite = PlayerCardBack();
                 var backRT     = backGO.GetComponent<RectTransform>();
                 backRT.sizeDelta  = new Vector2(handW, handH);
                 backRT.pivot      = new Vector2(0.5f, 0.5f);
@@ -3691,7 +3719,7 @@ namespace ForgeOfMagic.Board
             backGO.transform.SetParent(canvas.transform, false);
             backGO.transform.SetAsLastSibling();
             var backImg    = backGO.AddComponent<Image>();
-            backImg.sprite = opponentCardBackSprite ?? cardBackSprite;
+            backImg.sprite = OpponentCardBack();
             var backRT     = backGO.GetComponent<RectTransform>();
             backRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
             backRT.pivot      = new Vector2(0.5f, 0.5f);
@@ -3870,7 +3898,7 @@ namespace ForgeOfMagic.Board
                 go.transform.SetParent(opponentHandZone, false);
 
                 var img    = go.AddComponent<Image>();
-                img.sprite = opponentCardBackSprite ?? cardBackSprite;
+                img.sprite = OpponentCardBack();
 
                 var shadow = go.AddComponent<UnityEngine.UI.Shadow>();
                 shadow.effectColor    = new Color(0f, 0f, 0f, 0.5f);
