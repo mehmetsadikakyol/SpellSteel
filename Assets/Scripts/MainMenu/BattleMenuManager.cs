@@ -36,6 +36,10 @@ namespace ForgeOfMagic.MainMenu
         [Header("Race Voice (ırk seçilince kısa hero sesi)")]
         public AudioSource voiceSource;   // yoksa otomatik oluşturulur
         [Range(0f, 1f)] public float heroVolume = 1f;   // ırk sesi volume — Inspector'dan ayarla
+
+        [Header("Battle Start (opponent found sesi)")]
+        public AudioClip opponentFoundSound;                    // opponent found olunca çalan kısa savaş-başlama sesi
+        [Range(0f, 1f)] public float opponentFoundVolume = 1f;  // Inspector'dan ayarla
         // Ses klipleri HeroSpriteLibrary'de (Resources) — sprite'la aynı yerde, iki menü de oradan çalar.
 
         [Header("Matchmaking")]
@@ -135,6 +139,23 @@ namespace ForgeOfMagic.MainMenu
             voiceSource.Play();
         }
 
+        // Opponent found anında kısa savaş-başlama sesini çal.
+        // Hemen ardından sahne GameScene'e geçtiği için (bu GameObject yok olur) sesi DontDestroyOnLoad bir
+        // objede çalarız → sahne geçişinde kesilmez; klip bitince obje kendini yok eder.
+        void PlayOpponentFoundSound()
+        {
+            if (opponentFoundSound == null) return;
+            var go = new GameObject("BattleStartSfx");
+            Object.DontDestroyOnLoad(go);
+            var src = go.AddComponent<AudioSource>();
+            src.playOnAwake  = false;
+            src.spatialBlend = 0f;   // 2D — mesafe-kısması olmasın
+            src.volume       = opponentFoundVolume;
+            src.clip         = opponentFoundSound;
+            src.Play();
+            Object.Destroy(go, opponentFoundSound.length + 0.1f);
+        }
+
         void UpdateRaceSabers()
         {
             SetButtonSaber(humanButton,   _selectedRace == "human");
@@ -197,6 +218,7 @@ namespace ForgeOfMagic.MainMenu
                 StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
                 if (estimatedTimeText)     estimatedTimeText.text     = "";
+                PlayOpponentFoundSound();
                 // GameScene NetworkGameManager tarafından yükleniyor
             }
             else if (status == "error")
@@ -254,6 +276,7 @@ namespace ForgeOfMagic.MainMenu
             }
             if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
             if (estimatedTimeText)     estimatedTimeText.text     = "";
+            PlayOpponentFoundSound();
             yield return new WaitForSeconds(0.8f);
             SceneManager.LoadScene("GameScene");
         }
