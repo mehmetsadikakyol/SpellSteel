@@ -24,6 +24,7 @@ namespace ForgeOfMagic.Core
         string    _activeForToken;
         Coroutine _hb;
         bool      _takenOver;
+        bool      _confirmedActive;   // claim en az bir kez heartbeat'te active=true onaylandı mı → focus-heartbeat yarışmasın
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void WebReloadPage();
@@ -58,6 +59,7 @@ namespace ForgeOfMagic.Core
                 if (_activeForToken != token && ApiClient.Instance != null)   // yeni login (veya auto-login) → devral + heartbeat
                 {                                                             // ApiClient hazır olmadan _activeForToken'ı işaretleme → claim kaçmasın
                     _activeForToken = token;
+                    _confirmedActive = false;   // yeni claim → ilk heartbeat active=true dönene kadar focus-heartbeat YAPMA
                     ApiClient.Instance.ClaimSession(token, SessionId);
                     StartHeartbeat();
                 }
@@ -65,15 +67,18 @@ namespace ForgeOfMagic.Core
             else if (_activeForToken != null)   // logout → durdur
             {
                 _activeForToken = null;
+                _confirmedActive = false;
                 StopHeartbeat();
             }
         }
 
         // Sekme yeniden odaklanınca (arka plandan dönüş) HEMEN yokla → başka client devraldıysa gecikmeden kapan.
         // WebGL sekmesi odak kaybedince pause olabildiği için periyodik heartbeat kaçabilir; focus'ta anında kontrol şart.
+        // AMA: sadece claim ONAYLANDIKTAN sonra (_confirmedActive). Taze yükleme/refresh'te focus event'i claim sunucuya
+        // ulaşmadan tetikleniyor → yeni SessionId henüz registry'de yok → active=false → HATALI logout (regresyon). Guard şart.
         void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus) return;
+            if (!hasFocus || !_confirmedActive) return;
             var token = PlayerSession.Instance?.Token;
             if (string.IsNullOrEmpty(token) || ApiClient.Instance == null) return;
             ApiClient.Instance.SessionHeartbeat(token, SessionId, active => { if (!active) HandleTakenOver(); }, _ => { });
@@ -92,6 +97,7 @@ namespace ForgeOfMagic.Core
                 ApiClient.Instance?.SessionHeartbeat(token, SessionId, active =>
                 {
                     if (!active) HandleTakenOver();
+                    else        _confirmedActive = true;   // claim onaylandı → artık focus-heartbeat güvenli
                 }, _ => { /* network hatası → yok say; sonraki heartbeat tekrar dener */ });
             }
         }
