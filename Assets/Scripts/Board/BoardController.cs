@@ -866,8 +866,12 @@ namespace ForgeOfMagic.Board
                 // Dirge hero'ya çarptıysa badge SONRASI hero HP'sini yansıt (anim→stat kuralı). Bu yol (player'ın kendi
                 // saldırısı) board minyonlarını refresh ediyor ama hero'ları DEĞİL → dirge-on-hero kaçıyordu: minion
                 // statları güncelleniyordu ama hero HP rakip saldırana kadar eski kalıyordu. Her iki hero için simetrik.
-                bool dirgeHitPlayerHero   = snap.DirgeEvents.Exists(de => de.TargetId == "player_hero");
-                bool dirgeHitOpponentHero = snap.DirgeEvents.Exists(de => de.TargetId == "opponent_hero");
+                // Dirge hero'ya HASAR (DirgeEvents) VEYA HEAL (DirgeHeals — ör. Forest Wisp "restore health to hero") verdiyse
+                // badge SONRASI hero HP'sini uygula. Heal'ler ayrı dizide olduğu için sadece DirgeEvents'e bakmak heal'i kaçırıyordu.
+                bool dirgeHitPlayerHero   = (snap.DirgeEvents?.Exists(de => de.TargetId == "player_hero")   ?? false)
+                                         || (snap.DirgeHeals?.Exists(de => de.TargetId == "player_hero")    ?? false);
+                bool dirgeHitOpponentHero = (snap.DirgeEvents?.Exists(de => de.TargetId == "opponent_hero") ?? false)
+                                         || (snap.DirgeHeals?.Exists(de => de.TargetId == "opponent_hero")  ?? false);
                 if (playerHeroView   != null && dirgeHitPlayerHero)   playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
                 if (opponentHeroView != null && dirgeHitOpponentHero) opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
             }
@@ -2940,6 +2944,13 @@ namespace ForgeOfMagic.Board
                         yield return new WaitForSeconds(0.5f);
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                     }
+                    // Armor tipi (ör. Human hero power): rakip KENDİ hero'suna +N armor. Glow yukarıda (SpellBuff) gösterildi;
+                    // armor STAT'ı deferred main Refresh'e kalıp player turnunda geç yansıyordu → glow SONRASI uygula (anim→stat).
+                    else if (hpType == "armor")
+                    {
+                        yield return new WaitForSeconds(0.5f);
+                        opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+                    }
                     // Damage tipi: player minyonu/hero'ya badge (refresh ÖNCESİ — hedef PLAYER board, erken
                     // RefreshOpponentBoard'dan etkilenmez; ShowDamage sonra RefreshPlayerBoard ile HP düşer).
                     else if (hpType != "buff_attack_random" && hpType != "buff_attack_all" && !string.IsNullOrEmpty(ev.TargetId))
@@ -4202,7 +4213,8 @@ namespace ForgeOfMagic.Board
         }
 
         // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
-        // Damage alanı heal miktarını taşır (server dirgeHeals). HP zaten snapshot Refresh'iyle uygulanır; bu SADECE badge.
+        // Damage alanı heal miktarını taşır (server dirgeHeals). Bu SADECE badge; HP'yi eager path'lerde Refresh,
+        // deferred player-action path'lerinde (SlideRefreshBoth Faz B) badge SONRASI call-site uygular.
         void ShowDirgeHeals(List<DirgeEvent> heals)
         {
             if (heals == null || heals.Count == 0) return;

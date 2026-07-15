@@ -23,6 +23,7 @@ namespace ForgeOfMagic.Core
 
         string    _activeForToken;
         Coroutine _hb;
+        bool      _takenOver;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void WebReloadPage();
@@ -30,7 +31,19 @@ namespace ForgeOfMagic.Core
 
         void Awake()
         {
-            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            if (Instance != null && Instance != this)
+            {
+                // Maç sonrası MainMenuScene yeniden yüklenince kalıcı (DontDestroyOnLoad) instance'ın dialog referansı
+                // STALE kalıyordu (ilk sahnenin dialog'u maça girince yok edildi). Yeni sahnedeki GEÇERLİ dialog
+                // referansını kalıcı instance'a aktar → devralınınca dialog gerçekten gösterilebilsin.
+                if (sessionEndedDialog != null)
+                {
+                    sessionEndedDialog.SetActive(false);
+                    Instance.sessionEndedDialog = sessionEndedDialog;
+                }
+                Destroy(gameObject);
+                return;
+            }
             Instance = this;
             DontDestroyOnLoad(gameObject);
             SessionId = System.Guid.NewGuid().ToString("N");   // her yüklemede YENİ → aynı tarayıcıdaki 2 tab'ı bile ayırır
@@ -42,10 +55,10 @@ namespace ForgeOfMagic.Core
             var token = PlayerSession.Instance?.Token;
             if (!string.IsNullOrEmpty(token))
             {
-                if (_activeForToken != token)   // yeni login (veya auto-login) → oturumu devral + heartbeat başlat
-                {
+                if (_activeForToken != token && ApiClient.Instance != null)   // yeni login (veya auto-login) → devral + heartbeat
+                {                                                             // ApiClient hazır olmadan _activeForToken'ı işaretleme → claim kaçmasın
                     _activeForToken = token;
-                    ApiClient.Instance?.ClaimSession(token, SessionId);
+                    ApiClient.Instance.ClaimSession(token, SessionId);
                     StartHeartbeat();
                 }
             }
@@ -54,6 +67,16 @@ namespace ForgeOfMagic.Core
                 _activeForToken = null;
                 StopHeartbeat();
             }
+        }
+
+        // Sekme yeniden odaklanınca (arka plandan dönüş) HEMEN yokla → başka client devraldıysa gecikmeden kapan.
+        // WebGL sekmesi odak kaybedince pause olabildiği için periyodik heartbeat kaçabilir; focus'ta anında kontrol şart.
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) return;
+            var token = PlayerSession.Instance?.Token;
+            if (string.IsNullOrEmpty(token) || ApiClient.Instance == null) return;
+            ApiClient.Instance.SessionHeartbeat(token, SessionId, active => { if (!active) HandleTakenOver(); }, _ => { });
         }
 
         void StartHeartbeat() { StopHeartbeat(); _hb = StartCoroutine(HeartbeatRoutine()); }
@@ -77,11 +100,15 @@ namespace ForgeOfMagic.Core
         // Heartbeat (HTTP) VEYA WS 'session_taken_over' mesajı (NetworkGameManager) tetikler.
         public void HandleTakenOver()
         {
-            if (sessionEndedDialog != null && sessionEndedDialog.activeSelf) return;   // zaten gösterildi
+            if (_takenOver) return;   // bir kez (dialog referansına bağlı değil → stale ref'te de tekrar tetiklenmez)
+            _takenOver = true;
             StopHeartbeat();
             _activeForToken = null;
             PlayerSession.Instance?.Logout();
-            if (sessionEndedDialog) sessionEndedDialog.SetActive(true);
+            // Dialog GEÇERLİYSE göster (OK butonu → ReloadToLogin). Referans stale/null ise (ör. maç içinde devralınma)
+            // doğrudan login'e reload et → kullanıcı en azından login ekranına döner, "hiçbir şey olmuyor" durumu bitsin.
+            if (sessionEndedDialog != null) sessionEndedDialog.SetActive(true);
+            else                            ReloadToLogin();
         }
 
         // "Session ended" dialog'unun OK butonuna bağla → sayfayı yeniden yükle (token temiz → auto-login yok → login ekranı).
