@@ -107,8 +107,18 @@ namespace ForgeOfMagic.Core
             PlayerSession.Instance?.Logout();
             // Dialog GEÇERLİYSE göster (OK butonu → ReloadToLogin). Referans stale/null ise (ör. maç içinde devralınma)
             // doğrudan login'e reload et → kullanıcı en azından login ekranına döner, "hiçbir şey olmuyor" durumu bitsin.
-            if (sessionEndedDialog != null) sessionEndedDialog.SetActive(true);
-            else                            ReloadToLogin();
+            if (sessionEndedDialog != null)
+            {
+                sessionEndedDialog.SetActive(true);
+                // OK butonunun onClick'i Inspector'da SAHNEDEKİ SessionManager'a (singleton-guard'da DESTROY edilen SM2)
+                // bağlıydı → maç sonrası tıklama no-op oluyordu. Butonu bul, onClick'i KALICI instance'a runtime bind et.
+                var buttons = sessionEndedDialog.GetComponentsInChildren<UnityEngine.UI.Button>(true);
+                UnityEngine.UI.Button ok = null;
+                foreach (var b in buttons) if (b.name == "ButtonOk") { ok = b; break; }
+                if (ok == null && buttons.Length > 0) ok = buttons[0];
+                if (ok != null) { ok.onClick.RemoveAllListeners(); ok.onClick.AddListener(ReloadToLogin); }
+            }
+            else ReloadToLogin();
         }
 
         // "Session ended" dialog'unun OK butonuna bağla → sayfayı yeniden yükle (token temiz → auto-login yok → login ekranı).
