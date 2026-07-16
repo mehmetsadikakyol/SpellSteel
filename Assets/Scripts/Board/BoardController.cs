@@ -2951,6 +2951,15 @@ namespace ForgeOfMagic.Board
                         yield return new WaitForSeconds(0.5f);
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                     }
+                    // Self-damage tipi (Inferno self_damage_draw): rakip KENDİ hero'suna N hasar (+ kart çeker). Damage badge
+                    // KENDİ hero'sunda + kırmızı glow; HP deferred main Refresh'e kalıp player turnunda geç yansıyordu → badge SONRASI uygula.
+                    else if (hpType == "self_damage_draw")
+                    {
+                        opponentHeroView?.ShowDamage(hpVal);
+                        opponentHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                        yield return new WaitForSeconds(0.5f);
+                        opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+                    }
                     // Damage tipi: player minyonu/hero'ya badge (refresh ÖNCESİ — hedef PLAYER board, erken
                     // RefreshOpponentBoard'dan etkilenmez; ShowDamage sonra RefreshPlayerBoard ile HP düşer).
                     else if (hpType != "buff_attack_random" && hpType != "buff_attack_all" && !string.IsNullOrEmpty(ev.TargetId))
