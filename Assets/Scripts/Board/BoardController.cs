@@ -2389,6 +2389,11 @@ namespace ForgeOfMagic.Board
             }
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
 
+            // Karta özel ses (ör. Royal Lion kükreme) crossfade ile BAŞLAR — minyon belirmeye
+            // başladığı an. Toplam gecikme 0.5s (yalnız uçuş); crossfade'in bitmesini beklemez.
+            CardData boardCard = snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null;
+            PlayCardSpecificSound(boardCard);
+
             // Crossfade: flying card out, minyon in
             float fadeDuration = 0.25f;
             elapsed = 0f;
@@ -2404,8 +2409,6 @@ namespace ForgeOfMagic.Board
             Destroy(flyGO);
             if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
 
-            CardData boardCard = snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null;
-            PlayCardSpecificSound(boardCard);
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
 
