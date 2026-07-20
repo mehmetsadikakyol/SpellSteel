@@ -146,9 +146,8 @@ namespace ForgeOfMagic.Core
                 var snap = CurrentSnapshot;
                 if (snap?.Active != "player") return;
                 if (index < 0 || index >= snap.Player?.Hand?.Count) return;
-                var card = snap.Player.Hand[index];
-                // Mana kontrolü ARTIK seçimde değil — kart seçilebilir; oynanınca (Play) mana yetmezse reddedilir + ses çalar.
-                if (card.CardType == Cards.CardType.Minion && snap.Player.Board?.Count >= 7) return;
+                // Mana VE board-dolu kontrolü ARTIK seçimde değil — kart HER ZAMAN seçilebilir (donmuş hissi olmasın);
+                // oynanınca (board'a konulunca) mana yetmezse "Not enough mana", board doluysa "Board is full" sesi + reddedilir.
                 _selectedHandIndex = index.ToString();
                 _selectedMinionId  = null;
                 OnSelectionChanged?.Invoke();

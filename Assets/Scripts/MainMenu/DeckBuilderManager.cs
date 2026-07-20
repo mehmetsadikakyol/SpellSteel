@@ -366,7 +366,7 @@ namespace ForgeOfMagic.MainMenu
             SetError("");
             UISoundManager.Instance?.PlayClick();   // her tıklamada ses
             if (InDeckCount(card.id) <= 0) return;
-            if (DeckTotal() <= MIN_DECK) { SetError($"Deck minimum is {MIN_DECK}"); return; }
+            if (DeckTotal() <= MIN_DECK) { SetError($"Deck minimum is {MIN_DECK}"); PlaySfx(ForgeOfMagic.Core.HeroSpriteLibrary.CantRemoveVoiceForRace(_selected?.race)); return; }
             LocalRemove(card.id);
             ApplyCardChange(card.id);
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,

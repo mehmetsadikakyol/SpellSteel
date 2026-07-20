@@ -36,6 +36,13 @@ namespace ForgeOfMagic.Board
         [Header("HUD")]
         public EndTurnButtonView    endTurnButton;
 
+        [Header("Center Toast")]
+        // Ekran ortasında geçici hata mesajı (Not enough mana / Board is full). Inspector'da bağla (boş → sadece ses).
+        public TextMeshProUGUI      centerToastText;
+        public float                toastHoldSeconds = 2f;      // tam görünür kalma süresi
+        public float                toastFadeSeconds = 0.6f;    // fade-out süresi
+        Coroutine                   _toastCo;
+
         [Header("Debug")]
         public bool                    debugExportEnabled = true;   // release'de false yap
         public UnityEngine.UI.Button   debugExportButton;           // savaş logunu .txt indirir
@@ -251,6 +258,7 @@ namespace ForgeOfMagic.Board
         {
             InitDimOverlay();
             StartBgMusic();
+            if (centerToastText != null) centerToastText.gameObject.SetActive(false);   // başta gizli
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
             GameManager.Instance.OnNotEnoughMana    += OnNotEnoughManaHandler;
@@ -302,6 +310,48 @@ namespace ForgeOfMagic.Board
             var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
             var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.NotEnoughManaVoiceForRace(race);
             if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
+            ShowCenterToast("Not enough mana");
+        }
+
+        // Board doluyken (7 minion) minion konulmaya çalışılınca → player ırkının "Board is full" hero sesi.
+        void OnBoardFullHandler()
+        {
+            var heroId = GameManager.Instance?.CurrentSnapshot?.Player?.Hero?.id;
+            if (string.IsNullOrEmpty(heroId)) return;
+            var parts = heroId.Split('_');
+            var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
+            var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.BoardFullVoiceForRace(race);
+            if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
+            ShowCenterToast("Board is full");
+        }
+
+        // Ekran ortasında mesajı göster → toastHoldSeconds bekle → toastFadeSeconds içinde fade-out.
+        public void ShowCenterToast(string message)
+        {
+            if (centerToastText == null) return;
+            if (_toastCo != null) StopCoroutine(_toastCo);
+            _toastCo = StartCoroutine(CenterToastRoutine(message));
+        }
+
+        IEnumerator CenterToastRoutine(string message)
+        {
+            centerToastText.text = message;
+            centerToastText.alpha = 1f;
+            centerToastText.gameObject.SetActive(true);
+
+            yield return new WaitForSeconds(Mathf.Max(0f, toastHoldSeconds));
+
+            float fade = Mathf.Max(0.01f, toastFadeSeconds);
+            float t = 0f;
+            while (t < fade)
+            {
+                t += Time.deltaTime;
+                centerToastText.alpha = Mathf.Clamp01(1f - t / fade);
+                yield return null;
+            }
+            centerToastText.alpha = 0f;
+            centerToastText.gameObject.SetActive(false);
+            _toastCo = null;
         }
 
         // ── Irk-bazlı kapalı-kart arkası ──────────────────────────────────
@@ -441,6 +491,9 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null || !gm.HasHandSelection()) return;
             if (gm.GetSelectedHandCard()?.CardType != CardType.Minion) return;
+            // Board dolu (7 minion): minion konulamaz — deselect ETME, oynatma; sadece "Board is full" sesi; kart SEÇİLİ kalır.
+            var pBoard = gm.CurrentSnapshot?.Player?.Board;
+            if (pBoard != null && pBoard.Count >= 7) { OnBoardFullHandler(); return; }
             // Mana yetmezse: deselect ETME, oynatma — sadece "not enough mana" sesi; kart SEÇİLİ kalır.
             if (!gm.CanAffordSelected()) { OnNotEnoughManaHandler(); return; }
             _pendingPlayHandIndex  = gm.GetSelectedHandIndexValue();
