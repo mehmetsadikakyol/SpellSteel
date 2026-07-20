@@ -227,9 +227,13 @@ namespace ForgeOfMagic.MainMenu
         }
 
         // Kısa hata/SFX sesi — hero voice'u kesmeden üstüne çalar.
+        // Echo önleme: peşpeşe add/remove spam'inde aynı hata sesi üst üste binmesin → son sesten 1 sn geçmeden çalma.
+        float _lastSfxTime = -999f;
         void PlaySfx(AudioClip clip)
         {
             if (clip == null) return;
+            if (Time.unscaledTime - _lastSfxTime < 1f) return;
+            _lastSfxTime = Time.unscaledTime;
             EnsureAudio().PlayOneShot(clip, heroVolume);
         }
 

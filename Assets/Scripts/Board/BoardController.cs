@@ -308,8 +308,7 @@ namespace ForgeOfMagic.Board
             if (string.IsNullOrEmpty(heroId)) return;
             var parts = heroId.Split('_');
             var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
-            var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.NotEnoughManaVoiceForRace(race);
-            if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
+            PlayErrorVoice(ForgeOfMagic.Core.HeroSpriteLibrary.NotEnoughManaVoiceForRace(race));
             ShowCenterToast("Not enough mana");
         }
 
@@ -320,9 +319,18 @@ namespace ForgeOfMagic.Board
             if (string.IsNullOrEmpty(heroId)) return;
             var parts = heroId.Split('_');
             var race  = parts.Length >= 2 ? parts[1] : null;   // hero_<race>_001 → <race>
-            var clip  = ForgeOfMagic.Core.HeroSpriteLibrary.BoardFullVoiceForRace(race);
-            if (clip != null && audioSource != null) audioSource.PlayOneShot(clip);
+            PlayErrorVoice(ForgeOfMagic.Core.HeroSpriteLibrary.BoardFullVoiceForRace(race));
             ShowCenterToast("Board is full");
+        }
+
+        // Hata hero sesi — echo önleme: son hatadan 1 sn geçmeden tekrar çalma (peşpeşe spam'de üst üste binmesin).
+        float _lastErrorVoiceTime = -999f;
+        void PlayErrorVoice(AudioClip clip)
+        {
+            if (clip == null || audioSource == null) return;
+            if (Time.unscaledTime - _lastErrorVoiceTime < 1f) return;
+            _lastErrorVoiceTime = Time.unscaledTime;
+            audioSource.PlayOneShot(clip);
         }
 
         // Ekran ortasında mesajı göster → toastHoldSeconds bekle → toastFadeSeconds içinde fade-out.
