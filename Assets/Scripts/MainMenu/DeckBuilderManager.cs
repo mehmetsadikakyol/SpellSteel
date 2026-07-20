@@ -54,6 +54,7 @@ namespace ForgeOfMagic.MainMenu
         public Button     previewCloseButton;    // kapat (dim arkaplan / X)
 
         const int DECK_SIZE = 30;
+        const int MIN_DECK  = 20;   // bu sayının altına kart çıkarılamaz (server ile aynı)
         // Kart buton etiketi. "Add"/"Remove" istersen bu ikisini değiştir yeter.
         const string ADD_LABEL    = "Add";   // koleksiyon → ekle
         const string REMOVE_LABEL = "Remove";   // deste → çıkar
@@ -365,6 +366,7 @@ namespace ForgeOfMagic.MainMenu
             SetError("");
             UISoundManager.Instance?.PlayClick();   // her tıklamada ses
             if (InDeckCount(card.id) <= 0) return;
+            if (DeckTotal() <= MIN_DECK) { SetError($"Deck minimum is {MIN_DECK}"); return; }
             LocalRemove(card.id);
             ApplyCardChange(card.id);
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
