@@ -256,6 +256,9 @@ namespace ForgeOfMagic.Board
         }
 
         // ── Long press: kart önizleme ─────────────────────
+        [Header("Card Preview")]
+        [Tooltip("Minyona basılı tutunca açıklama kartının açılması için gereken süre (s). Kısalt = daha hızlı önizleme. İleride settings menüsüne bağlanabilir.")]
+        public float holdPreviewDelay = 0.4f;
 
         public void OnPointerDown(PointerEventData eventData)
         {
@@ -280,7 +283,7 @@ namespace ForgeOfMagic.Board
 
         IEnumerator LongPressRoutine()
         {
-            yield return new WaitForSeconds(1.2f);
+            yield return new WaitForSeconds(Mathf.Max(0f, holdPreviewDelay));
             _longPressCoroutine = null;
             ShowCardPreview();
         }
