@@ -32,11 +32,22 @@ namespace ForgeOfMagic.Board
         [Range(0f, 1f)]
         public float     saberActivateVolume = 1f;
 
+        [Header("Saber Blink")]
+        [Tooltip("Aktif saber glow'unun yanıp sönme (pulse) hızı — tam pulse/saniye (0→1→0). Küçük = yavaş.")]
+        public float          blinkSpeed = 0.7f;
+        [Range(0f, 1f), Tooltip("Pulse'un en düşük glow alfası.")]
+        public float          blinkMin = 0f;
+        [Range(0f, 1f), Tooltip("Pulse'un en yüksek glow alfası.")]
+        public float          blinkMax = 1f;
+        [Range(1f, 4f), Tooltip("1 = simetrik smooth ease-in-out (yukarı/aşağı eşit). >1 = tepede daha az kalır, koyuya kayar.")]
+        public float          blinkSharpness = 1f;
+
         static readonly Color ActiveTextColor   = Color.white;
         static readonly Color DisabledTextColor = new Color(192f / 255f, 192f / 255f, 192f / 255f);
 
         bool      _saberActive;
         Coroutine _saberPending;
+        Coroutine _blinkCo;
 
         void Awake()
         {
@@ -82,6 +93,7 @@ namespace ForgeOfMagic.Board
             if (!active)
             {
                 if (_saberPending != null) { StopCoroutine(_saberPending); _saberPending = null; }
+                if (_blinkCo != null)      { StopCoroutine(_blinkCo);      _blinkCo = null; }
                 _saberActive = false;
                 saberSimple?.SetActive(false);
                 return;
@@ -98,6 +110,26 @@ namespace ForgeOfMagic.Board
             if (saberActivateClip != null && audioSource != null)
                 audioSource.PlayOneShot(saberActivateClip, saberActivateVolume);
             saberSimple?.SetActive(true);
+            if (_blinkCo != null) StopCoroutine(_blinkCo);
+            _blinkCo = StartCoroutine(BlinkSaber());
+        }
+
+        // Aktif saber glow alfasını blinkMin↔blinkMax arasında yumuşak pulse eder (fark edilirlik için).
+        System.Collections.IEnumerator BlinkSaber()
+        {
+            while (_saberActive)
+            {
+                // Cosine pulse: 0→1→0, her yönde ease-in-out. Tüm ara değerler (0.1,0.2…) yumuşak geçilir.
+                // blinkSharpness=1 → saf simetrik; >1 → tepede daha az kalır (koyuya kayar).
+                float phase = (Time.unscaledTime * blinkSpeed) % 1f;             // her cycle 0..1
+                float pulse = 0.5f - 0.5f * Mathf.Cos(phase * 2f * Mathf.PI);    // 0→1→0 (ease-in-out)
+                float t     = blinkSharpness == 1f ? pulse : Mathf.Pow(pulse, blinkSharpness);
+                // glowAlpha (shader _GlowAlpha) → YUMUŞAK. (SetGlowAlpha image-alpha'ydı, blend yüzünden sertti.)
+                if (saberSimple != null) saberSimple.glowAlpha = Mathf.Lerp(blinkMin, blinkMax, t);
+                yield return null;
+            }
+            if (saberSimple != null) saberSimple.glowAlpha = blinkMax;   // reset (tam görünür)
+            _blinkCo = null;
         }
 
         public void AddClickListener(UnityEngine.Events.UnityAction action)
