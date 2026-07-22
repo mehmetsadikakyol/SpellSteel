@@ -36,6 +36,10 @@ namespace ForgeOfMagic.Board
         [Header("Sleep")]
         public TMP_FontAsset sleepFont;
 
+        [Header("Ability Tooltip")]
+        [Tooltip("Keyword tooltip yazı fontu (TMP FontAsset, ör. Inter_24pt-Medium SDF). Boşsa TMP default.")]
+        public TMP_FontAsset tooltipFont;
+
         [Header("Rarity Crystal")]
         public Image  rarityGem;
         public Sprite commonGem;
@@ -541,6 +545,31 @@ namespace ForgeOfMagic.Board
 
         // ── Ability Icons ─────────────────────────────────
 
+        // Keyword kısa açıklamaları (yeni oyuncular anlasın). Kısa + net tut.
+        static string AbilityDesc(string type)
+        {
+            switch (type)
+            {
+                case "rush":      return "Can attack the turn it's played.";
+                case "guard":     return "Enemies must attack this first.";
+                case "shadow":    return "Hidden and untargetable until it attacks.";
+                case "aegis":     return "Blocks the first hit it takes, then breaks.";
+                case "dirge":     return "Triggers an effect when it dies.";
+                case "frenzy":    return "Can attack twice each turn.";
+                case "warcry":    return "Triggers an effect when played from hand.";
+                case "lifesteal": return "Heals your unit for the damage it deals.";
+                case "regen":     return "Heals at the start of your turn.";
+                default:          return "";
+            }
+        }
+
+        // "Rush: Can attack the turn it's played." — label bold, açıklama normal (rich text).
+        static string AbilityTooltipText(string type, string label)
+        {
+            string d = AbilityDesc(type);
+            return string.IsNullOrEmpty(d) ? label : $"<b>{label}:</b> {d}";
+        }
+
         void RefreshAbilityIcons(bool hiddenByShadow)
         {
             // Önceki ikonları temizle
@@ -602,7 +631,7 @@ namespace ForgeOfMagic.Board
                 rt.anchorMax        = new Vector2(1f, 1f);
                 rt.anchoredPosition = abilityIconOffset + new Vector2(0f, -i * (sz + gap));
 
-                AddIconTooltip(go, label);
+                AddIconTooltip(go, AbilityTooltipText(type, label));
             }
         }
 
@@ -639,15 +668,19 @@ namespace ForgeOfMagic.Board
             tipRT.anchorMin     = new Vector2(0f, 0.5f);
             tipRT.anchorMax     = new Vector2(0f, 0.5f);
             tipRT.anchoredPosition = new Vector2(-6f, 0f);
-            tipRT.sizeDelta     = new Vector2(160f, 50f);
+            tipRT.sizeDelta     = new Vector2(440f, 110f);   // açıklama sığsın (label: desc)
 
             var textGO        = new GameObject("Label");
             textGO.transform.SetParent(tipGO.transform, false);
             var tmp           = textGO.AddComponent<TextMeshProUGUI>();
-            tmp.text          = label;
-            tmp.fontSize      = 36f;
-            tmp.fontStyle     = FontStyles.Bold;
-            tmp.alignment     = TextAlignmentOptions.Center;
+            tmp.text          = label;   // artık "Label: açıklama" (rich text)
+            if (tooltipFont != null) tmp.font = tooltipFont;
+            tmp.richText      = true;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin   = 16f;
+            tmp.fontSizeMax   = 24f;
+            tmp.fontStyle     = FontStyles.Normal;   // label <b> ile bold; açıklama normal
+            tmp.alignment     = TextAlignmentOptions.MidlineLeft;
             tmp.color         = Color.white;
             tmp.raycastTarget = false;
             var trt           = textGO.GetComponent<RectTransform>();
