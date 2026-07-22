@@ -25,7 +25,7 @@ namespace ForgeOfMagic.Board
         [Tooltip("Aktif metindeki ilk 'E' harfini klavye kısayolu olarak vurgular (bold + altçizgi + renk). TMP'de Rich Text açık olmalı.")]
         public bool  showHotkeyHint = true;
         [Tooltip("Hotkey vurgu rengi.")]
-        public Color hotkeyColor    = new Color(1f, 0.82f, 0.30f);   // #FFD24D altın
+        public Color hotkeyColor    = new Color(1f, 0.92f, 0.60f);   // #FFD24D altın
 
         [Header("Sound")]
         public AudioClip saberActivateClip;
