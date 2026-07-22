@@ -2538,10 +2538,23 @@ namespace ForgeOfMagic.Board
                      $"animQ={_animQueue.Count} attackAnim={_attackAnimating} pendingRefresh={(_pendingBoardRefreshSnap != null)} " +
                      $"atkIds=[{string.Join(",", attackEvents.ConvertAll(e => e.AttackerInstanceId))}]");
 
-            // Opponent saldırıları varsa hero HP'yi tur öncesi değere çek — her impact'te artımlı güncellenir.
-            // İlk yield öncesi çalışır, Refresh()'in üzerine yazar, aynı frame'de gerçekleşir (görsel flash yok).
+            // Opponent saldırıları varsa hero HP'yi BU snapshot'taki İLK hero-saldırısının ÖNCESİ değerine çek —
+            // her impact'te artımlı iner. İlk yield öncesi çalışır (görsel flash yok).
+            // NOT: eskiden tur-başı PlayerHealthBeforeOpponentTurn'e çekiyordu. PvP'de her saldırı AYRI snapshot
+            // olduğu için 2.+ saldırıda tur-başı değeri BAYAT kalıp HP'yi yukarı zıplatıyordu (ör. 16→20→11).
+            // Doğru taban = ilk hero-saldırısının sonrası HP + saldıranın hasarı; tur-başı ile clamp'lı (armor overshoot'a karşı).
+            // CPU turunda tüm saldırılar tek snapshot'ta → ilk saldırının PlayerHealthAfter+hasar zaten tur-başı = doğru.
             if (attackEvents.Count > 0 && playerHeroView != null)
-                playerHeroView.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
+            {
+                var firstHeroAtk = attackEvents.Find(e => e.TargetId == "hero");
+                if (firstHeroAtk != null)
+                {
+                    var atkData = preAttackBoard.Find(m => m.InstanceId == firstHeroAtk.AttackerInstanceId);
+                    int dmg = atkData?.Attack ?? 0;
+                    int baseline = Mathf.Min(firstHeroAtk.PlayerHealthAfter + dmg, snap.PlayerHealthBeforeOpponentTurn);
+                    playerHeroView.Refresh(snap.Player.Hero, baseline, snap.PlayerArmorBeforeOpponentTurn);
+                }
+            }
 
             // ── 0. Opponent regen: badge → health güncelle → bekle ──
             if (snap.OpponentRegenHeals != null && snap.OpponentRegenHeals.Count > 0)

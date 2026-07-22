@@ -7,7 +7,9 @@ using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
-    public class CardView : MonoBehaviour
+    public class CardView : MonoBehaviour,
+        UnityEngine.EventSystems.IPointerEnterHandler,
+        UnityEngine.EventSystems.IPointerExitHandler
     {
         [Header("UI")]
         public TextMeshProUGUI nameText;
@@ -172,6 +174,8 @@ namespace ForgeOfMagic.Board
             var gm = GameManager.Instance;
             if (gm == null) return;
 
+            CancelHover();   // hover yukarı-kaymasını iptal et → seçim gerçek yuva pozisyonunu yakalasın
+
             if (_currentSelected == this)
             {
                 Deselect();
@@ -304,6 +308,62 @@ namespace ForgeOfMagic.Board
             _rt.localScale       = targetScale;
             _rt.anchoredPosition = targetPos;
             onComplete?.Invoke();   // deselect'te: sibling'i burada restore et (kart yerine oturunca), önce değil
+        }
+
+        // ── Hover: el kartının üzerine gelince hafif yukarı kayması, çıkınca yerine inmesi (seçili değilken) ──
+        [Header("Hover")]
+        public float hoverLift     = 30f;     // hover'da yukarı kayma (px). Inspector'dan tune et.
+        public float hoverDuration = 0.12f;   // hover animasyon süresi (s)
+        bool      _hovered;
+        Vector2   _hoverHome;
+        Coroutine _hoverCo;
+
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e)
+        {
+            // Hover SADECE oyun ekranında (BoardController var). Menüde deck-builder/market preview CardView'ında hover yok.
+            if (BoardController.Instance == null) return;
+            if (_rt == null || _currentSelected == this || _hovered) return;   // seçiliyken hover yok
+            _hovered   = true;
+            _hoverHome = _rt.anchoredPosition;   // mevcut layout yuvası = ev pozisyonu
+            StartHover(_hoverHome + new Vector2(0f, hoverLift));
+        }
+
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e)
+        {
+            if (!_hovered) return;
+            _hovered = false;
+            StartHover(_hoverHome);
+        }
+
+        // Seçim başlamadan hover'ı iptal et → kart gerçek yuvasına insin (seçim _origAnchoredPos'u doğru yakalasın).
+        void CancelHover()
+        {
+            if (!_hovered && _hoverCo == null) return;
+            if (_hoverCo != null) { StopCoroutine(_hoverCo); _hoverCo = null; }
+            if (_hovered && _rt != null) _rt.anchoredPosition = _hoverHome;
+            _hovered = false;
+        }
+
+        void StartHover(Vector2 target)
+        {
+            if (_hoverCo != null) StopCoroutine(_hoverCo);
+            _hoverCo = StartCoroutine(HoverRoutine(target));
+        }
+
+        System.Collections.IEnumerator HoverRoutine(Vector2 target)
+        {
+            Vector2 from = _rt.anchoredPosition;
+            float elapsed = 0f, dur = Mathf.Max(0.01f, hoverDuration);
+            while (elapsed < dur)
+            {
+                elapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(elapsed / dur);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                _rt.anchoredPosition = Vector2.LerpUnclamped(from, target, ease);
+                yield return null;
+            }
+            _rt.anchoredPosition = target;
+            _hoverCo = null;
         }
     }
 }
