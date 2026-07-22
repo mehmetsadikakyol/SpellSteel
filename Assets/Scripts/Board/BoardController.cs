@@ -1121,6 +1121,23 @@ namespace ForgeOfMagic.Board
         void Update()
         {
             // volume BgMusicLoop içinde her şarkı başında set ediliyor
+
+            // ── Klavye kısayolları ──
+            // Esc: seçili el kartı VEYA minyon varsa deselect (karta/başka karta tıklamaya ek).
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (!CardView.DeselectCurrent() && GameManager.Instance?.HasMinionSelection() == true)
+                {
+                    GameManager.Instance.ClearSelection();
+                    UpdateGlows();
+                }
+            }
+            // E: End Turn butonu AKTİF ise turu bitir (buton click'iyle aynı yol — aynı guard'lar).
+            if (Input.GetKeyDown(KeyCode.E) && !_gameOverPanelShown
+                && endTurnButton?.button != null && endTurnButton.button.interactable)
+            {
+                endTurnButton.button.onClick.Invoke();
+            }
         }
 
         void StartBgMusic()

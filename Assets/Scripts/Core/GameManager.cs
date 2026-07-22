@@ -333,7 +333,7 @@ namespace ForgeOfMagic.Core
             PendingHeroId      = null;
         }
 
-        void ClearSelection()
+        public void ClearSelection()
         {
             _selectedHandIndex = null;
             _selectedMinionId  = null;

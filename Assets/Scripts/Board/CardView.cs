@@ -155,6 +155,14 @@ namespace ForgeOfMagic.Board
             _currentSelected = null;
         }
 
+        // Esc kısayolu / dış deselect: seçili kartı TAM deselect eder (visual + GameManager state). Deselect olduysa true.
+        public static bool DeselectCurrent()
+        {
+            if (_currentSelected == null) return false;
+            _currentSelected.Deselect();   // ClearHandSelection + DeselectVisual + saber off + UpdateGlows
+            return true;
+        }
+
         public static Sprite GetCurrentSelectedArtSprite() => _currentSelected?.artImage?.sprite;
 
         public static Vector3 GetCurrentSelectedWorldCenter()
