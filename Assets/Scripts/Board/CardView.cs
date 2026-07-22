@@ -7,9 +7,7 @@ using ForgeOfMagic.Network;
 
 namespace ForgeOfMagic.Board
 {
-    public class CardView : MonoBehaviour,
-        UnityEngine.EventSystems.IPointerEnterHandler,
-        UnityEngine.EventSystems.IPointerExitHandler
+    public class CardView : MonoBehaviour
     {
         [Header("UI")]
         public TextMeshProUGUI nameText;
@@ -310,59 +308,121 @@ namespace ForgeOfMagic.Board
             onComplete?.Invoke();   // deselect'te: sibling'i burada restore et (kart yerine oturunca), önce değil
         }
 
-        // ── Hover: el kartının üzerine gelince hafif yukarı kayması, çıkınca yerine inmesi (seçili değilken) ──
+        // ── Hover: el/mulligan kartının üzerine gelince hafif yukarı kayması (seçili değilken). ──
+        // MERKEZİ POLL: her frame imlecin altındaki EN ÜSTTEKİ el kartını (EV footprint + sibling) bulup onu
+        // hover'lar, diğerlerini indirir. OnPointerEnter'a bağlı DEĞİL → kaçan enter yok; EV footprint'ine göre
+        // ölçtüğü için titreme yok; _liftApplied ile ev türetildiği için tırmanma yok; sibling ile overlap doğru.
+        // SADECE playerHandZone + mulliganCardZone çocukları hover'lar (fly/preview kartları canvas'a parent → hariç).
         [Header("Hover")]
         public float hoverLift     = 30f;     // hover'da yukarı kayma (px). Inspector'dan tune et.
         public float hoverDuration = 0.12f;   // hover animasyon süresi (s)
         bool      _hovered;
-        Vector2   _hoverHome;
+        float     _liftApplied;               // o an uygulanmış lift (px). EV = anchoredPosition - _liftApplied.
         Coroutine _hoverCo;
+        Canvas    _hoverCanvas;
 
-        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e)
+        static readonly System.Collections.Generic.List<CardView> _hoverAll = new System.Collections.Generic.List<CardView>();
+        static int _hoverFrame = -1;
+
+        void OnEnable()  { if (!_hoverAll.Contains(this)) _hoverAll.Add(this); }
+        void OnDisable() { _hoverAll.Remove(this); if (_hovered || _liftApplied != 0f) CancelHover(); }
+
+        void Update()
         {
-            // Hover SADECE oyun ekranında (BoardController var). Menüde deck-builder/market preview CardView'ında hover yok.
-            if (BoardController.Instance == null) return;
-            if (_rt == null || _currentSelected == this || _hovered) return;   // seçiliyken hover yok
-            _hovered   = true;
-            _hoverHome = _rt.anchoredPosition;   // mevcut layout yuvası = ev pozisyonu
-            StartHover(_hoverHome + new Vector2(0f, hoverLift));
+            // Frame'de bir kez global hover durumunu hesapla (aktif CardView'lerden ilki çalıştırır, diğerleri atlar).
+            if (Time.frameCount == _hoverFrame) return;
+            _hoverFrame = Time.frameCount;
+            UpdateHovers();
         }
 
-        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e)
+        static void UpdateHovers()
         {
-            if (!_hovered) return;
-            _hovered = false;
-            StartHover(_hoverHome);
+            var bc = BoardController.Instance;
+            Vector2 mp = Input.mousePosition;
+            CardView best = null; int bestSib = int.MinValue;
+            if (bc != null)   // oyun ekranı değilse (menü) hiçbir kart hover'lamaz
+            {
+                for (int i = 0; i < _hoverAll.Count; i++)
+                {
+                    var cv = _hoverAll[i];
+                    if (cv == null || !cv.isActiveAndEnabled || cv._rt == null) continue;
+                    if (_currentSelected == cv) continue;                                 // seçili kart hover'lamaz
+                    var par = cv.transform.parent;
+                    if (par != bc.playerHandZone && par != bc.mulliganCardZone) continue; // fly/preview hariç
+                    if (!cv.OverHome(mp, cv._hovered)) continue;
+                    int sib = cv.transform.GetSiblingIndex();
+                    if (best == null || sib >= bestSib) { best = cv; bestSib = sib; }      // en üstteki (topmost)
+                }
+            }
+            for (int i = 0; i < _hoverAll.Count; i++)
+            {
+                var cv = _hoverAll[i];
+                if (cv != null) cv.SetHover(cv == best);
+            }
+        }
+
+        // İmleç kartın "aktif" footprint'i içinde mi? EV footprint'i + kart yukarı kalktığı için ÜST tarafı hoverLift
+        // kadar genişletilir (kalkmış kartın GÖRÜNÜR üstünü de kapsar → üst kenarda titreme/awkward drop olmaz).
+        // Hysteresis (currentlyHovered → ±margin): sınırda gir-çık titremesini önler (deadzone).
+        bool OverHome(Vector2 screenPos, bool currentlyHovered)
+        {
+            if (_rt == null) return false;
+            if (_hoverCanvas == null) _hoverCanvas = GetComponentInParent<Canvas>();
+            Camera cam = (_hoverCanvas != null && _hoverCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                ? _hoverCanvas.worldCamera : null;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_rt, screenPos, cam, out Vector2 lp)) return false;
+            lp.y += _liftApplied;                          // imleci EV çerçevesine taşı (uygulanmış lift'i geri al)
+            var   r = _rt.rect;
+            float m = currentlyHovered ? 8f : -8f;         // hysteresis: hovered'ken bırak zor / değilken başla zor
+            return lp.x >= r.xMin - m && lp.x <= r.xMax + m
+                && lp.y >= r.yMin - m && lp.y <= r.yMax + hoverLift + m;   // ÜST tarafı hoverLift kadar genişlet
+        }
+
+        void SetHover(bool on)
+        {
+            if (on == _hovered) return;
+            _hovered = on;
+            StartHover(on ? hoverLift : 0f);
         }
 
         // Seçim başlamadan hover'ı iptal et → kart gerçek yuvasına insin (seçim _origAnchoredPos'u doğru yakalasın).
         void CancelHover()
         {
-            if (!_hovered && _hoverCo == null) return;
             if (_hoverCo != null) { StopCoroutine(_hoverCo); _hoverCo = null; }
-            if (_hovered && _rt != null) _rt.anchoredPosition = _hoverHome;
-            _hovered = false;
+            if (_rt != null && _liftApplied != 0f)
+            {
+                var p = _rt.anchoredPosition; p.y -= _liftApplied; _rt.anchoredPosition = p;   // lift'i geri al → ev
+            }
+            _liftApplied = 0f;
+            _hovered     = false;
         }
 
-        void StartHover(Vector2 target)
+        void StartHover(float targetLift)
         {
             if (_hoverCo != null) StopCoroutine(_hoverCo);
-            _hoverCo = StartCoroutine(HoverRoutine(target));
+            _hoverCo = StartCoroutine(HoverRoutine(targetLift));
         }
 
-        System.Collections.IEnumerator HoverRoutine(Vector2 target)
+        // KRİTİK (climb fix): EV pozisyonu = anchoredPosition - _liftApplied (mevcut YÜKSELMİŞ konumdan DEĞİL).
+        // Kart yukarı animasyon halindeyken imleç kartın altından kurtulup re-enter yaparsa bile lift BİRİKMEZ →
+        // kart tırmanmaz; her zaman aynı yuva ile [0, hoverLift] arasında kalır.
+        System.Collections.IEnumerator HoverRoutine(float targetLift)
         {
-            Vector2 from = _rt.anchoredPosition;
+            float fromLift = _liftApplied;
+            float baseX    = _rt.anchoredPosition.x;
+            float baseY    = _rt.anchoredPosition.y - _liftApplied;   // gerçek yuva Y'si (lift'ten arındırılmış)
             float elapsed = 0f, dur = Mathf.Max(0.01f, hoverDuration);
             while (elapsed < dur)
             {
                 elapsed += Time.deltaTime;
                 float t    = Mathf.Clamp01(elapsed / dur);
                 float ease = 1f - Mathf.Pow(1f - t, 3f);
-                _rt.anchoredPosition = Vector2.LerpUnclamped(from, target, ease);
+                _liftApplied = Mathf.LerpUnclamped(fromLift, targetLift, ease);
+                _rt.anchoredPosition = new Vector2(baseX, baseY + _liftApplied);
                 yield return null;
             }
-            _rt.anchoredPosition = target;
+            _liftApplied = targetLift;
+            _rt.anchoredPosition = new Vector2(baseX, baseY + targetLift);
             _hoverCo = null;
         }
     }
