@@ -217,6 +217,31 @@ namespace ForgeOfMagic.Core
             ClearSelection(); Publish(snap);
         }
 
+        // ── Sacrifice ─────────────────────────────────────
+        // Seçili el kartı feda edilebilir mi: network modu + benim turum + bu tur AKSİYON YAPILMADI + kart sac>0.
+        // SacrificeButtonView bunu OnSelectionChanged'de dinleyip butonu gösterir/gizler.
+        public bool CanSacrificeSelected()
+        {
+            if (!ForgeOfMagic.Network.NetworkGameManager.IsActive) return false;   // sacrifice sadece network (PvP+CPU server-side)
+            if (_selectedHandIndex == null) return false;
+            var snap = CurrentSnapshot;
+            if (snap?.Active != "player" || snap.Player == null) return false;
+            if (snap.Player.HasActedThisTurn) return false;   // sac-first: kart oynandı/saldırıldı ise yok
+            var card = GetSelectedHandCard();
+            return card != null && card.sacrifice > 0;        // 0 = feda edilemez
+        }
+
+        // Seçili kartın feda edince kazandıracağı mana (buton "Sacrifice +N" etiketi için). 0 = geçersiz.
+        public int SelectedSacrificeGain()
+            => CanSacrificeSelected() ? (GetSelectedHandCard()?.sacrifice ?? 0) : 0;
+
+        public void SacrificeSelectedCard()
+        {
+            if (!CanSacrificeSelected()) return;
+            ForgeOfMagic.Network.NetworkGameManager.Instance.SendSacrificeCard(int.Parse(_selectedHandIndex));
+            ClearSelection();
+        }
+
         public void AttackTarget(string targetId)
         {
             if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion!"); return; }

@@ -14,6 +14,7 @@ namespace ForgeOfMagic.Core
         public List<BoardMinion> Board     { get; set; }
         public int               DeckCount { get; set; }
         public int               Fatigue   { get; set; }
+        public bool              HasActedThisTurn { get; set; }   // sacrifice sadece bu false iken (aksiyon öncesi) geçerli
     }
 
     public class OpponentSnapshot

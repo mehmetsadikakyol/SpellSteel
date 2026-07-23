@@ -24,6 +24,12 @@ namespace ForgeOfMagic.Board
         public Sprite minionFrameSprite;
         public Sprite spellFrameSprite;
 
+        [Header("Sacrifice badge (opsiyonel)")]
+        [Tooltip("Kartın köşesindeki sacrifice-değeri göstergesi. Sprite'ı sacrificeSprites'tan seçilir.")]
+        public Image    sacrificeBadge;
+        [Tooltip("index = sacrifice değeri (0,1,2,3,4). Eksik/aralık dışıysa badge gizlenir.")]
+        public Sprite[] sacrificeSprites;
+
         [Header("Rarity Crystal")]
         public Image  rarityGem;
         public Sprite commonGem;
@@ -101,6 +107,7 @@ namespace ForgeOfMagic.Board
 
             ApplyCardFrame(card.CardType);
             ApplyRarityGem(card.Rarity);
+            ApplySacrifice(card.sacrifice);
 
             _originalSiblingIndex = transform.GetSiblingIndex();
             AnimateScale(Vector3.one);
@@ -112,6 +119,18 @@ namespace ForgeOfMagic.Board
             if (cardFrame == null) return;
             var sprite = cardType == CardType.Spell ? spellFrameSprite : minionFrameSprite;
             if (sprite != null) cardFrame.sprite = sprite;
+        }
+
+        // Sacrifice badge: değere (0-4) göre sprite. Sprite yoksa/aralık dışıysa badge gizlenir.
+        void ApplySacrifice(int value)
+        {
+            if (sacrificeBadge == null) return;
+            if (sacrificeSprites != null && value >= 0 && value < sacrificeSprites.Length && sacrificeSprites[value] != null)
+            {
+                sacrificeBadge.sprite  = sacrificeSprites[value];
+                sacrificeBadge.enabled = true;
+            }
+            else sacrificeBadge.enabled = false;
         }
 
         void ApplyRarityGem(Rarity rarity)
