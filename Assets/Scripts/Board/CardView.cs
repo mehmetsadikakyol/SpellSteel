@@ -265,12 +265,14 @@ namespace ForgeOfMagic.Board
 
         public void SetScaleImmediate(float s)
         {
+            _transitioning = false;
             StopAllCoroutines();
             if (_rt != null) _rt.localScale = new Vector3(s, s, 1f);
         }
 
         void AnimateScale(Vector3 target)
         {
+            _transitioning = false;   // scale-only reset (Setup) → transition bayrağını temizle (stuck-true olmasın)
             StopAllCoroutines();
             StartCoroutine(ScaleRoutine(target));
         }
@@ -302,6 +304,7 @@ namespace ForgeOfMagic.Board
         public float selectedScale  = 2.4f;     // seçili kart ölçeği. Inspector'dan tune et.
         Vector2 _origAnchoredPos;
         bool    _posStored;
+        bool    _transitioning;   // select/deselect pozisyon animasyonu sürüyor → bu sürede hover ETME (anchoredPosition çakışması)
 
         void DeselectVisual()   // scale-down + orijinal pozisyona dön; ANİMASYON BİTİNCE sibling'i restore et (yerleşene kadar ÜSTTE kalır)
         {
@@ -312,6 +315,7 @@ namespace ForgeOfMagic.Board
 
         void AnimateScalePos(Vector3 targetScale, Vector2 targetPos, System.Action onComplete = null)
         {
+            _transitioning = true;   // hover poll bu kartı animasyon bitene kadar atlar (pozisyon çakışması yok)
             StopAllCoroutines();
             StartCoroutine(ScalePosRoutine(targetScale, targetPos, onComplete));
         }
@@ -332,6 +336,7 @@ namespace ForgeOfMagic.Board
             }
             _rt.localScale       = targetScale;
             _rt.anchoredPosition = targetPos;
+            _transitioning = false;   // animasyon bitti → hover tekrar serbest (imleç üstündeyse bir sonraki poll hover'lar)
             onComplete?.Invoke();   // deselect'te: sibling'i burada restore et (kart yerine oturunca), önce değil
         }
 
@@ -374,6 +379,7 @@ namespace ForgeOfMagic.Board
                     var cv = _hoverAll[i];
                     if (cv == null || !cv.isActiveAndEnabled || cv._rt == null) continue;
                     if (_currentSelected == cv) continue;                                 // seçili kart hover'lamaz
+                    if (cv._transitioning) continue;                                      // select/deselect animasyonu sürerken hover'lama
                     var par = cv.transform.parent;
                     if (par != bc.playerHandZone && par != bc.mulliganCardZone) continue; // fly/preview hariç
                     if (!cv.OverHome(mp, cv._hovered)) continue;
@@ -407,6 +413,7 @@ namespace ForgeOfMagic.Board
 
         void SetHover(bool on)
         {
+            if (_transitioning) return;   // transition sürerken hover'a dokunma (pozisyon çakışması)
             if (on == _hovered) return;
             _hovered = on;
             StartHover(on ? hoverLift : 0f);
