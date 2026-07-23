@@ -48,7 +48,8 @@ namespace ForgeOfMagic.MainMenu
         {
             _card = card;
             if (nameText)  nameText.text  = card.name;
-            if (priceText) priceText.text = card.price.ToString();
+            // Ücretsiz slot (price 0 — ilk slot) "0" yerine "FREE" gösterir.
+            if (priceText) priceText.text = card.price <= 0 ? "FREE" : card.price.ToString();
 
             // Art fade-in (thumb tercih)
             if (_cg == null && !TryGetComponent(out _cg)) _cg = gameObject.AddComponent<CanvasGroup>();

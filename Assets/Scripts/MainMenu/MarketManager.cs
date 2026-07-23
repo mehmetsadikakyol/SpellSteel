@@ -21,6 +21,7 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI errorText;          // opsiyonel
         public Button          closeButton;        // market → ana menü
         public GameObject      mainMenuPanel;
+        public Button          rerollButton;       // 100 gold ile marketi yeniden üret (OnEnable'da Reroll'a otomatik bağlanır)
 
         [Header("Email doğrulama (+500 gold)")]
         public Button          verifyEmailButton;   // basınca doğrulama maili gönderir; zaten doğrulanmışsa gizlenir
@@ -39,12 +40,14 @@ namespace ForgeOfMagic.MainMenu
         // static → market kapanıp açılınca korunur; oyun tamamen kapanınca (sayfa reload) sıfırlanır → kapalı oyunda dialog YOK (istenen).
         static bool _awaitingActivation;
         Coroutine   _activationPoll;
+        bool        _rerolling;   // reroll isteği uçarken TRUE → çift tık = çift harcama engellenir
 
         void OnEnable()
         {
             WireButton(closeButton, OnBackClicked);
             WireButton(previewCloseButton, HidePreview);
             WireButton(verifyEmailButton, OnVerifyEmailClicked);
+            WireButton(rerollButton, Reroll);
             if (previewPanel) previewPanel.SetActive(false);
             if (activationDialog) activationDialog.SetActive(false);
             LoadMarket();
@@ -182,6 +185,23 @@ namespace ForgeOfMagic.MainMenu
                 var view = Array.Find(slotViews, v => v != null && v.Card != null && v.Card.slot == card.slot);
                 view?.MarkPurchased();   // sold: buy gizli + grayscale
             }, err => SetError(ParseError(err)));
+        }
+
+        // ── Reroll (100 gold) ─────────────────────────
+        // rerollButton'a otomatik bağlı (OnEnable → WireButton). 100 gold karşılığı bugünün marketini yeniden hesaplar:
+        // server gold'u düşer + yeni 5 kart üretir; başarılı → LoadMarket ile market baştan yüklenir (yeni kartlar + gold
+        // + geri sayım tazelenir). Gold yetmezse errorText'e "Not enough gold". _rerolling guard çift-harcamayı engeller.
+        public void Reroll()
+        {
+            if (_rerolling) return;
+            SetError("");
+            var token = Token;
+            if (string.IsNullOrEmpty(token)) { SetError("Log in first."); return; }
+            _rerolling = true;
+            if (rerollButton) rerollButton.interactable = false;
+            ApiClient.Instance.RerollMarket(token,
+                _   => { _rerolling = false; if (rerollButton) rerollButton.interactable = true; LoadMarket(); },
+                err => { _rerolling = false; if (rerollButton) rerollButton.interactable = true; SetError(ParseError(err)); });
         }
 
         // ── Preview (deck builder ile aynı) ───────────
