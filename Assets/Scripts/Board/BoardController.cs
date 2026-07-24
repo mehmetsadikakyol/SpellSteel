@@ -1889,12 +1889,12 @@ namespace ForgeOfMagic.Board
             var heroPowerEvents = (isNewTurn && snap.OpponentEvents != null)
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "hero_power")
                 : new List<OpponentEvent>();
-            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0);
-
-            // Opponent sacrifice: animasyon YOK, sadece ses. isNewTurn (IsOpponentAction dahil) + 'sacrifice' event'i varsa bir kez çal.
+            // Opponent sacrifice: kart el'den düzgün uçup solur (ışınlanma yok) + ses — PlayOpponentTurnAnimations içinde.
             // (Player'ın KENDİ feda'sı buraya düşmez — kendi snapshot'ında OpponentEvents rakibin event'idir; kendi sesini buton çalar.)
-            if (isNewTurn && snap.OpponentEvents != null && snap.OpponentEvents.Exists(e => e.EventType == "sacrifice"))
-                PlaySacrificeSound();
+            var sacrificeEvents = (isNewTurn && snap.OpponentEvents != null)
+                ? snap.OpponentEvents.FindAll(e => e.EventType == "sacrifice")
+                : new List<OpponentEvent>();
+            bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0 || sacrificeEvents.Count > 0);
 
             // Player'ın turu bittiyse (rakip/CPU turu replay'i başlıyor) sayacı ANINDA durdur ve
             // end-turn düğmesini pasifleştir ("Opponent's Turn"). Timeout ile tur geçince manuel
@@ -1991,7 +1991,7 @@ namespace ForgeOfMagic.Board
             else if (deferTurnStart)
                 EnqueueAnim(PlayerTurnStartDeferred(snap, canAnimatePlayer ? drawCount : 0));   // tur-başını kuyruğun sonuna ertele
             else if (hasOpponentTurnAnim)
-                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, heroPowerEvents, playerDrewAfterOpponent ? drawCount : 0));
+                EnqueueAnim(PlayOpponentTurnAnimations(snap, prevBoardCount, opponentCardDrawn, minionEvents, spellEvents, attackEvents, heroPowerEvents, sacrificeEvents, playerDrewAfterOpponent ? drawCount : 0));
             else if (!opponentAnimBusy)
             {
                 RefreshOpponentHand(snap);
@@ -2551,6 +2551,7 @@ namespace ForgeOfMagic.Board
                                                List<OpponentEvent> spellEvents,
                                                List<OpponentEvent> attackEvents,
                                                List<OpponentEvent> heroPowerEvents,
+                                               List<OpponentEvent> sacrificeEvents,
                                                int playerDrawCount = 0)
         {
             SetMutCtx($"PlayOppAnim:RUN turn={snap.Turn} minionEv={minionEvents.Count} atkEv={attackEvents.Count}");
@@ -2618,6 +2619,75 @@ namespace ForgeOfMagic.Board
 
                 if (minionEvents.Count > 0)
                     yield return new WaitForSeconds(1f);
+            }
+
+            // ── 1.5 Opponent sacrifice: elden bir kart çıkar → aşağı süzülüp küçülerek solar (feda). Kalan el DÜZGÜN reflow (ışınlanma yok). ──
+            if (sacrificeEvents.Count > 0 && opponentHandZone != null)
+            {
+                for (int s = 0; s < sacrificeEvents.Count; s++)
+                {
+                    PlaySacrificeSound();
+
+                    // Elden orta kartı seç + gizle + dünya pozisyonunu al
+                    var sacActive = new List<Transform>();
+                    for (int j = 0; j < opponentHandZone.childCount; j++)
+                    {
+                        var c = opponentHandZone.GetChild(j);
+                        if (c.gameObject.activeSelf) sacActive.Add(c);
+                    }
+                    Vector3 sacStart;
+                    if (sacActive.Count > 0)
+                    {
+                        var handCard = sacActive[sacActive.Count / 2];
+                        sacStart     = handCard.position;
+                        handCard.gameObject.SetActive(false);
+                    }
+                    else sacStart = ((RectTransform)opponentHandZone).position;
+
+                    // Kalan el + eski/yeni pozisyon (düzgün reflow — minion-oynama ile aynı desen)
+                    var sacRemaining = new List<RectTransform>();
+                    for (int j = 0; j < opponentHandZone.childCount; j++)
+                    {
+                        var child = opponentHandZone.GetChild(j) as RectTransform;
+                        if (child == null || !child.gameObject.activeSelf) continue;
+                        sacRemaining.Add(child);
+                    }
+                    sacRemaining.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+                    var sacOldPos  = sacRemaining.ConvertAll(r => r.anchoredPosition);
+                    var sacTargets = sacRemaining.Count > 0 ? CalculateOpponentHandPositions(sacRemaining.Count) : new Vector2[0];
+
+                    // Uçan kart-arkası (feda: aşağı süzül + küçül + sol)
+                    var sacFly = new GameObject("OppSacrificeCard");
+                    sacFly.transform.SetParent(canvas.transform, false);
+                    sacFly.transform.SetAsLastSibling();
+                    var sacImg = sacFly.AddComponent<Image>();
+                    sacImg.sprite = oppBack;
+                    var sacRT  = sacFly.GetComponent<RectTransform>();
+                    sacRT.sizeDelta  = new Vector2(hl.cardWidth, hl.cardHeight);
+                    sacRT.pivot      = new Vector2(0.5f, 0.5f);
+                    sacRT.localScale = Vector3.one;
+                    sacFly.transform.position = sacStart;
+
+                    // Feda kartı OLDUĞU YERDE fade out (pozisyon/ölçek DEĞİŞMEZ — aşağı uçma yok, kafa karıştırmaz).
+                    // Kalan el kartları o sırada düzgünce boşluğu kapatır (reflow).
+                    float sacDur = 0.4f, sacElapsed = 0f;
+                    while (sacElapsed < sacDur)
+                    {
+                        sacElapsed += Time.deltaTime;
+                        float t    = Mathf.Clamp01(sacElapsed / sacDur);
+                        float ease = 1f - Mathf.Pow(1f - t, 3f);
+                        sacImg.color = new Color(1f, 1f, 1f, 1f - t);   // sadece sol (lineer fade, yerinde)
+                        for (int j = 0; j < sacRemaining.Count && j < sacTargets.Length; j++)
+                        {
+                            if (sacRemaining[j] == null) continue;
+                            sacRemaining[j].anchoredPosition = Vector2.LerpUnclamped(sacOldPos[j], sacTargets[j], ease);
+                        }
+                        yield return null;
+                    }
+                    Destroy(sacFly);
+                    RefreshOpponentHand(snap);   // final el sayısına düzgün kur (gizlenen kartı da temizler)
+                    yield return new WaitForSeconds(0.15f);
+                }
             }
 
             // ── 2. Minyon oynama animasyonları ────────────
