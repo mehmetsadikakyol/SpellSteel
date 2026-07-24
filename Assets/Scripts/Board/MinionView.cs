@@ -570,6 +570,30 @@ namespace ForgeOfMagic.Board
             return string.IsNullOrEmpty(d) ? label : $"<b>{label}:</b> {d}";
         }
 
+        // warcry / dirge / regen: kartın SPESİFİK effect metnini kullan ("Dirge: Deal 3 damage to a random enemy.")
+        // → kullanıcı kart görselini açmadan tüm bilgiye ulaşır. Diğer keyword'ler tüm kartlarda AYNI → genel metin.
+        static readonly System.Collections.Generic.HashSet<string> CardSpecificKeywords =
+            new System.Collections.Generic.HashSet<string> { "warcry", "dirge", "regen" };
+
+        string AbilityTooltipTextFor(string type, string label)
+        {
+            string d = null;
+            if (CardSpecificKeywords.Contains(type)) d = CardAbilityEffect(type);   // kart-spesifik
+            if (string.IsNullOrEmpty(d))             d = AbilityDesc(type);          // fallback: genel açıklama
+            return string.IsNullOrEmpty(d) ? label : $"<b>{label}:</b> {d}";
+        }
+
+        // Minyon kartındaki verilen tipteki ability'nin kart-spesifik effect metni. Yoksa null.
+        string CardAbilityEffect(string type)
+        {
+            var abilities = _minion?.Card?.special_abilities;
+            if (abilities == null) return null;
+            foreach (var a in abilities)
+                if (a != null && a.type == type && !string.IsNullOrEmpty(a.effect))
+                    return a.effect;
+            return null;
+        }
+
         void RefreshAbilityIcons(bool hiddenByShadow)
         {
             // Önceki ikonları temizle
@@ -631,7 +655,7 @@ namespace ForgeOfMagic.Board
                 rt.anchorMax        = new Vector2(1f, 1f);
                 rt.anchoredPosition = abilityIconOffset + new Vector2(0f, -i * (sz + gap));
 
-                AddIconTooltip(go, AbilityTooltipText(type, label));
+                AddIconTooltip(go, AbilityTooltipTextFor(type, label));
             }
         }
 
