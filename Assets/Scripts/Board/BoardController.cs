@@ -2421,6 +2421,7 @@ namespace ForgeOfMagic.Board
             if (sacGO != null) sacGO.SetActive(false);
             RefreshHand(snap);
             SetAnimLocked(false);
+            UpdateGlows();   // feda sonrası mana arttı → yeni oynanabilir kartların playable saber'ını tazele (input açıldıktan SONRA)
         }
 
         IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
