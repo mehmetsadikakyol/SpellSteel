@@ -37,6 +37,11 @@ namespace ForgeOfMagic.MainMenu
             SetPasswordMask(loginPassword);
             SetPasswordMask(registerPassword);
             SetPasswordMask(registerConfirmPassword);
+
+            // Enter → submit: login şifre alanında Enter → Login butonu; register şifre-tekrar (son alan) → Sign Up butonu.
+            // onSubmit tek-satır alanda Enter'a basınca tetiklenir (onEndEdit'ten farklı → odak kaybında çalışmaz).
+            if (loginPassword != null)           loginPassword.onSubmit.AddListener(_ => OnLoginSubmit());
+            if (registerConfirmPassword != null) registerConfirmPassword.onSubmit.AddListener(_ => OnRegisterSubmit());
         }
 
         static void SetPasswordMask(TMP_InputField field)
