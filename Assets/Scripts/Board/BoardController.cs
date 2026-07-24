@@ -171,6 +171,9 @@ namespace ForgeOfMagic.Board
         bool      _pendingPlayAnimation   = false;
         Vector3   _pendingPlayStartWorld  = Vector3.zero;
         int       _pendingPlayHandIndex   = -1;
+        // Player kendi sacrifice'ı: kart oynama gibi kalan eli kaydır + feda kartını yerinde fade et (teleport fix).
+        bool      _pendingSacrificeAnimation = false;
+        int       _pendingSacrificeHandIndex  = -1;
         // Player büyü cast'i çalışırken TRUE → ana Refresh handler'ı player board'u HARD refresh ETMEZ
         // (badge'leri CastPlayerSpell gösterip SONRA board'u kendi yeniler; anim-önce-stat). Minyon oynamadaki
         // _pendingPlayAnimation ile aynı deferral mantığı — spell'de eksikti, buff badge'i erken siliniyordu.
@@ -512,6 +515,21 @@ namespace ForgeOfMagic.Board
             // uçan karta dönüşsün (önce geri küçülüp sonra uçma hissi olmasın).
             CardView.ClearCurrentSelected(animateScaleDown: false);
             gm.PlaySelectedCard();
+        }
+
+        // Player kendi seçili kartını feda eder — kart oynama akışının analoğu: seçili kartın dünya pozisyonunu + index'ini
+        // yakala, pending işaretle → snapshot gelince PlaySacrificeCardAnimation (feda kartı yerinde fade + kalan el kaydırılır).
+        // SacrificeButtonView.OnClicked bunu çağırır (GameManager'ı doğrudan değil).
+        public void SacrificePlayerSelectedCard()
+        {
+            if (IsInputLocked) return;
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.CanSacrificeSelected()) return;
+            PlaySacrificeSound();
+            _pendingSacrificeHandIndex = gm.GetSelectedHandIndexValue();
+            _pendingSacrificeAnimation = true;
+            CardView.ClearCurrentSelected(animateScaleDown: false);   // seçili kart yerinde kalsın; animasyon onu fade eder
+            gm.SacrificeSelectedCard();
         }
 
         public MinionView GetSelectedPlayerMinionView()
@@ -1909,6 +1927,8 @@ namespace ForgeOfMagic.Board
 
             bool playingMinionAnim = _pendingPlayAnimation;
             _pendingPlayAnimation  = false;
+            bool playingSacrificeAnim = _pendingSacrificeAnimation;
+            _pendingSacrificeAnimation = false;
             bool playingHeroPowerAnim = _pendingHeroPowerAnim;
             _pendingHeroPowerAnim     = false;
             // Player büyü cast'i: board refresh'i CastPlayerSpell'e ertele (badge → SONRA stat). Opponent tarafı
@@ -1954,6 +1974,11 @@ namespace ForgeOfMagic.Board
             {
                 // RefreshHand yok — animasyon el kartlarını kaydırır, sonunda refresh yapar
                 StartCoroutine(PlayMinionCardAnimation(snap, _pendingPlayStartWorld, _pendingPlayHandIndex));
+            }
+            else if (playingSacrificeAnim)
+            {
+                // Feda kartı yerinde fade + kalan el kaydırılır (RefreshHand animasyon sonunda) → teleport yok
+                StartCoroutine(PlaySacrificeCardAnimation(snap, _pendingSacrificeHandIndex));
             }
             else if (deferTurnStart)
             {
@@ -2351,6 +2376,52 @@ namespace ForgeOfMagic.Board
         }
 
         // ── Play Minion Card Animation ────────────────────
+
+        // Player kendi sacrifice'ı: feda edilen kartı YERİNDE (seçili konum/ölçek) fade-out + kalan el kartlarını yeni
+        // yerlerine KAYDIR (kart oynama animasyonundaki gibi — teleport yok). Sonunda RefreshHand. Ses buton'da çalındı.
+        IEnumerator PlaySacrificeCardAnimation(GameSnapshot snap, int sacrificedHandIndex)
+        {
+            SetAnimLocked(true);
+
+            // El: feda edilen kart GO'sunu bul (gizleme — yerinde fade), kalanları topla + eski pozisyon
+            GameObject sacGO = null;
+            var remainingHand = new List<RectTransform>();
+            if (playerHandZone != null)
+            {
+                for (int i = 0; i < playerHandZone.childCount; i++)
+                {
+                    var child = playerHandZone.GetChild(i) as RectTransform;
+                    if (child == null) continue;
+                    var cv = child.GetComponent<CardView>();
+                    if (cv != null && cv.HandIndex == sacrificedHandIndex) { sacGO = child.gameObject; continue; }
+                    remainingHand.Add(child);
+                }
+            }
+            remainingHand.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+            var handOldPos = remainingHand.ConvertAll(r => r.anchoredPosition);
+            Vector2[] handTargets = remainingHand.Count > 0 && handLayout != null
+                ? handLayout.CalculatePositions(remainingHand.Count)
+                : new Vector2[0];
+
+            float sacDur = 0.4f, sacElapsed = 0f;
+            while (sacElapsed < sacDur)
+            {
+                sacElapsed += Time.deltaTime;
+                float t    = Mathf.Clamp01(sacElapsed / sacDur);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                if (sacGO != null) SetChildrenAlpha(sacGO, 1f - t);   // feda kartı yerinde (2.4x seçili konumda) fade
+                for (int i = 0; i < remainingHand.Count && i < handTargets.Length; i++)
+                {
+                    if (remainingHand[i] == null) continue;
+                    remainingHand[i].anchoredPosition = Vector2.LerpUnclamped(handOldPos[i], handTargets[i], ease);
+                }
+                yield return null;
+            }
+
+            if (sacGO != null) sacGO.SetActive(false);
+            RefreshHand(snap);
+            SetAnimLocked(false);
+        }
 
         IEnumerator PlayMinionCardAnimation(GameSnapshot snap, Vector3 startWorld, int playedHandIndex = -1)
         {

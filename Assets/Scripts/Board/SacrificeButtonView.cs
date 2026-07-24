@@ -55,12 +55,8 @@ namespace ForgeOfMagic.Board
 
         void OnClicked()
         {
-            var gm = GameManager.Instance;
-            if (gm != null && gm.CanSacrificeSelected())
-            {
-                BoardController.Instance?.PlaySacrificeSound();   // player kendi feda sesi (opponent'ınki BoardController.Refresh'te)
-                gm.SacrificeSelectedCard();
-            }
+            // BoardController: ses + feda kartı yerinde fade + kalan el kaydırma + feda (CanSacrificeSelected içeride kontrol edilir).
+            BoardController.Instance?.SacrificePlayerSelectedCard();
             Refresh();   // feda sonrası seçim temizlenir → hemen gizle
         }
 
