@@ -100,6 +100,7 @@ namespace ForgeOfMagic.Board
         public AudioClip   aegisAbsorbClip;
         public AudioClip   cardPlayNormalClip;
         public AudioClip   cardPlayEpicClip;
+        public AudioClip   sacrificeClip;   // kart feda edilince (player VEYA opponent) çalar — Inspector'dan bağla
 
         bool _gameOverSoundPlayed;
         bool _gameOverPanelShown;
@@ -1200,6 +1201,12 @@ namespace ForgeOfMagic.Board
             ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
+        // Sacrifice sesi — player kendi feda edince (SacrificeButtonView) VEYA opponent feda edince (Refresh, aşağıda) çalınır.
+        public void PlaySacrificeSound()
+        {
+            if (audioSource != null && sacrificeClip != null) audioSource.PlayOneShot(sacrificeClip);
+        }
+
         void PlayCardPlaceSound(CardData card, bool shake = true)
         {
             if (card == null) return;
@@ -1883,6 +1890,11 @@ namespace ForgeOfMagic.Board
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "hero_power")
                 : new List<OpponentEvent>();
             bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0);
+
+            // Opponent sacrifice: animasyon YOK, sadece ses. isNewTurn (IsOpponentAction dahil) + 'sacrifice' event'i varsa bir kez çal.
+            // (Player'ın KENDİ feda'sı buraya düşmez — kendi snapshot'ında OpponentEvents rakibin event'idir; kendi sesini buton çalar.)
+            if (isNewTurn && snap.OpponentEvents != null && snap.OpponentEvents.Exists(e => e.EventType == "sacrifice"))
+                PlaySacrificeSound();
 
             // Player'ın turu bittiyse (rakip/CPU turu replay'i başlıyor) sayacı ANINDA durdur ve
             // end-turn düğmesini pasifleştir ("Opponent's Turn"). Timeout ile tur geçince manuel
