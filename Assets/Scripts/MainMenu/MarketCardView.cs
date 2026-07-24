@@ -37,6 +37,16 @@ namespace ForgeOfMagic.MainMenu
         public Sprite legendaryGemGlow;
         public Sprite mythicGemGlow;
 
+        [Header("Race badge (opsiyonel — kartın ırkını gösterir)")]
+        [Tooltip("Kartın köşesindeki ırk göstergesi. Sprite kartın ırkına göre seçilir; bilinmeyen/none ırk → gizli.")]
+        public Image  raceBadge;
+        public Sprite towerRace;
+        public Sprite undeadRace;
+        public Sprite infernoRace;
+        public Sprite chaosRace;
+        public Sprite natureRace;
+        public Sprite humanRace;
+
         MarketCard _card;
         public MarketCard Card => _card;
         CanvasGroup _cg;
@@ -62,6 +72,7 @@ namespace ForgeOfMagic.MainMenu
                 FadeIn();
 
             ApplyGem(card.Rarity);
+            ApplyRace(card.race);
 
             // Alınabilir mi: satın ALINMAMIŞ ve kapasite dolu DEĞİL (owned < kopya limiti).
             int limit = COPY_LIMIT.TryGetValue(card.rarity ?? "", out var l) ? l : 1;
@@ -108,6 +119,24 @@ namespace ForgeOfMagic.MainMenu
             float t = 0f;
             while (t < 0.2f) { t += Time.unscaledDeltaTime; if (_cg) _cg.alpha = Mathf.Clamp01(t / 0.2f); yield return null; }
             if (_cg) _cg.alpha = 1f;
+        }
+
+        // Irk badge: kartın ırkına göre sprite. Bilinmeyen / 'none' ırk → badge gizli.
+        void ApplyRace(string race)
+        {
+            if (raceBadge == null) return;
+            var sprite = (race ?? "").ToLowerInvariant() switch
+            {
+                "tower"   => towerRace,
+                "undead"  => undeadRace,
+                "inferno" => infernoRace,
+                "chaos"   => chaosRace,
+                "nature"  => natureRace,
+                "human"   => humanRace,
+                _         => null,
+            };
+            raceBadge.sprite  = sprite;
+            raceBadge.enabled = sprite != null;
         }
 
         void ApplyGem(Rarity r)
