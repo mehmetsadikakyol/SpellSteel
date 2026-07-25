@@ -33,6 +33,11 @@ namespace ForgeOfMagic.Board
         int   _lastTickSecond = -1;
         bool  _finishPlayed   = false;
 
+        void Awake()
+        {
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(audioSource);   // tick sesi → SFX seviyesi
+        }
+
         // Süre dolunca BİR KEZ tetiklenir. Gong'u burada (timer'ın audioSource'unda) çalmıyoruz —
         // çünkü HideTimer objeyi SetActive(false) yapınca ses kesiliyor. BoardController bunu
         // dinleyip gong'u kendi KALICI audioSource'undan çalar.

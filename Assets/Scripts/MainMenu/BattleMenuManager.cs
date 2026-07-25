@@ -134,7 +134,7 @@ namespace ForgeOfMagic.MainMenu
             }
             voiceSource.Stop();
             voiceSource.spatialBlend = 0f;     // 2D — 3D mesafe-kısması olmasın
-            voiceSource.volume = heroVolume;   // Inspector'daki hero volume
+            voiceSource.volume = heroVolume * ForgeOfMagic.Core.AudioSettings.Sfx;   // base hero volume × SFX seviyesi
             voiceSource.clip = clip;
             voiceSource.Play();
         }

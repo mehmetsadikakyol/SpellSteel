@@ -17,6 +17,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject battleMenuPanel;
         public GameObject deckBuilderPanel;   // DeckBuilderManager bu panelde; OnEnable'da kendini yükler
         public GameObject marketPanel;        // MarketManager bu panelde; OnEnable'da market'i yükler
+        public GameObject settingsPanel;      // SettingsPanelView bu panelde; OnEnable'da slider'ları kayıtlı değerlerle doldurur
 
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
@@ -153,9 +154,21 @@ namespace ForgeOfMagic.MainMenu
                 _musicSource.clip        = clip;
                 _musicSource.loop        = true;
                 _musicSource.playOnAwake = false;
-                _musicSource.volume      = menuMusicVolume;
+                ForgeOfMagic.Core.AudioSettings.Changed += ApplyMenuMusicVolume;   // slider değişince yeniden uygula
             }
+            ApplyMenuMusicVolume();   // base (menuMusicVolume) × Music seviyesi
             if (!_musicSource.isPlaying) _musicSource.Play();
+        }
+
+        // Menü müziği sesi = base menuMusicVolume × MUSIC seviyesi (0..1). Slider değişince Changed ile tetiklenir.
+        void ApplyMenuMusicVolume()
+        {
+            if (_musicSource != null) _musicSource.volume = menuMusicVolume * ForgeOfMagic.Core.AudioSettings.Music;
+        }
+
+        void OnDestroy()
+        {
+            ForgeOfMagic.Core.AudioSettings.Changed -= ApplyMenuMusicVolume;   // sahne yıkılınca aboneliği bırak
         }
 
         // ── Main Menu Buton Aksiyonları ───────────────────
@@ -193,7 +206,15 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnSettingsClicked()
         {
-            // TODO: Settings paneli
+            mainMenuPanel?.SetActive(false);
+            settingsPanel?.SetActive(true);   // SettingsPanelView.OnEnable slider'ları kayıtlı değerlerle doldurur
+        }
+
+        // Settings'i kapat → ana menü. Settings butonunun/panelinin "Back" düğmesine bunu bağla.
+        public void CloseSettings()
+        {
+            settingsPanel?.SetActive(false);
+            ShowMainMenu();
         }
 
         public void OnLogoutClicked()

@@ -51,6 +51,7 @@ namespace ForgeOfMagic.Board
 
         void Awake()
         {
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(audioSource);   // saber-aktivasyon sesi → SFX seviyesi
             if (button == null) return;
             button.transition = Selectable.Transition.SpriteSwap;
             if (button.targetGraphic is Image img && normalSprite != null)

@@ -65,6 +65,7 @@ namespace ForgeOfMagic.MainMenu
                 audioSource.spatialBlend = 0f;   // 2D UI sesi → mesafeyle kısılmaz (3D ise dinleyiciye uzak olup kısık gelirdi)
                 audioSource.volume       = 1f;   // AudioSource'un kendi kısıcısını aç; seviye 'volume' alanıyla kontrol edilir
                 audioSource.playOnAwake  = false;
+                ForgeOfMagic.Core.AudioSettings.RegisterSfx(audioSource);   // reveal sesi → SFX seviyesi (base 1 × Sfx, PlayOneShot 'volume' ile ölçekler)
             }
             SetVisible(false);
             StopVfx();   // prefab Play On Awake olsa bile başta partikül çalmasın

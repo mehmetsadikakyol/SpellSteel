@@ -262,6 +262,8 @@ namespace ForgeOfMagic.Board
         {
             InitDimOverlay();
             StartBgMusic();
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(audioSource);   // oyun SFX'leri bu kaynaktan → SFX seviyesine bağla
+            ForgeOfMagic.Core.AudioSettings.Changed += ApplyBgMusicVolume;   // slider değişince BG müzik sesini tazele
             if (centerToastText != null) centerToastText.gameObject.SetActive(false);   // başta gizli
             GameManager.Instance.OnSnapshotChanged  += Refresh;
             GameManager.Instance.OnSelectionChanged += OnSelectionChangedHandler;
@@ -297,12 +299,20 @@ namespace ForgeOfMagic.Board
 
         void OnDestroy()
         {
+            ForgeOfMagic.Core.AudioSettings.Changed -= ApplyBgMusicVolume;
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.OnSnapshotChanged  -= Refresh;
                 GameManager.Instance.OnSelectionChanged -= OnSelectionChangedHandler;
                 GameManager.Instance.OnNotEnoughMana    -= OnNotEnoughManaHandler;
             }
+        }
+
+        // Oyun BG müziği sesi = o an çalan şarkının base volume'u × MUSIC seviyesi. Slider değişince Changed ile tetiklenir.
+        float _bgBaseVolume;   // o an çalan şarkının base volume'u (BgMusicLoop her şarkı başında set eder)
+        void ApplyBgMusicVolume()
+        {
+            if (_bgSource != null) _bgSource.volume = _bgBaseVolume * ForgeOfMagic.Core.AudioSettings.Music;
         }
 
         // Mana yetersizken kart oynanmaya çalışılınca (GameManager.OnNotEnoughMana) → player ırkının "not enough mana" sesi.
@@ -1183,7 +1193,8 @@ namespace ForgeOfMagic.Board
                 }
                 var entry = _bgShuffled[_bgIndex++];
                 if (entry.clip == null) continue;
-                _bgSource.volume = entry.volume;
+                _bgBaseVolume    = entry.volume;                 // base'i sakla → slider değişince ApplyBgMusicVolume kullanır
+                ApplyBgMusicVolume();                            // base × MUSIC seviyesi (0 iken mute)
                 _bgSource.clip   = entry.clip;
                 _bgSource.Play();
                 yield return new WaitForSeconds(entry.clip.length);

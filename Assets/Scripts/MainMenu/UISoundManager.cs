@@ -32,6 +32,7 @@ namespace ForgeOfMagic.MainMenu
         {
             _src = gameObject.AddComponent<AudioSource>();
             _src.playOnAwake = false;
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(_src);   // menü click sesi → SFX seviyesine bağlı
             if (buttonClickClip == null) buttonClickClip = Resources.Load<AudioClip>("ButtonClick");
 
             // Sahnedeki TÜM butonlar — başlangıçta gizli panellerdekiler (login/register) dahil.

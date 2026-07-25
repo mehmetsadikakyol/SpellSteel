@@ -221,7 +221,7 @@ namespace ForgeOfMagic.MainMenu
             if (clip == null) return;
             var src = EnsureAudio();
             src.Stop();
-            src.volume = heroVolume;
+            src.volume = heroVolume * ForgeOfMagic.Core.AudioSettings.Sfx;   // base hero volume × SFX seviyesi (error sfx PlayOneShot bunu miras alır)
             src.clip   = clip;
             src.Play();
         }
