@@ -40,6 +40,7 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("Ses (rarity'ye göre; üst yoksa alttakine düşer)")]
         public AudioSource audioSource;
+        [Range(0f, 1f)] public float volume = 1f;   // ödül sesi seviyesi (1 = full)
         public AudioClip   revealCommon;
         public AudioClip   revealRare;
         public AudioClip   revealEpic;
@@ -52,11 +53,19 @@ namespace ForgeOfMagic.MainMenu
         Coroutine     _co;
         bool          _showing;
         System.Action _onDismiss;
+        Vector3       _cardBaseScale = Vector3.one;   // CardHolder'ın editördeki ölçeği (pop bunun HEDEFİ; 1'e ezmez)
 
         void Awake()
         {
             if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();
             if (dismissButton != null) dismissButton.onClick.AddListener(Dismiss);
+            if (cardHolder != null) _cardBaseScale = cardHolder.localScale;   // editör değerini (ör. 2.5) yakala
+            if (audioSource != null)
+            {
+                audioSource.spatialBlend = 0f;   // 2D UI sesi → mesafeyle kısılmaz (3D ise dinleyiciye uzak olup kısık gelirdi)
+                audioSource.volume       = 1f;   // AudioSource'un kendi kısıcısını aç; seviye 'volume' alanıyla kontrol edilir
+                audioSource.playOnAwake  = false;
+            }
             SetVisible(false);
             StopVfx();   // prefab Play On Awake olsa bile başta partikül çalmasın
         }
@@ -102,11 +111,11 @@ namespace ForgeOfMagic.MainMenu
                 float p    = Mathf.Clamp01(t / dur);
                 float ease = 1f - Mathf.Pow(1f - p, 3f);
                 if (canvasGroup != null) canvasGroup.alpha = ease;
-                if (cardHolder  != null) cardHolder.localScale = Vector3.one * Mathf.LerpUnclamped(0.3f, 1f, OutBack(p));
+                if (cardHolder  != null) cardHolder.localScale = _cardBaseScale * Mathf.LerpUnclamped(0.3f, 1f, OutBack(p));
                 yield return null;
             }
             if (canvasGroup != null) canvasGroup.alpha = 1f;
-            if (cardHolder  != null) cardHolder.localScale = Vector3.one;
+            if (cardHolder  != null) cardHolder.localScale = _cardBaseScale;   // editördeki ölçeğe otur (1'e DEĞİL)
             _co = null;
         }
 
@@ -178,7 +187,7 @@ namespace ForgeOfMagic.MainMenu
                 Rarity.Rare      => revealRare ?? revealCommon,
                 _                => revealCommon,
             };
-            if (clip != null) audioSource.PlayOneShot(clip);
+            if (clip != null) audioSource.PlayOneShot(clip, volume);
         }
 
         // Overshoot ease (easeOutBack): pop hissi — hedefi hafif aşıp yerine oturur.
