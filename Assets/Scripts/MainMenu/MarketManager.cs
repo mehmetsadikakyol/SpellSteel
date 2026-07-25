@@ -32,6 +32,9 @@ namespace ForgeOfMagic.MainMenu
         public CardView   previewCard;
         public Button     previewCloseButton;
 
+        [Header("Reward reveal (opsiyonel — kart satın alınca 'piyango' animasyonu)")]
+        public MarketRewardView rewardView;
+
         long _nextRefreshMs;
         MarketResponse _market;
         string Token => PlayerSession.Instance?.Token;
@@ -184,6 +187,7 @@ namespace ForgeOfMagic.MainMenu
                 if (goldText) goldText.text = res.gold.ToString();
                 var view = Array.Find(slotViews, v => v != null && v.Card != null && v.Card.slot == card.slot);
                 view?.MarkPurchased();   // sold: buy gizli + grayscale
+                rewardView?.Play(card);  // "piyango kazandın" reveal animasyonu (overlay + glow + ses)
             }, err => SetError(ParseError(err)));
         }
 
