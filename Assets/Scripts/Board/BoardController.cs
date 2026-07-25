@@ -3196,7 +3196,8 @@ namespace ForgeOfMagic.Board
                     {
                         if (ev.TargetId == "hero")
                         {
-                            playerHeroView?.ShowDamage(snap.Opponent.Hero?.hero_power?.value ?? 0);
+                            playerHeroView?.ShowDamage(hpVal);
+                            playerHeroView?.FlashGlow(SaberPreset.SpellDamage);   // kırmızı hasar flash'ı (player path ile aynı)
                             playerHeroView?.Refresh(snap.Player.Hero, ev.PlayerHealthAfter, ev.PlayerArmorAfter);
                         }
                         else
@@ -3206,12 +3207,17 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 if (mv != null && mv.MinionId == ev.TargetId)
                                 {
+                                    // Badge + flash GUARD DIŞINDA → hedef ölse de gösterilir (2 hasar minyonu öldürünce
+                                    // m null oluyordu → badge hiç çıkmazdı). Hayatta kalırsa HP güncelle; ölürse RefreshPlayerBoard siler.
+                                    mv.ShowDamage(hpVal);
+                                    mv.FlashGlow(SaberPreset.SpellDamage);
                                     var m = snap.Player.Board.Find(b => b.InstanceId == ev.TargetId);
-                                    if (m != null) { mv.ShowDamage(snap.Opponent.Hero?.hero_power?.value ?? 0); mv.UpdateHealth(m.Health); }
+                                    if (m != null) mv.UpdateHealth(m.Health);
                                     break;
                                 }
                             }
                         }
+                        yield return new WaitForSeconds(BadgeAnimDuration);   // KRİTİK: badge/flash görünsün → RefreshPlayerBoard onu SİLMEDEN önce bekle (spell path'te ShowSpellBadges içinde var, hero power'da eksikti)
                     }
 
                     // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
