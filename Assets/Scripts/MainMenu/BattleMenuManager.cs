@@ -150,7 +150,7 @@ namespace ForgeOfMagic.MainMenu
             var src = go.AddComponent<AudioSource>();
             src.playOnAwake  = false;
             src.spatialBlend = 0f;   // 2D — mesafe-kısması olmasın
-            src.volume       = opponentFoundVolume;
+            src.volume       = opponentFoundVolume * ForgeOfMagic.Core.AudioSettings.Sfx;   // base × SFX seviyesi (0 iken mute)
             src.clip         = opponentFoundSound;
             src.Play();
             Object.Destroy(go, opponentFoundSound.length + 0.1f);
