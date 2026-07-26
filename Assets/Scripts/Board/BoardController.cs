@@ -150,8 +150,10 @@ namespace ForgeOfMagic.Board
         }
 
         // ── Input lock ───────────────────────────────────────────────────
-        // Locked when: animation is running OR it is not the player's turn.
-        public bool IsInputLocked => _animLocked || _turnLocked;
+        // Locked when: animation is running, OR not the player's turn, OR bir aksiyon gönderildi ama snapshot gelmedi
+        // (PlayerActionInFlight = gönderim-penceresi). Sonuncusu KRİTİK: kart-koyma/spell'de local animasyon snapshot
+        // gelince başlar; o aralıkta _animLocked henüz false → başka aksiyon tetiklenip yarış yaratabilirdi. Bu onu kapatır.
+        public bool IsInputLocked => _animLocked || _turnLocked || (GameManager.Instance != null && GameManager.Instance.PlayerActionInFlight);
         bool _animLocked = false;
         bool _turnLocked = true; // safe default until first snapshot
 
@@ -188,6 +190,8 @@ namespace ForgeOfMagic.Board
         Coroutine     _dimFade                = null;
         bool          _attackAnimating        = false;
         GameSnapshot  _pendingBoardRefreshSnap = null;
+        bool          _pendingEndTurn         = false;   // End Turn animasyon sürerken basıldı → güvenli olunca Update gönderir
+        int           _pendingEndTurnTurn     = -1;      // ertelenen End Turn hangi tur için (tur değişirse iptal → sonraki turu bitirmesin)
 
         // ── Teşhis: BOARD MUTASYON AUDIT TRAIL ──────────────────────────────────
         // Her board mutasyonunu (create/destroy/refresh) + içinde bulunulan fazı (_mutCtx) +
@@ -271,9 +275,16 @@ namespace ForgeOfMagic.Board
             endTurnButton.AddClickListener(() =>
             {
                 if (_gameOverPanelShown) return;  // oyun bitti → end-turn yok (savunma amaçlı)
-                endTurnButton.SetInteractable(false);
-                turnTimer?.StopTimer();
-                GameManager.Instance.EndTurn();
+                // Animasyon/aksiyon sürerken End Turn GÖNDERME (yoksa server saldırıyı çözüp rakip turunu oynar,
+                // snapshot'lar benim attack animasyonumla yarışır → ölümler yansımaz, kartlar kalır). Bunun yerine
+                // ERTELE: güvenli olunca (animasyonlar bitince) Update otomatik gönderir. Klasik "end turn mid-anim" bug fix.
+                if (!CanEndTurnNow())
+                {
+                    _pendingEndTurn = true;
+                    _pendingEndTurnTurn = GameManager.Instance?.CurrentSnapshot?.Turn ?? -1;   // bu tur için ertele
+                    return;
+                }
+                DoEndTurn();
             });
             opponentHeroView?.heroButton?.onClick.AddListener(OnOpponentHeroClicked);
             playerHeroView?.heroButton?.onClick.AddListener(OnPlayerHeroClicked);
@@ -306,6 +317,25 @@ namespace ForgeOfMagic.Board
                 GameManager.Instance.OnSelectionChanged -= OnSelectionChangedHandler;
                 GameManager.Instance.OnNotEnoughMana    -= OnNotEnoughManaHandler;
             }
+        }
+
+        // End Turn ŞU AN güvenli mi: hiçbir animasyon/aksiyon sürmüyor. Bu doğruyken End Turn göndermek yarış yaratmaz.
+        // Kapsanan pencereler: _attackAnimating (saldırı anim), IsInputLocked (_animLocked), animasyon kuyruğu,
+        // ve GameManager.PlayerActionInFlight (aksiyon gönderildi ama snapshot gelmedi = gönderim-penceresi).
+        bool CanEndTurnNow()
+        {
+            if (IsInputLocked || _attackAnimating) return false;
+            if (_animQueue.Count > 0 || _animProcessor != null) return false;
+            if (GameManager.Instance?.PlayerActionInFlight == true) return false;
+            return true;
+        }
+
+        void DoEndTurn()
+        {
+            _pendingEndTurn = false;
+            endTurnButton.SetInteractable(false);
+            turnTimer?.StopTimer();
+            GameManager.Instance.EndTurn();
         }
 
         // Oyun BG müziği sesi = o an çalan şarkının base volume'u × MUSIC seviyesi. Slider değişince Changed ile tetiklenir.
@@ -1150,6 +1180,25 @@ namespace ForgeOfMagic.Board
         void Update()
         {
             // volume BgMusicLoop içinde her şarkı başında set ediliyor
+
+            // Güvenlik: gönderilen aksiyona snapshot gelmediyse (server sessiz-red) in-flight flag'ini zaman aşımıyla temizle → input takılmasın.
+            GameManager.Instance?.ClearStaleActionInFlight();
+
+            // ── Ertelenmiş End Turn: animasyon sürerken basıldıysa, güvenli olunca (her şey idle + hâlâ AYNI turum) gönder ──
+            if (_pendingEndTurn && !_gameOverPanelShown)
+            {
+                var s = GameManager.Instance?.CurrentSnapshot;
+                if (s == null || s.Turn != _pendingEndTurnTurn || s.Active != "player" || s.Status != "active")
+                {
+                    // Tur değişti/bitti (ör. server timer force-end) → kuyruğa alınmış End Turn'ü İPTAL et (sonraki turu bitirmesin).
+                    // Not: kendi turum sürerken animasyon beklerken buraya düşmez (Turn/Active aynı kalır).
+                    if (s == null || s.Turn != _pendingEndTurnTurn) _pendingEndTurn = false;
+                }
+                else if (CanEndTurnNow())
+                {
+                    DoEndTurn();
+                }
+            }
 
             // ── Klavye kısayolları ──
             // Esc: seçili el kartı VEYA minyon varsa deselect (karta/başka karta tıklamaya ek).

@@ -22,6 +22,25 @@ namespace ForgeOfMagic.Core
         // ── State ────────────────────────────────────────
         public GameSnapshot CurrentSnapshot { get; private set; }
 
+        // Network modda: player bir aksiyon (attack/play/sacrifice/hero-power/end-turn) GÖNDERDİ ama server snapshot'ı
+        // henüz GELMEDİ. Bu "gönderim-penceresi"nde başka aksiyon/End Turn tetiklenirse animasyon/board reconcile ile
+        // yarışır (bug). Publish (herhangi bir snapshot) temizler. IsInputLocked bunu içerir → tüm aksiyonlar bu sürede kilitli.
+        // Set edilince zaman damgası tutulur → server sessizce reddedip snapshot göndermezse ClearStaleActionInFlight temizler (deadlock önleme).
+        bool  _actionInFlight;
+        float _actionInFlightSince;
+        public bool PlayerActionInFlight
+        {
+            get => _actionInFlight;
+            private set { _actionInFlight = value; if (value) _actionInFlightSince = Time.unscaledTime; }
+        }
+
+        // Güvenlik: aksiyon gönderildi ama zaman aşımı içinde snapshot gelmediyse (server sessiz-red/paket kaybı) flag'i temizle → input takılmasın.
+        public void ClearStaleActionInFlight(float timeoutSec = 5f)
+        {
+            if (_actionInFlight && Time.unscaledTime - _actionInFlightSince > timeoutSec)
+                _actionInFlight = false;
+        }
+
         GameEngine _engine;
         int        _heroPowerUsedTurn   = -1;     // network modda hero power'ın kullanıldığı tur (glow için)
         string     _selectedHandIndex   = null;   // seçili el kartı indexi (string çünkü nullable int yok)
@@ -199,7 +218,7 @@ namespace ForgeOfMagic.Core
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
-                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex)); ClearSelection(); return;
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex)); PlayerActionInFlight = true; ClearSelection(); return;
             }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex));
             ClearSelection(); Publish(snap);
@@ -211,22 +230,22 @@ namespace ForgeOfMagic.Core
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
-                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex), targetId); ClearSelection(); return;
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendPlayCard(int.Parse(_selectedHandIndex), targetId); PlayerActionInFlight = true; ClearSelection(); return;
             }
             var snap = _engine.PlayCard(int.Parse(_selectedHandIndex), targetId);
             ClearSelection(); Publish(snap);
         }
 
         // ── Sacrifice ─────────────────────────────────────
-        // Seçili el kartı feda edilebilir mi: network modu + benim turum + bu tur AKSİYON YAPILMADI + kart sac>0.
-        // SacrificeButtonView bunu OnSelectionChanged'de dinleyip butonu gösterir/gizler.
+        // Seçili el kartı feda edilebilir mi: network modu + benim turum + bu tur HENÜZ FEDA EDİLMEDİ (tur başına 1) + kart sac>0.
+        // Play/attack/hero-power sacrifice'ı ETKİLEMEZ — oyuncu ister önce ister sonra feda eder. SacrificeButtonView gösterir/gizler.
         public bool CanSacrificeSelected()
         {
             if (!ForgeOfMagic.Network.NetworkGameManager.IsActive) return false;   // sacrifice sadece network (PvP+CPU server-side)
             if (_selectedHandIndex == null) return false;
             var snap = CurrentSnapshot;
             if (snap?.Active != "player" || snap.Player == null) return false;
-            if (snap.Player.HasActedThisTurn) return false;   // sac-first: kart oynandı/saldırıldı ise yok
+            if (snap.Player.HasSacrificedThisTurn) return false;   // tur başına 1: bu tur zaten feda edildiyse yok (play/attack etkilemez)
             var card = GetSelectedHandCard();
             return card != null && card.sacrifice > 0;        // 0 = feda edilemez
         }
@@ -239,6 +258,7 @@ namespace ForgeOfMagic.Core
         {
             if (!CanSacrificeSelected()) return;
             ForgeOfMagic.Network.NetworkGameManager.Instance.SendSacrificeCard(int.Parse(_selectedHandIndex));
+            PlayerActionInFlight = true;
             ClearSelection();
         }
 
@@ -246,7 +266,7 @@ namespace ForgeOfMagic.Core
         {
             if (_selectedMinionId == null) { Debug.LogError($"[GameManager] AttackTarget called with no selected minion!"); return; }
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendAttack(_selectedMinionId, targetId); ClearSelection(); return; }
+            { ForgeOfMagic.Network.NetworkGameManager.Instance.SendAttack(_selectedMinionId, targetId); PlayerActionInFlight = true; ClearSelection(); return; }
             string attackerId = _selectedMinionId;
             var attackerBefore = CurrentSnapshot?.Player?.Board?.Find(m => m.InstanceId == attackerId);
             int attacksBeforeThisTurn = attackerBefore?.AttacksThisTurn ?? 0;
@@ -278,6 +298,7 @@ namespace ForgeOfMagic.Core
             {
                 _heroPowerUsedTurn = CurrentSnapshot?.Turn ?? -1;  // bu tur kullanıldı (glow söner)
                 ForgeOfMagic.Network.NetworkGameManager.Instance.SendHeroPower(targetId);
+                PlayerActionInFlight = true;
                 ClearSelection(); return;
             }
             if (_engine == null) return;
@@ -288,7 +309,7 @@ namespace ForgeOfMagic.Core
         public void EndTurn()
         {
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-            { ClearSelection(); ForgeOfMagic.Network.NetworkGameManager.Instance.SendEndTurn(); return; }
+            { ClearSelection(); ForgeOfMagic.Network.NetworkGameManager.Instance.SendEndTurn(); PlayerActionInFlight = true; return; }
             if (_engine == null) return;
             ClearSelection();
             var snap = _engine.EndTurn();
@@ -367,6 +388,7 @@ namespace ForgeOfMagic.Core
 
         void Publish(GameSnapshot snap)
         {
+            PlayerActionInFlight = false;   // server yanıtı geldi → gönderim-penceresi kapandı (animasyon-kilidi ayrı korur)
             CurrentSnapshot = snap;
             OnSnapshotChanged?.Invoke(snap);
         }
