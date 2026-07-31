@@ -41,6 +41,9 @@ namespace ForgeOfMagic.Core
             }
         }
 
+        // Seçili mod fullscreen mi? (Exit Game butonu gibi mod-bağımlı UI için.)
+        public static bool IsFullscreen => Options[Selected].Fullscreen;
+
         // Oyun açılışında kayıtlı tercihi uygula (ilk sahne yüklenmeden, bir kez). Hiçbir yere bağlamak gerekmez.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ApplyOnBoot() => Apply();

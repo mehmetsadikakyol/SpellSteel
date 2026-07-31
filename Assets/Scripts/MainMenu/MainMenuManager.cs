@@ -47,11 +47,6 @@ namespace ForgeOfMagic.MainMenu
             mainMenuPanel?.SetActive(false);
             loadingPanel?.SetActive(true);
 
-            // Exit Game sadece desktop'ta anlamlı; WebGL (tarayıcı) build'inde butonu gizle.
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (exitButton) exitButton.gameObject.SetActive(false);
-#endif
-
             var session = PlayerSession.Instance;
             if (session == null || !session.IsLoggedIn)
             {
@@ -107,6 +102,8 @@ namespace ForgeOfMagic.MainMenu
             // Hesap gerektiren butonlar: misafirken pasif (destesi/koleksiyonu yok).
             if (decksButton)  decksButton.interactable  = loggedIn;
             if (marketButton) marketButton.interactable = loggedIn;
+
+            UpdateExitButtonVisibility();   // Exit sadece fullscreen'de (windowed'da OS kapatma düğmesi var; WebGL'de hiç)
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)
@@ -231,8 +228,21 @@ namespace ForgeOfMagic.MainMenu
             ShowAuthPanel();
         }
 
+        // Exit butonu görünürlüğü: WebGL'de asla; desktop'ta SADECE fullscreen'de (windowed'da OS penceresinin
+        // kendi kapatma düğmesi var → gereksiz). Menü her gösterildiğinde çağrılır; settings'ten mod değişip
+        // menüye dönülünce (CloseSettings → ShowMainMenu) otomatik tazelenir.
+        void UpdateExitButtonVisibility()
+        {
+            if (exitButton == null) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            exitButton.gameObject.SetActive(false);
+#else
+            exitButton.gameObject.SetActive(ForgeOfMagic.Core.DisplaySettings.IsFullscreen);
+#endif
+        }
+
         // Exit Game — oyundan çık. Editor'de play mode'u durdurur; standalone build'de uygulamayı kapatır.
-        // WebGL'de buton zaten gizli (Start), Application.Quit tarayıcıda etkisizdir.
+        // WebGL'de buton zaten gizli (UpdateExitButtonVisibility), Application.Quit tarayıcıda etkisizdir.
         public void OnExitClicked()
         {
 #if UNITY_EDITOR
