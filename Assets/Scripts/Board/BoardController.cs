@@ -29,6 +29,11 @@ namespace ForgeOfMagic.Board
         public HandLayoutController playerBoardLayout;
         public HandLayoutController opponentBoardLayout;
 
+        [Tooltip("Rakip uçan kartların (deste→el ve el→board) parent'ı. RectMask2D'li Board objesini ata " +
+                 "(Canvas'ın çocuğu, 1920×1080, scale 1) → uçuş board üst çizgisinde kesilir. Boşsa Canvas'a " +
+                 "parent'lanır (maske yok, eski davranış).")]
+        public RectTransform opponentFlyRoot;
+
         [Header("Hero UI")]
         public HeroView playerHeroView;
         public HeroView opponentHeroView;
@@ -2885,7 +2890,8 @@ namespace ForgeOfMagic.Board
                         if (mCard?.HasAbility("shadow") != true) PlayCardSpecificSound(mCard);
 
                         flyGO = new GameObject("OppFlyCard");
-                        flyGO.transform.SetParent(canvas.transform, false);
+                        // RectMask2D'li Board'a (opponentFlyRoot) → board çizgisinde kesilir, ölçek/yol korunur.
+                        flyGO.transform.SetParent(opponentFlyRoot != null ? (Transform)opponentFlyRoot : canvas.transform, false);
                         flyGO.transform.SetAsLastSibling();
                         var flyImg    = flyGO.AddComponent<Image>();
                         flyImg.sprite = oppBack;
@@ -4042,9 +4048,10 @@ namespace ForgeOfMagic.Board
                 targets[animN - 1].y - hl.cardHeight * 0.5f,
                 0f));
 
-            // Uçan kart-back
+            // Uçan kart-back — RectMask2D'li Board'a (opponentFlyRoot) parent'la ki board üst çizgisinde
+            // kesilsin. Board Canvas'ın doğrudan çocuğu + scale 1 olduğu için ölçek/yol AYNEN korunur.
             var backGO  = new GameObject("OppCardBack_Fly");
-            backGO.transform.SetParent(canvas.transform, false);
+            backGO.transform.SetParent(opponentFlyRoot != null ? (Transform)opponentFlyRoot : canvas.transform, false);
             backGO.transform.SetAsLastSibling();
             var backImg    = backGO.AddComponent<Image>();
             backImg.sprite = OpponentCardBack();
