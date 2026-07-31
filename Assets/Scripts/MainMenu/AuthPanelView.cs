@@ -25,6 +25,12 @@ namespace ForgeOfMagic.MainMenu
         public TMP_InputField registerConfirmPassword;   // YENİ: şifre tekrar (Unity sahnesinde ekle + wire et)
         public TextMeshProUGUI registerError;
 
+        [Header("Steam Login (landing panel)")]
+        [Tooltip("Landing panelindeki 'Sign in with Steam' butonu. Steam kullanılamıyorsa (WebGL/mobil/Steam kapalı) otomatik gizlenir. OnClick → OnSteamLoginClicked.")]
+        public Button steamLoginButton;
+        [Tooltip("Opsiyonel: Steam giriş durum/hata metni (landing panelinde).")]
+        public TextMeshProUGUI landingError;
+
         const int MinPasswordLength = 8;
 
         MainMenuManager _manager;
@@ -97,6 +103,16 @@ namespace ForgeOfMagic.MainMenu
             landingPanel?.SetActive(true);
             loginPanel?.SetActive(false);
             registerPanel?.SetActive(false);
+            if (landingError) landingError.text = "";
+
+            // Steam butonu SADECE Steam kullanılabilirse görünür (Steam desktop build + Steam açık + init OK).
+            // WebGL/mobil ve Steam kapalıysa gizli → email/şifre login her yerde çalışmaya devam eder.
+            if (steamLoginButton)
+            {
+                bool steamOk = SteamAuthManager.Instance != null && SteamAuthManager.Instance.IsAvailable;
+                steamLoginButton.gameObject.SetActive(steamOk);
+                steamLoginButton.interactable = true;
+            }
         }
 
         // ── Landing Butonları ─────────────────────────────
@@ -112,6 +128,34 @@ namespace ForgeOfMagic.MainMenu
             landingPanel?.SetActive(false);
             loginPanel?.SetActive(true);
             if (loginError) loginError.text = "";
+        }
+
+        // Landing'deki "Sign in with Steam" butonuna bağla. Steam ticket alır → /auth/steam → email login'le
+        // AYNI akış (SetLoggedIn + ShowMainMenu). Steam yoksa buton zaten gizli; yine de güvenli kontrol var.
+        public void OnSteamLoginClicked()
+        {
+            var mgr = SteamAuthManager.Instance;
+            if (mgr == null || !mgr.IsAvailable)
+            {
+                if (landingError) landingError.text = "Steam is not available.";
+                return;
+            }
+
+            if (landingError) landingError.text = "Connecting to Steam...";
+            if (steamLoginButton) steamLoginButton.interactable = false;
+
+            mgr.SignIn(
+                onSuccess: resp =>
+                {
+                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user);
+                    _manager.ShowMainMenu();
+                },
+                onError: err =>
+                {
+                    if (steamLoginButton) steamLoginButton.interactable = true;
+                    if (landingError) landingError.text = ParseError(err);
+                }
+            );
         }
 
         public void OnRegisterClicked()
