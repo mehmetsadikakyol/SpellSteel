@@ -27,6 +27,9 @@ namespace ForgeOfMagic.MainMenu
         public Button decksButton;    // guest'in destesi/koleksiyonu yok
         public Button marketButton;   // opsiyonel — guest satın alamaz
 
+        [Header("Desktop (WebGL'de otomatik gizlenir)")]
+        public Button exitButton;     // Exit Game — sadece standalone build'de görünür/çalışır (tarayıcıda anlamsız)
+
         [Header("Audio")]
         public AudioClip menuMusic;                 // opsiyonel: Inspector'dan ata. Boşsa Resources/MenuMusic yüklenir.
         [Range(0f, 1f)] public float menuMusicVolume = 0.5f;
@@ -43,6 +46,11 @@ namespace ForgeOfMagic.MainMenu
             authPanel?.SetActive(false);
             mainMenuPanel?.SetActive(false);
             loadingPanel?.SetActive(true);
+
+            // Exit Game sadece desktop'ta anlamlı; WebGL (tarayıcı) build'inde butonu gizle.
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (exitButton) exitButton.gameObject.SetActive(false);
+#endif
 
             var session = PlayerSession.Instance;
             if (session == null || !session.IsLoggedIn)
@@ -221,6 +229,17 @@ namespace ForgeOfMagic.MainMenu
         {
             PlayerSession.Instance?.Logout();
             ShowAuthPanel();
+        }
+
+        // Exit Game — oyundan çık. Editor'de play mode'u durdurur; standalone build'de uygulamayı kapatır.
+        // WebGL'de buton zaten gizli (Start), Application.Quit tarayıcıda etkisizdir.
+        public void OnExitClicked()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
     }
 }
