@@ -29,16 +29,9 @@ namespace ForgeOfMagic.MainMenu
         [Header("Display Mode (SADECE desktop — WebGL'de otomatik gizlenir)")]
         [Tooltip("Satırın tamamı (label + dropdown container). WebGL build'de SetActive(false) yapılır.")]
         public GameObject displayModeRow;
-        [Tooltip("TMP Dropdown. Seçenekler koddan doldurulur: Fullscreen, Windowed. Varsayılan Fullscreen.")]
+        [Tooltip("TMP Dropdown (tek). Seçenekler koddan dolar: Fullscreen / Windowed 1920×1080 / 1600×900 / 1280×720.")]
         public TMP_Dropdown displayModeDropdown;
 
-        [Header("Window Size (opsiyonel — windowed çözünürlüğü)")]
-        [Tooltip("Satırın tamamı (label + dropdown). WebGL'de gizlenir.")]
-        public GameObject windowedResRow;
-        [Tooltip("TMP Dropdown. Ekrana sığan 16:9 boyutlar koddan doldurulur. Fullscreen'de pasifleşir.")]
-        public TMP_Dropdown windowedResDropdown;
-
-        List<Vector2Int> _winOptions;   // windowedResDropdown index → çözünürlük
         bool _wiring;   // slider/dropdown'ı koddan set ederken onValueChanged geri-tetiklemesini yok say
 
         void OnEnable()
@@ -67,42 +60,23 @@ namespace ForgeOfMagic.MainMenu
             UpdateLabels();
         }
 
-        // Display Mode + Window Size dropdown'ları: sadece desktop'ta; WebGL build'de satırlar gizlenir.
+        // Display Mode dropdown (TEK): Fullscreen + 3 windowed çözünürlük. WebGL build'de satır gizlenir.
         void InitDisplayMode()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            if (displayModeRow  != null) displayModeRow.SetActive(false);
-            if (windowedResRow  != null) windowedResRow.SetActive(false);
+            if (displayModeRow != null) displayModeRow.SetActive(false);
 #else
             if (displayModeRow != null) displayModeRow.SetActive(true);
             if (displayModeDropdown != null)
             {
                 displayModeDropdown.onValueChanged.RemoveListener(OnDisplayModeChanged);
                 displayModeDropdown.ClearOptions();
-                displayModeDropdown.AddOptions(new List<string> { "Fullscreen", "Windowed" });
-                displayModeDropdown.value = DisplaySettings.IsFullscreen ? 0 : 1;   // 0 = Fullscreen, 1 = Windowed
+                var labels = new List<string>();
+                foreach (var o in DisplaySettings.Options) labels.Add(o.Label);
+                displayModeDropdown.AddOptions(labels);
+                displayModeDropdown.value = DisplaySettings.Selected;
                 displayModeDropdown.RefreshShownValue();
                 displayModeDropdown.onValueChanged.AddListener(OnDisplayModeChanged);
-            }
-
-            if (windowedResRow != null) windowedResRow.SetActive(true);
-            if (windowedResDropdown != null)
-            {
-                _winOptions = DisplaySettings.WindowedOptions();
-                windowedResDropdown.onValueChanged.RemoveListener(OnWindowedResChanged);
-                windowedResDropdown.ClearOptions();
-                var labels = new List<string>();
-                int sel = 0; var cur = DisplaySettings.WindowedResolution;
-                for (int i = 0; i < _winOptions.Count; i++)
-                {
-                    labels.Add($"{_winOptions[i].x} × {_winOptions[i].y}");
-                    if (_winOptions[i] == cur) sel = i;
-                }
-                windowedResDropdown.AddOptions(labels);
-                windowedResDropdown.value = sel;
-                windowedResDropdown.RefreshShownValue();
-                windowedResDropdown.onValueChanged.AddListener(OnWindowedResChanged);
-                windowedResDropdown.interactable = !DisplaySettings.IsFullscreen;   // sadece windowed'da anlamlı
             }
 #endif
         }
@@ -110,15 +84,7 @@ namespace ForgeOfMagic.MainMenu
         void OnDisplayModeChanged(int index)
         {
             if (_wiring) return;
-            DisplaySettings.SetFullscreen(index == 0);   // index 0 = Fullscreen, 1 = Windowed
-            if (windowedResDropdown != null) windowedResDropdown.interactable = !DisplaySettings.IsFullscreen;
-        }
-
-        void OnWindowedResChanged(int index)
-        {
-            if (_wiring) return;
-            if (_winOptions != null && index >= 0 && index < _winOptions.Count)
-                DisplaySettings.WindowedResolution = _winOptions[index];   // windowed'daysa canlı uygular
+            DisplaySettings.Selected = index;   // 0 = Fullscreen, 1-3 = windowed çözünürlükler
         }
 
         void OnMusicChanged(float v)
