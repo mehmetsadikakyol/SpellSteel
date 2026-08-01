@@ -66,12 +66,22 @@ namespace ForgeOfMagic.MainMenu
             if (cardItemsPanel) cardItemsPanel.SetActive(true);    // market kart panelini geri göster
         }
 
+        // Steam desktop build'de (Steam init OK) Steam MicroTxn; aksi halde (WebGL/masaüstü Steam yok) Paddle.
+        // PaddleBridge zaten sadece WebGL'de çalışır → ayrım temiz, birbirini bozmaz.
+        bool SteamMode => SteamAuthManager.Instance != null && SteamAuthManager.Instance.IsAvailable;
+
         void LoadPackages()
         {
             SetStatus("");
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetStatus("Log in to buy gold."); return; }
 
+            if (SteamMode) LoadSteamPackages(token);
+            else           LoadPaddlePackages(token);
+        }
+
+        void LoadPaddlePackages(string token)
+        {
             ApiClient.Instance.GetGoldPackages(token, pkgs =>
             {
                 if (slots == null) return;
@@ -93,6 +103,50 @@ namespace ForgeOfMagic.MainMenu
                     else s.button.gameObject.SetActive(false);
                 }
             }, err => SetStatus("Failed to load: " + err));
+        }
+
+        void LoadSteamPackages(string token)
+        {
+            ApiClient.Instance.GetSteamGoldPackages(token, pkgs =>
+            {
+                if (slots == null) return;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || s.button == null) continue;
+                    if (i < pkgs.Count)
+                    {
+                        var p = pkgs[i];
+                        s.button.gameObject.SetActive(true);
+                        if (s.goldText)  s.goldText.text  = p.gold.ToString();
+                        if (s.priceText) s.priceText.text = "$" + p.usd;
+                        var itemId = p.itemId;   // closure için kopya
+                        var g      = p.gold;
+                        s.button.onClick.RemoveAllListeners();
+                        s.button.onClick.AddListener(() => BuySteam(itemId, g));
+                    }
+                    else s.button.gameObject.SetActive(false);
+                }
+            }, err => SetStatus("Failed to load: " + err));
+        }
+
+        // Steam satın alma: server init → Steam overlay onayı → finalize → gold. onGranted yeni bakiyeyi verir.
+        void BuySteam(int itemId, int gold)
+        {
+            UISoundManager.Instance?.PlayClick();
+            if (SteamAuthManager.Instance == null || !SteamAuthManager.Instance.IsAvailable)
+            { SetStatus("Steam is not available."); return; }
+
+            _pendingGold = gold;
+            SetStatus("Confirm the purchase in Steam…");
+            SteamAuthManager.Instance.BuyGold(itemId,
+                onGranted: resources =>
+                {
+                    ShowSuccess(gold);
+                    if (goldText) goldText.text = resources.ToString();   // sunucudan gelen kesin bakiye
+                    RefreshGold();
+                },
+                onError: err => OnFailed(err != null && err.ToLower().Contains("cancel") ? "cancelled" : "error"));
         }
 
         void Buy(string priceId, int gold)
