@@ -27,6 +27,9 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI statusText;     // opsiyonel (durum/hata)
         public GameObject      cardItemsPanel; // Buy Gold açılınca GİZLE, close'da geri GÖSTER (market kart paneli) — opsiyonel
 
+        [Tooltip("Steam build'de giriş yoksa 'önce Steam login' mesajının gösterileceği text (opsiyonel — boşsa Market'in errorText'i kullanılır).")]
+        public TextMeshProUGUI steamRequiredText;
+
         [Header("Sonuç mesajı (opsiyonel — başarı VEYA iptal/hata popup)")]
         public GameObject      successPanel;        // sonuç popup'ı (başarı/başarısız aynı panel) — başta KAPALI
         public TextMeshProUGUI successText;
@@ -57,8 +60,24 @@ namespace ForgeOfMagic.MainMenu
         // Market'teki "Buy Gold" butonunun onClick'ine bağla (Inspector).
         public void Open()
         {
+            // Steam desktop build'de (SteamMode) Steam ile giriş YOKSA panel açma, "önce Steam login" mesajı göster.
+            // Steam microtxn steam_id ister → guest/email hesabı satın alamaz. WebGL/Paddle bundan etkilenmez.
+            if (SteamMode && !(PlayerSession.Instance != null && PlayerSession.Instance.SteamAuthed))
+            {
+                ShowGateMessage("Please sign in with Steam to buy gold.");
+                return;
+            }
+
             if (cardItemsPanel) cardItemsPanel.SetActive(false);   // market kart panelini gizle
             if (panel) panel.SetActive(true); else gameObject.SetActive(true);
+        }
+
+        // Buy Gold gate mesajı: önce serialized steamRequiredText, yoksa Market'in errorText'i (o sayfadaki mevcut hata alanı).
+        void ShowGateMessage(string msg)
+        {
+            if (steamRequiredText != null) { steamRequiredText.text = msg; return; }
+            var mkt = FindFirstObjectByType<MarketManager>();
+            if (mkt != null && mkt.errorText != null) mkt.errorText.text = msg;
         }
         public void Close()
         {

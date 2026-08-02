@@ -103,6 +103,7 @@ namespace ForgeOfMagic.MainMenu
             landingPanel?.SetActive(true);
             loginPanel?.SetActive(false);
             registerPanel?.SetActive(false);
+            SetLandingInteractable(true);   // önceki bir kilidi (Steam login hatası vb.) sıfırla
             if (landingError) landingError.text = "";
 
             // Steam butonu SADECE Steam kullanılabilirse görünür (Steam desktop build + Steam açık + init OK).
@@ -142,20 +143,30 @@ namespace ForgeOfMagic.MainMenu
             }
 
             if (landingError) landingError.text = "Connecting to Steam...";
-            if (steamLoginButton) steamLoginButton.interactable = false;
+            SetLandingInteractable(false);   // login sonuçlanana kadar TÜM landing butonları kilitli
 
             mgr.SignIn(
                 onSuccess: resp =>
                 {
-                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user);
-                    _manager.ShowMainMenu();
+                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user, viaSteam: true);
+                    _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
                 },
                 onError: err =>
                 {
-                    if (steamLoginButton) steamLoginButton.interactable = true;
+                    SetLandingInteractable(true);   // hata → tekrar denenebilsin
                     if (landingError) landingError.text = ParseError(err);
                 }
             );
+        }
+
+        // Landing panelindeki TÜM butonları (Guest/Login/Sign Up/Steam) kilitle/aç — Steam login sürerken
+        // başka düğmeye basılamasın. CanvasGroup runtime'da eklenir (Inspector'da bir şey bağlamaya gerek yok).
+        void SetLandingInteractable(bool on)
+        {
+            if (landingPanel == null) return;
+            var cg = landingPanel.GetComponent<CanvasGroup>();
+            if (cg == null) cg = landingPanel.AddComponent<CanvasGroup>();
+            cg.interactable = on;
         }
 
         public void OnRegisterClicked()
