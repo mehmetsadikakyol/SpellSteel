@@ -227,6 +227,19 @@ namespace ForgeOfMagic.MainMenu
                 StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = "Connection error.";
             }
+            else if (status == "locked")
+            {
+                // Yeni sezon publish ediliyor → matchmaking kilitli. Arama durdur, mesaj göster, ırk seçimine dön.
+                if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopCountdown();
+                if (matchmakingStatusText)
+                    matchmakingStatusText.text = nwm != null ? nwm.LastMatchmakingMessage
+                                                             : "The game is updating for a new season. Please try again in a moment.";
+                // Start/Back butonlarını geri getir ki kullanıcı takılıp kalmasın.
+                SetRaceButtonsInteractable(true);
+                if (startButton) startButton.gameObject.SetActive(true);
+                if (backButton)  backButton.gameObject.SetActive(true);
+            }
         }
 
         void OnWaitTick(int remaining)

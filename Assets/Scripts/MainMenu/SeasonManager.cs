@@ -1,0 +1,191 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using ForgeOfMagic.Core;
+using ForgeOfMagic.Network;
+using ForgeOfMagic.Cards;
+
+namespace ForgeOfMagic.MainMenu
+{
+    // Sezon/lig ekranı controller (Clash Royale trophy road). seasonPanel root'una ekle; kupa butonunun OnClick'i → Open().
+    // Trophy road: her milestone için nodePrefab instantiate edilir (nodeContainer = ScrollRect Content).
+    // Ödül al = tıkla-al; kart ödülü market reveal'iyle, gold ödülü basit popup ile gösterilir.
+    public class SeasonManager : MonoBehaviour
+    {
+        [Header("Panel")]
+        public GameObject seasonPanel;      // ekran kökü (Open/Close ile aç/kapa)
+        public Button     closeButton;
+
+        [Header("Header")]
+        public TextMeshProUGUI leagueNameText;    // "Gold League"
+        public TextMeshProUGUI rankPointsText;    // "1234"
+        public TextMeshProUGUI daysRemainingText; // "42 days left"
+        public GameObject      noSeasonMessage;   // aktif sezon yoksa göster
+        public GameObject      loadingIndicator;  // opsiyonel
+
+        [Header("Trophy road")]
+        public RectTransform  nodeContainer;   // ScrollRect Content
+        public SeasonNodeView nodePrefab;      // her milestone için instantiate
+
+        [Header("Reveal")]
+        public MarketRewardView cardRewardView;   // kart ödülü reveal (market reveal'i yeniden kullan)
+        public GameObject       goldRewardPopup;  // gold ödülü basit popup
+        public TextMeshProUGUI  goldRewardText;   // "+100 Gold"
+        public Button           goldRewardDismiss;
+
+        [Header("Leaderboard")]
+        public Button          leaderboardButton;
+        public LeaderboardView leaderboardView;
+
+        readonly List<SeasonNodeView> _nodes = new();
+        Dictionary<string, CardData>  _cardsById;   // specific_card ödüllerini + reveal'i çözmek için (bir kez fetch, cache)
+        bool _busy;
+
+        string Token => PlayerSession.Instance?.Token;
+
+        void Awake()
+        {
+            if (closeButton)       closeButton.onClick.AddListener(Close);
+            if (leaderboardButton) leaderboardButton.onClick.AddListener(OpenLeaderboard);
+            if (goldRewardDismiss) goldRewardDismiss.onClick.AddListener(() => { if (goldRewardPopup) goldRewardPopup.SetActive(false); });
+            if (seasonPanel)     seasonPanel.SetActive(false);
+            if (goldRewardPopup) goldRewardPopup.SetActive(false);
+        }
+
+        // Kupa butonu → OnClick'te bunu çağır (Inspector).
+        public void Open()
+        {
+            if (seasonPanel)     seasonPanel.SetActive(true);
+            if (goldRewardPopup) goldRewardPopup.SetActive(false);
+            LoadSeason();
+        }
+
+        public void Close()
+        {
+            if (seasonPanel) seasonPanel.SetActive(false);
+        }
+
+        void OpenLeaderboard() => leaderboardView?.Open();
+
+        void LoadSeason()
+        {
+            if (string.IsNullOrEmpty(Token)) return;
+            if (loadingIndicator) loadingIndicator.SetActive(true);
+            if (noSeasonMessage)  noSeasonMessage.SetActive(false);
+
+            // specific_card çözümü + kart reveal'i için tüm kart listesini bir kez çek (cache). Sonra sezonu getir.
+            if (_cardsById == null)
+                ApiClient.Instance?.GetCards("", cards =>
+                {
+                    _cardsById = new Dictionary<string, CardData>();
+                    foreach (var c in cards) if (c != null && !string.IsNullOrEmpty(c.id)) _cardsById[c.id] = c;
+                    FetchSeason();
+                }, _ => { _cardsById = new Dictionary<string, CardData>(); FetchSeason(); });
+            else
+                FetchSeason();
+        }
+
+        void FetchSeason()
+        {
+            ApiClient.Instance?.GetSeason(Token, season =>
+            {
+                if (loadingIndicator) loadingIndicator.SetActive(false);
+                Render(season);
+            }, err =>
+            {
+                if (loadingIndicator) loadingIndicator.SetActive(false);
+                Debug.LogWarning($"[Season] load failed: {err}");
+            });
+        }
+
+        void Render(SeasonProgress s)
+        {
+            if (s == null) return;
+
+            if (leagueNameText)    leagueNameText.text    = (s.league != null ? s.league.name : "Bronze") + " League";
+            if (rankPointsText)    rankPointsText.text    = s.rankPoints.ToString();
+            if (daysRemainingText) daysRemainingText.text = s.hasSeason ? $"{s.daysRemaining} days left" : "";
+            if (noSeasonMessage)   noSeasonMessage.SetActive(!s.hasSeason);
+            if (leaderboardButton) leaderboardButton.gameObject.SetActive(s.leaderboardAvailable);
+
+            // Düğümleri (yeniden) kur.
+            foreach (var n in _nodes) if (n) Destroy(n.gameObject);
+            _nodes.Clear();
+
+            if (s.milestones == null || nodePrefab == null || nodeContainer == null) return;
+            foreach (var m in s.milestones)
+            {
+                var node = Instantiate(nodePrefab, nodeContainer);
+                CardData resolved = null;
+                if (m.reward != null && m.reward.type == "specific_card" && _cardsById != null && !string.IsNullOrEmpty(m.reward.cardId))
+                    _cardsById.TryGetValue(m.reward.cardId, out resolved);
+                node.Setup(m, resolved, Claim);
+                _nodes.Add(node);
+            }
+        }
+
+        void Claim(int rank)
+        {
+            if (_busy || string.IsNullOrEmpty(Token)) return;
+            _busy = true;
+            ApiClient.Instance?.ClaimSeasonReward(Token, rank, res =>
+            {
+                _busy = false;
+                var node = _nodes.Find(n => n && n.Rank == rank);
+                node?.MarkClaimed();                                  // yeniden fetch beklemeden "alındı"
+                RevealReward(res?.reward);
+                UnityEngine.Object.FindFirstObjectByType<PlayerInfoBar>()?.Refresh();   // kalıcı bar gold/score tazele
+            }, err =>
+            {
+                _busy = false;
+                Debug.LogWarning($"[Season] claim failed: {err}");
+                FetchSeason();   // kilit/çift-alım → sezonu tazele
+            });
+        }
+
+        void RevealReward(ClaimReward reward)
+        {
+            if (reward == null) return;
+
+            if (reward.type == "card" && reward.card != null && cardRewardView != null)
+            {
+                cardRewardView.Play(BuildRevealCard(reward.card));   // market reveal'i yeniden kullan
+            }
+            else if (reward.type == "gold" && goldRewardPopup != null)
+            {
+                if (goldRewardText) goldRewardText.text = $"+{reward.amount} Gold";
+                goldRewardPopup.SetActive(true);
+            }
+        }
+
+        // ClaimCard (id/name/rarity/art) → MarketCard. Tam stat'lar için cache'teki kartı kullan (reveal doğru mana/atk/hp göstersin).
+        MarketCard BuildRevealCard(ClaimCard cc)
+        {
+            CardData full = (_cardsById != null && !string.IsNullOrEmpty(cc.id) && _cardsById.TryGetValue(cc.id, out var c)) ? c : null;
+            var mc = new MarketCard
+            {
+                id              = cc.id,
+                name            = full != null ? full.name   : cc.name,
+                rarity          = full != null ? full.rarity : cc.rarity,
+                image_url       = full != null ? full.image_url : cc.image_url,
+                thumb_image_url = cc.thumb_image_url,
+            };
+            if (full != null)
+            {
+                mc.description       = full.description;
+                mc.mana_cost         = full.mana_cost;
+                mc.card_type         = full.card_type;
+                mc.attack            = full.attack;
+                mc.health            = full.health;
+                mc.durability        = full.durability;
+                mc.race              = full.race;
+                mc.play_sound        = full.play_sound;
+                mc.art_offset_x      = full.art_offset_x;
+                mc.sacrifice         = full.sacrifice;
+                mc.special_abilities = full.special_abilities;
+            }
+            return mc;
+        }
+    }
+}
