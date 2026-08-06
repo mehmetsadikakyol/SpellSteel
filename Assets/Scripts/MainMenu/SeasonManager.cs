@@ -32,6 +32,7 @@ namespace ForgeOfMagic.MainMenu
         public RectTransform[] nodeSlots;      // MERDİVEN modu (18 slot, rank sırasıyla) — doluysa bu kullanılır
         public RectTransform   nodeContainer;  // DÜZ LİSTE modu — ScrollRect Content
         public SeasonNodeView  nodePrefab;     // her milestone için instantiate
+        public ScrollRect      scrollRect;     // opsiyonel — açılışta kullanıcının mevcut aşamasına otomatik kaydır
 
         [Header("Reveal")]
         public MarketRewardView cardRewardView;   // kart ödülü reveal (market reveal'i yeniden kullan)
@@ -118,11 +119,6 @@ namespace ForgeOfMagic.MainMenu
             foreach (var n in _nodes) if (n) Destroy(n.gameObject);
             _nodes.Clear();
 
-            var r0 = (s.milestones != null && s.milestones.Length > 0) ? s.milestones[0].reward : null;
-            Debug.Log($"[Season] render: hasSeason={s.hasSeason} milestones={(s.milestones?.Length ?? 0)} " +
-                      $"reward[0]={(r0 != null ? $"{r0.type}/{r0.amount}/{r0.rarity}" : "null")} " +
-                      $"nodePrefab={(nodePrefab != null)} nodeContainer={(nodeContainer != null)} slots={(nodeSlots?.Length ?? 0)}");
-
             if (s.milestones == null || nodePrefab == null) return;
 
             bool useSlots = nodeSlots != null && nodeSlots.Length > 0;
@@ -152,6 +148,38 @@ namespace ForgeOfMagic.MainMenu
                 node.Setup(m, resolved, Claim);
                 _nodes.Add(node);
             }
+
+            // Açılışta kullanıcının mevcut aşamasına kaydır (en tepeden başlamasın). Sadece düz-liste (ScrollRect) modunda.
+            if (scrollRect != null && !useSlots && _nodes.Count > 0)
+            {
+                // Mevcut aşama = ulaşmaya çalıştığın ilk milestone (rank >= rankPoints); hepsini geçtiysen en yüksek.
+                var target = _nodes.Find(n => n.Rank >= s.rankPoints) ?? _nodes[_nodes.Count - 1];
+                StartCoroutine(ScrollToNode((RectTransform)target.transform));
+            }
+        }
+
+        // Layout (VerticalLayoutGroup + ContentSizeFitter) oturduktan sonra hedef düğümü viewport ortasına getir.
+        System.Collections.IEnumerator ScrollToNode(RectTransform target)
+        {
+            yield return null;                         // düğümler bu frame üretildi; layout'un hesaplanması için bir frame bekle
+            if (scrollRect == null || target == null) yield break;
+            Canvas.ForceUpdateCanvases();
+
+            RectTransform content  = scrollRect.content;
+            RectTransform viewport = scrollRect.viewport != null ? scrollRect.viewport : (RectTransform)scrollRect.transform;
+            if (content == null) yield break;
+
+            float contentH   = content.rect.height;
+            float viewportH  = viewport.rect.height;
+            float scrollable = contentH - viewportH;
+            if (scrollable <= 0f) yield break;         // içerik viewport'a sığıyor → kaydırma gereksiz
+
+            // Hedef merkezinin içerik-tepesinden mesafesi (dünya→content-local; anchor/pivot bağımsız).
+            Vector3 targetWorld     = target.TransformPoint(target.rect.center);
+            Vector3 targetInContent = content.InverseTransformPoint(targetWorld);
+            float distFromTop = content.rect.yMax - targetInContent.y;
+            float offset      = Mathf.Clamp(distFromTop - viewportH * 0.5f, 0f, scrollable);
+            scrollRect.verticalNormalizedPosition = 1f - offset / scrollable;   // hedefi viewport ortasına
         }
 
         void Claim(int rank)
