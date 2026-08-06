@@ -25,8 +25,13 @@ namespace ForgeOfMagic.MainMenu
         public GameObject      loadingIndicator;  // opsiyonel
 
         [Header("Trophy road")]
-        public RectTransform  nodeContainer;   // ScrollRect Content
-        public SeasonNodeView nodePrefab;      // her milestone için instantiate
+        // İKİ mod (nodeSlots doluysa MERDİVEN, boşsa DÜZ LİSTE):
+        //  • Merdiven: nodeSlots[]'a arka plan sanatının üstüne elle koyduğun boş RectTransform slot'ları bağla
+        //    (milestone sırasıyla: index 0 = rank 150, 1 = 300, ... 17 = 3000). Her düğüm ilgili slot'a oturur.
+        //  • Düz liste: nodeSlots boş → düğümler nodeContainer (ScrollRect Content + Layout Group) içine dizilir.
+        public RectTransform[] nodeSlots;      // MERDİVEN modu (18 slot, rank sırasıyla) — doluysa bu kullanılır
+        public RectTransform   nodeContainer;  // DÜZ LİSTE modu — ScrollRect Content
+        public SeasonNodeView  nodePrefab;     // her milestone için instantiate
 
         [Header("Reveal")]
         public MarketRewardView cardRewardView;   // kart ödülü reveal (market reveal'i yeniden kullan)
@@ -113,10 +118,34 @@ namespace ForgeOfMagic.MainMenu
             foreach (var n in _nodes) if (n) Destroy(n.gameObject);
             _nodes.Clear();
 
-            if (s.milestones == null || nodePrefab == null || nodeContainer == null) return;
-            foreach (var m in s.milestones)
+            var r0 = (s.milestones != null && s.milestones.Length > 0) ? s.milestones[0].reward : null;
+            Debug.Log($"[Season] render: hasSeason={s.hasSeason} milestones={(s.milestones?.Length ?? 0)} " +
+                      $"reward[0]={(r0 != null ? $"{r0.type}/{r0.amount}/{r0.rarity}" : "null")} " +
+                      $"nodePrefab={(nodePrefab != null)} nodeContainer={(nodeContainer != null)} slots={(nodeSlots?.Length ?? 0)}");
+
+            if (s.milestones == null || nodePrefab == null) return;
+
+            bool useSlots = nodeSlots != null && nodeSlots.Length > 0;
+            if (!useSlots && nodeContainer == null) return;
+            if (useSlots && nodeSlots.Length < s.milestones.Length)
+                Debug.LogWarning($"[Season] {nodeSlots.Length} slot var ama {s.milestones.Length} milestone — fazlası gösterilmez.");
+
+            for (int i = 0; i < s.milestones.Length; i++)
             {
-                var node = Instantiate(nodePrefab, nodeContainer);
+                var m = s.milestones[i];
+
+                RectTransform parent = useSlots ? (i < nodeSlots.Length ? nodeSlots[i] : null) : nodeContainer;
+                if (parent == null) continue;   // merdiven: eksik slot → o düğümü atla
+
+                var node = Instantiate(nodePrefab, parent);
+                if (useSlots)
+                {
+                    // Slot'un merkezine otur (slot'un sahnedeki pozisyonu düğümün merdivendeki yerini belirler).
+                    var rt = (RectTransform)node.transform;
+                    rt.anchoredPosition = Vector2.zero;
+                    rt.localScale       = Vector3.one;
+                }
+
                 CardData resolved = null;
                 if (m.reward != null && m.reward.type == "specific_card" && _cardsById != null && !string.IsNullOrEmpty(m.reward.cardId))
                     _cardsById.TryGetValue(m.reward.cardId, out resolved);
