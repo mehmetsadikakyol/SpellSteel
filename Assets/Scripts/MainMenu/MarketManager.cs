@@ -146,8 +146,10 @@ namespace ForgeOfMagic.MainMenu
                 _market = m;
                 _nextRefreshMs = m.nextRefreshMs;
                 if (goldText) goldText.text = m.gold.ToString();
-                // Buton yalnızca: doğrulanmamış VE bekleyen geçerli token yok → görünür (token bitene kadar spam engeli).
-                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!m.is_email_verified && !m.activation_pending);
+                // Steam ile giriş yapıldıysa hesabın email'i YOK → Verify Email anlamsız, her zaman gizle.
+                // Aksi halde: doğrulanmamış VE bekleyen geçerli token yok → görünür (token bitene kadar spam engeli).
+                bool steamNoEmail = ForgeOfMagic.Core.PlayerSession.Instance != null && ForgeOfMagic.Core.PlayerSession.Instance.SteamAuthed;
+                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!steamNoEmail && !m.is_email_verified && !m.activation_pending);
                 // Verify'a basmıştık ve bu arada doğrulanmış (ör. market kapalıyken link'e tıklandı, şimdi açıldı) → dialog
                 if (_awaitingActivation && m.is_email_verified) OnActivationDetected(m.gold);
                 RenderSlots();
