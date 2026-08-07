@@ -15,6 +15,7 @@ namespace ForgeOfMagic.MainMenu
     {
         [Header("Panel")]
         public GameObject seasonPanel;      // ekran kökü (Open/Close ile aç/kapa)
+        public GameObject mainMenuPanel;    // açılışta gizlenecek ana menü paneli (market/deckbuilder gibi)
         public Button     closeButton;
 
         [Header("Header")]
@@ -23,6 +24,11 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI daysRemainingText; // "42 days left"
         public GameObject      noSeasonMessage;   // aktif sezon yoksa göster
         public GameObject      loadingIndicator;  // opsiyonel
+
+        [Header("League visuals")]
+        // Lig rozetleri — LEAGUES ile AYNI sırada bağla: [0]Bronze [1]Silver [2]Gold [3]Platinum [4]Emerald [5]Ruby [6]Diamond
+        public Sprite[] leagueSprites;
+        public Image    headerLeagueImage;   // opsiyonel — header'daki mevcut lig rozeti (s.league.index'e göre dolar)
 
         [Header("Trophy road")]
         // İKİ mod (nodeSlots doluysa MERDİVEN, boşsa DÜZ LİSTE):
@@ -62,6 +68,7 @@ namespace ForgeOfMagic.MainMenu
         // Kupa butonu → OnClick'te bunu çağır (Inspector).
         public void Open()
         {
+            if (mainMenuPanel)   mainMenuPanel.SetActive(false);   // diğer paneller gibi ana menüyü gizle
             if (seasonPanel)     seasonPanel.SetActive(true);
             if (goldRewardPopup) goldRewardPopup.SetActive(false);
             LoadSeason();
@@ -70,6 +77,10 @@ namespace ForgeOfMagic.MainMenu
         public void Close()
         {
             if (seasonPanel) seasonPanel.SetActive(false);
+            // Ana menüyü geri getir + bar/gold tazele (claim sonrası güncel görünsün) — market/settings ile aynı akış.
+            var mm = FindFirstObjectByType<MainMenuManager>();
+            if (mm != null) mm.ShowMainMenu();
+            else if (mainMenuPanel) mainMenuPanel.SetActive(true);
         }
 
         void OpenLeaderboard() => leaderboardView?.Open();
@@ -110,6 +121,9 @@ namespace ForgeOfMagic.MainMenu
             if (s == null) return;
 
             if (leagueNameText)    leagueNameText.text    = (s.league != null ? s.league.name : "Bronze") + " League";
+            if (headerLeagueImage != null && s.league != null && leagueSprites != null &&
+                s.league.index >= 0 && s.league.index < leagueSprites.Length)
+                headerLeagueImage.sprite = leagueSprites[s.league.index];
             if (rankPointsText)    rankPointsText.text    = s.rankPoints.ToString();
             if (daysRemainingText) daysRemainingText.text = s.hasSeason ? $"{s.daysRemaining} days left" : "";
             if (noSeasonMessage)   noSeasonMessage.SetActive(!s.hasSeason);
@@ -145,7 +159,18 @@ namespace ForgeOfMagic.MainMenu
                 CardData resolved = null;
                 if (m.reward != null && m.reward.type == "specific_card" && _cardsById != null && !string.IsNullOrEmpty(m.reward.cardId))
                     _cardsById.TryGetValue(m.reward.cardId, out resolved);
-                node.Setup(m, resolved, Claim);
+
+                // Lig-atlama node'u (500,1000,...,3000) → o ligin rozeti + adı. index = rank/500 (Silver=1..Diamond=6).
+                Sprite leagueSprite = null;
+                string leagueName   = null;
+                if (m.leagueUp)
+                {
+                    int li = m.rank / 500;
+                    if (leagueSprites != null && li >= 0 && li < leagueSprites.Length) leagueSprite = leagueSprites[li];
+                    if (s.leagues    != null && li >= 0 && li < s.leagues.Length)      leagueName   = s.leagues[li].name;
+                }
+
+                node.Setup(m, resolved, Claim, leagueSprite, leagueName);
                 _nodes.Add(node);
             }
 

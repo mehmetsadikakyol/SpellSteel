@@ -21,7 +21,9 @@ namespace ForgeOfMagic.MainMenu
         public GameObject  lockOverlay;    // kilitli (season_peak < rank) → grileşmiş + kilit
         public GameObject  claimedOverlay; // alındı → tik
         public GameObject  claimGlow;      // alınabilir → parıltı/vurgu
-        public GameObject  leagueMark;     // leagueUp → "yeni lig" işareti/banner
+        public GameObject  leagueMark;     // leagueUp → "yeni lig" işareti/banner (aç/kapa)
+        public Image           leagueImage;    // leagueUp → o ligin rozeti (opsiyonel; leagueMark altına koy)
+        public TextMeshProUGUI leagueNameText; // leagueUp → lig adı ("Silver" vb.) (opsiyonel)
         public CanvasGroup dim;            // opsiyonel — kilitliyken alpha düşür
 
         [Header("Interaction")]
@@ -31,13 +33,19 @@ namespace ForgeOfMagic.MainMenu
 
         Action<int> _onClaim;
 
-        public void Setup(SeasonMilestone m, CardData resolvedCard, Action<int> onClaim)
+        public void Setup(SeasonMilestone m, CardData resolvedCard, Action<int> onClaim,
+                          Sprite leagueSprite = null, string leagueName = null)
         {
             Rank     = m.rank;
             _onClaim = onClaim;
 
             if (rankText)   rankText.text = m.rank.ToString();
             if (leagueMark) leagueMark.SetActive(m.leagueUp);
+            if (m.leagueUp)
+            {
+                if (leagueImage != null && leagueSprite != null) leagueImage.sprite = leagueSprite;
+                if (leagueNameText != null) leagueNameText.text = leagueName ?? "";
+            }
 
             // Ödül görseli + etiketi
             var r = m.reward;
