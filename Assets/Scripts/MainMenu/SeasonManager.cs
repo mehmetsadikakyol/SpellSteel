@@ -46,6 +46,8 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI  goldRewardText;      // "+100 Gold"
         public Image            goldRewardCardImage; // SADECE kart→gold dönüşümünde (kart max) görünür — dönen kartın art'ı
         public Button           goldRewardDismiss;
+        public AudioClip        goldRewardClip;      // gold panel açılınca çalan coin sesi (Inspector'dan bağla)
+        [Range(0f, 1f)] public float goldRewardVolume = 1f;
 
         [Header("Leaderboard")]
         public Button          leaderboardButton;
@@ -62,11 +64,17 @@ namespace ForgeOfMagic.MainMenu
 
         string Token => PlayerSession.Instance?.Token;
 
+        AudioSource _sfx;
+
         void Awake()
         {
             if (closeButton)       closeButton.onClick.AddListener(Close);
             if (leaderboardButton) leaderboardButton.onClick.AddListener(OpenLeaderboard);
             if (goldRewardDismiss) goldRewardDismiss.onClick.AddListener(() => { if (goldRewardPopup) goldRewardPopup.SetActive(false); });
+            // Gold coin sesi için AudioSource (SFX seviyesine bağlı).
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(_sfx);   // UnityEngine.AudioSettings ile çakışmasın → tam nitelikli
             // NOT: paneli burada SetActive(false) YAPMA — panel Inspector'da kapalı başlar; Awake ilk AÇILIŞTA (aktifleşince)
             // çalışır, burada kapatmak paneli hemen geri gizlerdi.
         }
@@ -268,6 +276,7 @@ namespace ForgeOfMagic.MainMenu
                     }
                 }
                 goldRewardPopup.SetActive(true);
+                if (goldRewardClip != null && _sfx != null) _sfx.PlayOneShot(goldRewardClip, goldRewardVolume);   // coin sesi
             }
         }
 

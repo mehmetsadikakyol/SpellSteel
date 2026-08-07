@@ -117,7 +117,11 @@ namespace ForgeOfMagic.MainMenu
                 if (claimable)
                 {
                     button.interactable = true;
-                    button.onClick.AddListener(() => _onClaim?.Invoke(Rank));
+                    button.onClick.AddListener(() =>
+                    {
+                        UISoundManager.Instance?.PlayClick();   // dinamik buton → Start oto-hook'una yakalanmaz, elle çal (deck-builder gibi)
+                        _onClaim?.Invoke(Rank);
+                    });
                 }
             }
         }
