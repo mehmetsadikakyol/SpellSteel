@@ -55,6 +55,11 @@ namespace ForgeOfMagic.MainMenu
         Dictionary<string, CardData>  _cardsById;   // specific_card ödüllerini + reveal'i çözmek için (bir kez fetch, cache)
         bool _busy;
 
+        // Lig sırası (7 lig) — node + header GÖSTERİMİ bununla. leagueSprites de bu sırada bağlanmalı (7 ikon).
+        //   [0]Bronze(0-499) [1]Silver(500-999) [2]Gold(1000-1499) [3]Platinum(1500-1999) [4]Emerald(2000-2499) [5]Ruby(2500-2999) [6]Diamond(3000+)
+        // Header: rankPoints/500 (clamp 0..6). Node (leagueUp): rank/500-1 → 500=Bronze..3000=Ruby (Diamond header-only, 3000 üstü node yok).
+        static readonly string[] LEAGUE_NAMES = { "Bronze", "Silver", "Gold", "Platinum", "Emerald", "Ruby", "Diamond" };
+
         string Token => PlayerSession.Instance?.Token;
 
         void Awake()
@@ -127,10 +132,11 @@ namespace ForgeOfMagic.MainMenu
         {
             if (s == null) return;
 
-            if (leagueNameText)    leagueNameText.text    = (s.league != null ? s.league.name : "Bronze") + " League";
-            if (headerLeagueImage != null && s.league != null && leagueSprites != null &&
-                s.league.index >= 0 && s.league.index < leagueSprites.Length)
-                headerLeagueImage.sprite = leagueSprites[s.league.index];
+            // Header: mevcut lig = rankPoints/500 (0..5). Sunucu s.league yerine 6'lı sıramızı kullan (Platinum yok).
+            int hi = Mathf.Clamp(s.rankPoints / 500, 0, LEAGUE_NAMES.Length - 1);
+            if (leagueNameText) leagueNameText.text = LEAGUE_NAMES[hi] + " League";
+            if (headerLeagueImage != null && leagueSprites != null && hi < leagueSprites.Length)
+                headerLeagueImage.sprite = leagueSprites[hi];
             if (rankPointsText)    rankPointsText.text    = s.rankPoints.ToString();
             if (daysRemainingText) daysRemainingText.text = s.hasSeason ? $"{s.daysRemaining} days left" : "";
             if (noSeasonMessage)   noSeasonMessage.SetActive(!s.hasSeason);
@@ -167,14 +173,15 @@ namespace ForgeOfMagic.MainMenu
                 if (m.reward != null && m.reward.type == "specific_card" && _cardsById != null && !string.IsNullOrEmpty(m.reward.cardId))
                     _cardsById.TryGetValue(m.reward.cardId, out resolved);
 
-                // Lig-atlama node'u (500,1000,...,3000) → o ligin rozeti + adı. index = rank/500 (Silver=1..Diamond=6).
+                // Lig-atlama node'u → o basamakta TAMAMLANAN lig. index = rank/500 - 1:
+                //   500→Bronze(0), 1000→Silver(1), 1500→Gold(2), 2000→Platinum(3), 2500→Emerald(4), 3000→Ruby(5).
                 Sprite leagueSprite = null;
                 string leagueName   = null;
                 if (m.leagueUp)
                 {
-                    int li = m.rank / 500;
+                    int li = m.rank / 500 - 1;
+                    if (li >= 0 && li < LEAGUE_NAMES.Length)                            leagueName   = LEAGUE_NAMES[li];
                     if (leagueSprites != null && li >= 0 && li < leagueSprites.Length) leagueSprite = leagueSprites[li];
-                    if (s.leagues    != null && li >= 0 && li < s.leagues.Length)      leagueName   = s.leagues[li].name;
                 }
 
                 node.Setup(m, resolved, Claim, leagueSprite, leagueName);
