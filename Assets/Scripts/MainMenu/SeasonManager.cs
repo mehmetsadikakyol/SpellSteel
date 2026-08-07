@@ -50,7 +50,7 @@ namespace ForgeOfMagic.MainMenu
         [Range(0f, 1f)] public float goldRewardVolume = 1f;
 
         [Header("Leaderboard")]
-        public Button          leaderboardButton;
+        // Season panelinin İÇİNDE; 10 kişi Diamond'a ulaşınca (leaderboardAvailable) otomatik gösterilir, yoksa gizli. Button yok.
         public LeaderboardView leaderboardView;
 
         readonly List<SeasonNodeView> _nodes = new();
@@ -69,7 +69,6 @@ namespace ForgeOfMagic.MainMenu
         void Awake()
         {
             if (closeButton)       closeButton.onClick.AddListener(Close);
-            if (leaderboardButton) leaderboardButton.onClick.AddListener(OpenLeaderboard);
             if (goldRewardDismiss) goldRewardDismiss.onClick.AddListener(() => { if (goldRewardPopup) goldRewardPopup.SetActive(false); });
             // Gold coin sesi için AudioSource (SFX seviyesine bağlı).
             _sfx = gameObject.AddComponent<AudioSource>();
@@ -102,8 +101,6 @@ namespace ForgeOfMagic.MainMenu
             if (mm != null) mm.ShowMainMenu();
             else if (mainMenuPanel) mainMenuPanel.SetActive(true);
         }
-
-        void OpenLeaderboard() => leaderboardView?.Open();
 
         void LoadSeason()
         {
@@ -148,7 +145,9 @@ namespace ForgeOfMagic.MainMenu
             if (rankPointsText)    rankPointsText.text    = s.rankPoints.ToString();
             if (daysRemainingText) daysRemainingText.text = s.hasSeason ? $"{s.daysRemaining} days left" : "";
             if (noSeasonMessage)   noSeasonMessage.SetActive(!s.hasSeason);
-            if (leaderboardButton) leaderboardButton.gameObject.SetActive(s.leaderboardAvailable);
+            // Leaderboard: 10 Diamond'a ulaşıldıysa otomatik yükle+göster, yoksa gizle (button/mesaj yok).
+            if (s.leaderboardAvailable) leaderboardView?.Open();
+            else                        leaderboardView?.Close();
 
             // Düğümleri (yeniden) kur.
             foreach (var n in _nodes) if (n) Destroy(n.gameObject);

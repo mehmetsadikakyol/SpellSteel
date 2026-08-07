@@ -8,7 +8,7 @@ using ForgeOfMagic.Network;
 namespace ForgeOfMagic.MainMenu
 {
     // Sıralama ekranı (top 10 + kendi sıran). 10 kullanıcı Diamond'a gelmeden sunucu {available:false} → "kilitli" mesajı.
-    // SeasonManager.leaderboardButton bunu Open() eder; panel kendi kapanış butonuna sahip.
+    // Season panelinin İÇİNDE bir bölüm. SeasonManager, leaderboardAvailable ise Open() (yükle+göster), değilse Close() (gizle).
     public class LeaderboardView : MonoBehaviour
     {
         [Header("Panel")]
@@ -21,7 +21,6 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("Self / states")]
         public TextMeshProUGUI myPositionText;      // "You: #123 · 1234"
-        public GameObject      unavailableMessage;  // 10 Diamond'a gelmeden
         public GameObject      loadingIndicator;    // opsiyonel
 
         readonly List<LeaderboardRowView> _rows = new();
@@ -36,7 +35,6 @@ namespace ForgeOfMagic.MainMenu
         public void Open()
         {
             if (panel) panel.SetActive(true);
-            if (unavailableMessage) unavailableMessage.SetActive(false);
             if (loadingIndicator)   loadingIndicator.SetActive(true);
             if (string.IsNullOrEmpty(Token)) return;
 
@@ -61,13 +59,7 @@ namespace ForgeOfMagic.MainMenu
             foreach (var r in _rows) if (r) Destroy(r.gameObject);
             _rows.Clear();
 
-            if (lb == null || !lb.available)
-            {
-                if (unavailableMessage) unavailableMessage.SetActive(true);
-                if (myPositionText) myPositionText.text = "";
-                return;
-            }
-            if (unavailableMessage) unavailableMessage.SetActive(false);
+            if (lb == null || !lb.available) { Close(); return; }   // 10 Diamond yoksa paneli gizle (server tekrar doğrular)
 
             int myPos = lb.me != null ? lb.me.position : -1;
             if (lb.top != null && rowPrefab != null && rowContainer != null)
