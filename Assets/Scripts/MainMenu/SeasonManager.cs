@@ -61,17 +61,23 @@ namespace ForgeOfMagic.MainMenu
             if (closeButton)       closeButton.onClick.AddListener(Close);
             if (leaderboardButton) leaderboardButton.onClick.AddListener(OpenLeaderboard);
             if (goldRewardDismiss) goldRewardDismiss.onClick.AddListener(() => { if (goldRewardPopup) goldRewardPopup.SetActive(false); });
-            if (seasonPanel)     seasonPanel.SetActive(false);
-            if (goldRewardPopup) goldRewardPopup.SetActive(false);
+            // NOT: paneli burada SetActive(false) YAPMA — panel Inspector'da kapalı başlar; Awake ilk AÇILIŞTA (aktifleşince)
+            // çalışır, burada kapatmak paneli hemen geri gizlerdi.
         }
 
-        // Kupa butonu → OnClick'te bunu çağır (Inspector).
-        public void Open()
+        // Panel aktifleşince çalışır (kupa butonu SeasonPanel'i SetActive(true) yapınca) — market/deckbuilder ile aynı akış.
+        void OnEnable()
         {
             if (mainMenuPanel)   mainMenuPanel.SetActive(false);   // diğer paneller gibi ana menüyü gizle
-            if (seasonPanel)     seasonPanel.SetActive(true);
             if (goldRewardPopup) goldRewardPopup.SetActive(false);
             LoadSeason();
+        }
+
+        // Programatik açmak için (AKTİF bir nesneden çağrılırsa). Kupa butonu ise doğrudan SeasonPanel.SetActive(true)
+        // yapmalı — panel kapalıyken bu bileşenin metodu Button OnClick'ten tetiklenemez.
+        public void Open()
+        {
+            if (seasonPanel) seasonPanel.SetActive(true);   // gerisini OnEnable halleder
         }
 
         public void Close()

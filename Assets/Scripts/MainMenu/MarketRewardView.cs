@@ -89,16 +89,26 @@ namespace ForgeOfMagic.MainMenu
 
             // Kart görseli
             var url = !string.IsNullOrEmpty(card.thumb_image_url) ? card.thumb_image_url : card.image_url;
+            Image artTarget = null;
             if (cardView != null)
             {
                 cardView.Setup(card, 0);
                 cardView.SetScaleImmediate(1f);                 // CardView'in kendi pop coroutine'ini iptal et (pop bizde: cardHolder)
                 cardView.cardButton?.onClick.RemoveAllListeners();
-                if (cardView.artImage != null && !string.IsNullOrEmpty(url))
-                    ImageLoader.Instance?.LoadImage(url, cardView.artImage);
+                artTarget = cardView.artImage;
             }
-            else if (cardArt != null && !string.IsNullOrEmpty(url))
-                ImageLoader.Instance?.LoadImage(url, cardArt);
+            else artTarget = cardArt;
+
+            // Önceki reveal'in görselini HEMEN temizle (yeni kart açılırken eski kart görünmesin) + yeni art'ı yükle.
+            // Reveal'i art YÜKLENENE kadar bekletiyoruz → panel her zaman DOĞRU kartla açılır (mid-animasyon swap olmaz).
+            if (artTarget != null) artTarget.sprite = null;
+            bool loaded = false;
+            if (artTarget != null && !string.IsNullOrEmpty(url))
+                ImageLoader.Instance?.LoadImage(url, artTarget, () => loaded = true);
+            else
+                loaded = true;
+            float waited = 0f;
+            while (!loaded && waited < 2f) { waited += Time.unscaledDeltaTime; yield return null; }
 
             PlayRevealSound(card.Rarity);
             PlayVfx();                                          // Card Effects partikülleri
