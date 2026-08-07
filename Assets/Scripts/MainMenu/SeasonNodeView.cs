@@ -19,8 +19,11 @@ namespace ForgeOfMagic.MainMenu
         [Header("Content")]
         public TextMeshProUGUI rankText;       // "150"
         public Image           rewardImage;    // gold ikonu VEYA kart küçük görseli
-        public TextMeshProUGUI rewardLabel;    // "100 Gold" / "Random Epic" / kart adı
+        public TextMeshProUGUI rewardLabel;    // "100 Gold" / kart adı
+        public Image           rarityImage;    // SADECE random_card'da görünür — rarity sprite'ı (rewardImage'e dokunulmaz)
         public Sprite          goldSprite;     // gold ödülleri için sabit ikon (prefab'da bağla)
+        // random_card ödülünde rewardImage bu rarity sprite'ını gösterir (text yerine). Sıra: [0]common [1]rare [2]epic [3]legendary [4]mythic
+        public Sprite[]        raritySprites;
 
         [Header("State markers (opsiyonel — GameObject aç/kapa)")]
         public GameObject  lockOverlay;    // kilitli (season_peak < rank) → grileşmiş + kilit
@@ -58,6 +61,7 @@ namespace ForgeOfMagic.MainMenu
 
             // Ödül görseli + etiketi
             var r = m.reward;
+            if (rarityImage) rarityImage.gameObject.SetActive(false);   // varsayılan gizli; sadece random_card açar
             if (r == null)
             {
                 if (rewardLabel) rewardLabel.text = "—";
@@ -81,8 +85,14 @@ namespace ForgeOfMagic.MainMenu
             }
             else // random_card
             {
-                if (rewardLabel) rewardLabel.text = Capitalize(r.rarity);   // sadece rarity: "Epic"
-                if (rewardImage) rewardImage.enabled = true;   // rastgele kart — prefab placeholder (kart arkası) sprite'ı
+                if (rewardLabel) rewardLabel.text = "";        // text yerine rarity sprite (ayrı image)
+                if (rewardImage) rewardImage.enabled = true;   // rewardImage'e DOKUNMA — prefab placeholder'ı kalsın
+                if (rarityImage != null)
+                {
+                    var rs = RaritySprite(r.rarity);
+                    rarityImage.gameObject.SetActive(rs != null);
+                    if (rs != null) rarityImage.sprite = rs;
+                }
             }
 
             // Ödül görselinin dikey konumu: specific_card → 0, gold/random_card → 15.
@@ -127,7 +137,12 @@ namespace ForgeOfMagic.MainMenu
             if (!string.IsNullOrEmpty(url)) ImageLoader.Instance?.LoadImage(url, rewardImage);
         }
 
-        static string Capitalize(string s) =>
-            string.IsNullOrEmpty(s) ? "Card" : char.ToUpper(s[0]) + s.Substring(1);
+        // rarity string → raritySprites indeksi (CardData.Rarity ile aynı sıra).
+        Sprite RaritySprite(string rarity)
+        {
+            if (raritySprites == null || raritySprites.Length == 0) return null;
+            int i = rarity switch { "rare" => 1, "epic" => 2, "legendary" => 3, "mythic" => 4, _ => 0 };
+            return (i >= 0 && i < raritySprites.Length) ? raritySprites[i] : null;
+        }
     }
 }
