@@ -71,7 +71,8 @@ namespace ForgeOfMagic.MainMenu
             else if (r.type == "specific_card" && resolvedCard != null)
             {
                 if (rewardLabel) rewardLabel.text = "";   // kart adı gizli (uzun olabilir); görsel yeterli
-                LoadCardArt(!string.IsNullOrEmpty(resolvedCard.image_url) ? resolvedCard.image_url : null);
+                // Node küçük → full yerine thumb yükle (deck builder gibi); thumb yoksa full'a düş.
+                LoadCardArt(!string.IsNullOrEmpty(resolvedCard.thumb_image_url) ? resolvedCard.thumb_image_url : resolvedCard.image_url);
             }
             else if (r.type == "specific_card")
             {

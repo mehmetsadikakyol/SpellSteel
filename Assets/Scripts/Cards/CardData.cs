@@ -30,6 +30,7 @@ namespace ForgeOfMagic.Cards
         public string       rarity;
         public string       race;
         public string       image_url;
+        public string       thumb_image_url;   // küçük görsel (node/liste gibi ufak yerlerde full yerine bunu yükle)
         public string       play_sound;
         public int          art_offset_x;   // board/minion art yatay crop offset (0=merkez, + sağa, - sola)
         public int          sacrifice;      // tur başında mana için feda değeri (0-4). server resolve eder (0=feda edilemez)

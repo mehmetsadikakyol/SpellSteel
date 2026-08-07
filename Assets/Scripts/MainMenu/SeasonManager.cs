@@ -41,9 +41,10 @@ namespace ForgeOfMagic.MainMenu
         public ScrollRect      scrollRect;     // opsiyonel — açılışta kullanıcının mevcut aşamasına otomatik kaydır
 
         [Header("Reveal")]
-        public MarketRewardView cardRewardView;   // kart ödülü reveal (market reveal'i yeniden kullan)
-        public GameObject       goldRewardPopup;  // gold ödülü basit popup
-        public TextMeshProUGUI  goldRewardText;   // "+100 Gold"
+        public MarketRewardView cardRewardView;      // kart ödülü reveal (market reveal'i yeniden kullan)
+        public GameObject       goldRewardPopup;     // gold ödülü basit popup
+        public TextMeshProUGUI  goldRewardText;      // "+100 Gold"
+        public Image            goldRewardCardImage; // SADECE kart→gold dönüşümünde (kart max) görünür — dönen kartın art'ı
         public Button           goldRewardDismiss;
 
         [Header("Leaderboard")]
@@ -243,6 +244,22 @@ namespace ForgeOfMagic.MainMenu
             else if (reward.type == "gold" && goldRewardPopup != null)
             {
                 if (goldRewardText) goldRewardText.text = $"+{reward.amount} Gold";
+                // Kart→gold dönüşümü (kart max) ise dönen kartın art'ını göster; normal gold ödülde gizle.
+                if (goldRewardCardImage != null)
+                {
+                    // Kart→gold dönüşümü SADECE gerçek kart geldiyse (id dolu). JsonUtility, card gelmese bile BOŞ nesne
+                    // oluşturur (id="") → salt null kontrolü yetmez, id'ye bak. Normal gold ödülünde resim GİZLİ kalır.
+                    bool hasCard = reward.card != null && !string.IsNullOrEmpty(reward.card.id);
+                    goldRewardCardImage.gameObject.SetActive(hasCard);
+                    if (hasCard)
+                    {
+                        var url = !string.IsNullOrEmpty(reward.card.thumb_image_url) ? reward.card.thumb_image_url : reward.card.image_url;
+                        // Yüklenene kadar Image'i KAPAT (sprite=null beyaz kutu yapıyordu; eski art da görünmesin) → yüklenince aç.
+                        goldRewardCardImage.enabled = false;
+                        if (!string.IsNullOrEmpty(url))
+                            ImageLoader.Instance?.LoadImage(url, goldRewardCardImage, () => { if (goldRewardCardImage) goldRewardCardImage.enabled = true; });
+                    }
+                }
                 goldRewardPopup.SetActive(true);
             }
         }
