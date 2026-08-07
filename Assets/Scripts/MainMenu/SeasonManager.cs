@@ -173,13 +173,13 @@ namespace ForgeOfMagic.MainMenu
                 if (m.reward != null && m.reward.type == "specific_card" && _cardsById != null && !string.IsNullOrEmpty(m.reward.cardId))
                     _cardsById.TryGetValue(m.reward.cardId, out resolved);
 
-                // Lig-atlama node'u → o basamakta TAMAMLANAN lig. index = rank/500 - 1:
-                //   500→Bronze(0), 1000→Silver(1), 1500→Gold(2), 2000→Platinum(3), 2500→Emerald(4), 3000→Ruby(5).
+                // Lig-atlama node'u → o basamakta GEÇİLEN (girilen) lig. index = rank/500 (Bronze başlangıç, node'u yok):
+                //   500→Silver(1), 1000→Gold(2), 1500→Platinum(3), 2000→Emerald(4), 2500→Ruby(5), 3000→Diamond(6).
                 Sprite leagueSprite = null;
                 string leagueName   = null;
                 if (m.leagueUp)
                 {
-                    int li = m.rank / 500 - 1;
+                    int li = m.rank / 500;
                     if (li >= 0 && li < LEAGUE_NAMES.Length)                            leagueName   = LEAGUE_NAMES[li];
                     if (leagueSprites != null && li >= 0 && li < leagueSprites.Length) leagueSprite = leagueSprites[li];
                 }
