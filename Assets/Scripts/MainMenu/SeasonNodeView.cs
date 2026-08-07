@@ -11,6 +11,11 @@ namespace ForgeOfMagic.MainMenu
     // Prefab kur: rank text, ödül görseli (Image), ödül etiketi (text), lock/claimed/glow/league işaretleri, buton (tüm düğüm tıklanır).
     public class SeasonNodeView : MonoBehaviour
     {
+        [Header("Background")]
+        public Image    backgroundImage;    // basamağın arka plan Image'i
+        // 2 sprite: [0] = normal basamak, [1] = lig (leagueUp) basamağı. Setup leagueUp'a göre seçer.
+        public Sprite[] backgroundSprites;
+
         [Header("Content")]
         public TextMeshProUGUI rankText;       // "150"
         public Image           rewardImage;    // gold ikonu VEYA kart küçük görseli
@@ -41,6 +46,10 @@ namespace ForgeOfMagic.MainMenu
 
             if (rankText)   rankText.text = m.rank.ToString();
             if (leagueMark) leagueMark.SetActive(m.leagueUp);
+
+            // Arka plan: lig basamağı → [1], normal → [0].
+            if (backgroundImage != null && backgroundSprites != null && backgroundSprites.Length >= 2)
+                backgroundImage.sprite = m.leagueUp ? backgroundSprites[1] : backgroundSprites[0];
             if (m.leagueUp)
             {
                 if (leagueImage != null && leagueSprite != null) leagueImage.sprite = leagueSprite;
@@ -61,18 +70,26 @@ namespace ForgeOfMagic.MainMenu
             }
             else if (r.type == "specific_card" && resolvedCard != null)
             {
-                if (rewardLabel) rewardLabel.text = resolvedCard.name;
+                if (rewardLabel) rewardLabel.text = "";   // kart adı gizli (uzun olabilir); görsel yeterli
                 LoadCardArt(!string.IsNullOrEmpty(resolvedCard.image_url) ? resolvedCard.image_url : null);
             }
             else if (r.type == "specific_card")
             {
-                if (rewardLabel) rewardLabel.text = "Card";
+                if (rewardLabel) rewardLabel.text = "";
                 if (rewardImage) rewardImage.enabled = true;   // görsel yoksa prefab placeholder sprite'ı kalır
             }
             else // random_card
             {
-                if (rewardLabel) rewardLabel.text = $"Random {Capitalize(r.rarity)}";
+                if (rewardLabel) rewardLabel.text = Capitalize(r.rarity);   // sadece rarity: "Epic"
                 if (rewardImage) rewardImage.enabled = true;   // rastgele kart — prefab placeholder (kart arkası) sprite'ı
+            }
+
+            // Ödül görselinin dikey konumu: specific_card → 0, gold/random_card → 15.
+            if (rewardImage != null && r != null)
+            {
+                var rp = rewardImage.rectTransform.anchoredPosition;
+                rp.y = r.type == "specific_card" ? 0f : 15f;
+                rewardImage.rectTransform.anchoredPosition = rp;
             }
 
             // Durum
@@ -85,8 +102,12 @@ namespace ForgeOfMagic.MainMenu
             if (button)
             {
                 button.onClick.RemoveAllListeners();
-                button.interactable = claimable;
-                if (claimable) button.onClick.AddListener(() => _onClaim?.Invoke(Rank));
+                button.gameObject.SetActive(claimable);   // sadece alınabilirken görün; kilitli/alınmış → gizli
+                if (claimable)
+                {
+                    button.interactable = true;
+                    button.onClick.AddListener(() => _onClaim?.Invoke(Rank));
+                }
             }
         }
 
@@ -95,7 +116,7 @@ namespace ForgeOfMagic.MainMenu
         {
             if (claimedOverlay) claimedOverlay.SetActive(true);
             if (claimGlow)      claimGlow.SetActive(false);
-            if (button)         button.interactable = false;
+            if (button)         button.gameObject.SetActive(false);   // alındı → butonu gizle
         }
 
         void LoadCardArt(string url)
