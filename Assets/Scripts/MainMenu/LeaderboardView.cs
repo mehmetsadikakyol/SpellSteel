@@ -70,8 +70,13 @@ namespace ForgeOfMagic.MainMenu
                     _rows.Add(row);
                 }
 
+            // Kendi sıra satırı SADECE Diamond'daysan (server me gönderdiyse). Değilse me=null → JsonUtility boş nesne (position 0) → gizle.
+            bool showMe = lb.me != null && lb.me.position > 0;
             if (myPositionText)
-                myPositionText.text = lb.me != null ? $"You: #{lb.me.position} · {lb.me.rankPoints}" : "";
+            {
+                myPositionText.gameObject.SetActive(showMe);
+                if (showMe) myPositionText.text = $"You: #{lb.me.position} · {lb.me.rankPoints}";
+            }
         }
     }
 }
