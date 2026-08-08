@@ -1708,7 +1708,7 @@ namespace ForgeOfMagic.Board
             _mulliganSelected.Clear();
             _mulliganCards.Clear();
 
-            if (mulliganTitleText != null) mulliganTitleText.text = "Keep or Replace Cards";
+            if (mulliganTitleText != null) mulliganTitleText.text = ForgeOfMagic.Core.Loc.T("Keep or Replace Cards");
 
             if (mulliganCardZone != null)
             {
@@ -1849,7 +1849,7 @@ namespace ForgeOfMagic.Board
                 if (btn != null) btn.interactable = false;
             }
             // Başlık metnini güncelle
-            if (mulliganTitleText != null) mulliganTitleText.text = "Waiting for opponent...";
+            if (mulliganTitleText != null) mulliganTitleText.text = ForgeOfMagic.Core.Loc.T("Waiting for opponent...");
         }
 
         void Refresh(GameSnapshot snap)

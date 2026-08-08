@@ -196,7 +196,7 @@ namespace ForgeOfMagic.MainMenu
                 nwm.OnStatusChanged += OnNetworkStatus;
                 nwm.OnWaitTick      += OnWaitTick;
                 nwm.Connect(heroId, _selectedRace, cpuDelay);
-                if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
+                if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Finding opponent...");
                 StopCountdown();
                 _countdownCo = StartCoroutine(DisplayCountdown());   // ekranda sabit 45'ten geri sayım (0'da durur)
             }
@@ -216,7 +216,7 @@ namespace ForgeOfMagic.MainMenu
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
                 StopCountdown();
-                if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
+                if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Opponent found!");
                 if (estimatedTimeText)     estimatedTimeText.text     = "";
                 PlayOpponentFoundSound();
                 // GameScene NetworkGameManager tarafından yükleniyor
@@ -225,7 +225,7 @@ namespace ForgeOfMagic.MainMenu
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
                 StopCountdown();
-                if (matchmakingStatusText) matchmakingStatusText.text = "Connection error.";
+                if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Connection error.");
             }
             else if (status == "locked")
             {
@@ -278,7 +278,7 @@ namespace ForgeOfMagic.MainMenu
         // Editor fallback (server yok): gerçek bekleme cpuDelay (random min-max); ekran sabit 45'ten 0'a sayar.
         IEnumerator LocalCpuDelay(int cpuDelay)
         {
-            if (matchmakingStatusText) matchmakingStatusText.text = "Finding opponent...";
+            if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Finding opponent...");
             float elapsed = 0f;
             while (elapsed < cpuDelay)
             {
@@ -287,7 +287,7 @@ namespace ForgeOfMagic.MainMenu
                 yield return new WaitForSeconds(1f);
                 elapsed += 1f;
             }
-            if (matchmakingStatusText) matchmakingStatusText.text = "Opponent found!";
+            if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Opponent found!");
             if (estimatedTimeText)     estimatedTimeText.text     = "";
             PlayOpponentFoundSound();
             yield return new WaitForSeconds(0.8f);

@@ -67,7 +67,7 @@ namespace ForgeOfMagic.Board
 
             if (playerNameText)   { playerNameText.text   = playerName;   FitOneLine(playerNameText); }
             if (opponentNameText) { opponentNameText.text = opponentName; FitOneLine(opponentNameText); }
-            if (loadingText)      loadingText.text       = "Loading...";
+            if (loadingText)      loadingText.text       = ForgeOfMagic.Core.Loc.T("Loading...");
             if (progressBar)      progressBar.value      = 0f;
 
             // Hero portreleri LOCAL sprite (bundle), snapshot hero.id'sine göre (doğru per-side) → ANINDA, network YOK.
@@ -78,7 +78,7 @@ namespace ForgeOfMagic.Board
             if (loader == null) { onDone?.Invoke(); yield break; }
 
             int total = imageUrls.Count;
-            if (loadingText) loadingText.text = "Loading...";
+            if (loadingText) loadingText.text = ForgeOfMagic.Core.Loc.T("Loading...");
 
             // Paralel indirme — tüm requestler aynı anda başlar
             int completed = 0;
@@ -99,7 +99,7 @@ namespace ForgeOfMagic.Board
             }
 
             if (progressBar) progressBar.value = 1f;
-            if (loadingText) loadingText.text   = "Ready!";
+            if (loadingText) loadingText.text   = ForgeOfMagic.Core.Loc.T("Ready!");
             yield return new WaitForSeconds(0.3f);
 
             if (contentRoot) contentRoot.SetActive(false);

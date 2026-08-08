@@ -138,11 +138,11 @@ namespace ForgeOfMagic.MainMenu
             var mgr = SteamAuthManager.Instance;
             if (mgr == null || !mgr.IsAvailable)
             {
-                if (landingError) landingError.text = "Steam is not available.";
+                if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Steam is not available.");
                 return;
             }
 
-            if (landingError) landingError.text = "Connecting to Steam...";
+            if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Connecting to Steam...");
             SetLandingInteractable(false);   // login sonuçlanana kadar TÜM landing butonları kilitli
 
             mgr.SignIn(
@@ -185,7 +185,7 @@ namespace ForgeOfMagic.MainMenu
 
             if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
             {
-                if (loginError) loginError.text = "Please fill in all fields.";
+                if (loginError) loginError.text = ForgeOfMagic.Core.Loc.T("Please fill in all fields.");
                 return;
             }
 
@@ -213,10 +213,10 @@ namespace ForgeOfMagic.MainMenu
             var email = loginEmail?.text.Trim() ?? "";
             if (string.IsNullOrEmpty(email))
             {
-                if (loginError) loginError.text = "Enter your email first.";
+                if (loginError) loginError.text = ForgeOfMagic.Core.Loc.T("Enter your email first.");
                 return;
             }
-            if (loginError) loginError.text = "Sending...";
+            if (loginError) loginError.text = ForgeOfMagic.Core.Loc.T("Sending...");
             ApiClient.Instance.ForgotPassword(email,
                 onSuccess: msg => { if (loginError) loginError.text = msg; },
                 onError:   err => { if (loginError) loginError.text = ParseError(err); }
@@ -238,7 +238,7 @@ namespace ForgeOfMagic.MainMenu
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password)
                 || (confirmRequired && string.IsNullOrEmpty(confirm)))
             {
-                if (registerError) registerError.text = "Please fill in all fields.";
+                if (registerError) registerError.text = ForgeOfMagic.Core.Loc.T("Please fill in all fields.");
                 return;
             }
 
@@ -250,7 +250,7 @@ namespace ForgeOfMagic.MainMenu
 
             if (confirmRequired && password != confirm)
             {
-                if (registerError) registerError.text = "Passwords do not match.";
+                if (registerError) registerError.text = ForgeOfMagic.Core.Loc.T("Passwords do not match.");
                 return;
             }
 
