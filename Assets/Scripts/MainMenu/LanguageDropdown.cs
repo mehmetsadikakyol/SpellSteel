@@ -12,11 +12,30 @@ namespace ForgeOfMagic.MainMenu
     {
         public TMP_Dropdown dropdown;
 
-        // (görünen ad, locale kodu). Sıra = dropdown sırası. Test aşaması: English + Türkçe.
+        // (görünen ad, locale kodu). Sıra = dropdown sırası. Her dil KENDİ adıyla (endonym) listelenir
+        // ki kullanıcı mevcut arayüz dili ne olursa olsun kendi dilini tanısın.
+        // Yeni dil eklemek: buraya satır + Resources/loc/<code>.json. Kod başka değişmez.
         static readonly (string label, string code)[] Languages =
         {
-            ("English", "en"),
-            ("Türkçe",  "tr"),
+            ("English",              "en"),
+            ("Türkçe",               "tr"),
+            ("Deutsch",              "de"),
+            ("Français",             "fr"),
+            ("Italiano",             "it"),
+            ("Español",              "es"),
+            ("Español (Latam)",      "es-419"),
+            ("Português",            "pt"),
+            ("Português (Brasil)",   "pt-br"),
+            ("Русский",              "ru"),
+            ("Dansk",                "da"),
+            ("Norsk",                "no"),
+            ("Svenska",              "sv"),
+            ("Suomi",                "fi"),
+            ("Bahasa Indonesia",     "id"),
+            ("简体中文",              "zh-hans"),
+            ("繁體中文",              "zh-hant"),
+            ("日本語",                "ja"),
+            ("한국어",                "ko"),
         };
 
         void Awake()
