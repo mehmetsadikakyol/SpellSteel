@@ -1892,7 +1892,11 @@ namespace ForgeOfMagic.Board
             // (_animQueue/_animProcessor). Kuyruk şart: heal, turdan SONRAKİ player snapshot'ında hâlâ kuyrukta olabilir →
             // o snapshot HP'yi erken uygulamasın. Senin saldırın (_attackAnimating) HARİÇ → rakip hasarı anında görünür.
             bool oppQueueBusy = _animQueue.Count > 0 || _animProcessor != null;
-            bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy;
+            // _pendingSpellAnimation: OYUNCU büyüsü animasyonu (CastPlayerSpell) çalışıyor → opponent hero HP'yi BURADA
+            // uygulama; badge SONRASI CastPlayerSpell sahiplenir (player hero gibi). Yoksa hasar/AoE büyüsü (ör. Goblin
+            // Ambush: all_enemies_and_hero) rakip hero'ya vurunca HP ana Refresh'e kalıp stale/base'de ("12'ye zıplama")
+            // sonraki snapshot'a kadar takılıyordu — board'lar reapply ediliyordu ama rakip hero edilmiyordu (asimetri).
+            bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy || _pendingSpellAnimation;
             if (!deferOppHp)
                 opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
@@ -2328,6 +2332,11 @@ namespace ForgeOfMagic.Board
                         : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name))
                     : spellSnap.Player.Hero?.name;
                 playerHeroView?.Refresh(spellSnap.Player.Hero, spellSnap.Player.Health, spellSnap.Player.Armor, pName);
+                // Rakip hero HP — player hero ile SİMETRİK: hasar/AoE büyüsü rakip hero'ya vurduysa (ör. Goblin Ambush:
+                // all_enemies_and_hero) badge SONRASI burada uygula. Ana Refresh'te deferOppHp (+_pendingSpellAnimation)
+                // ile ertelendi; burada sahiplenmezsek HP stale/base'de ("12'ye zıplama") sonraki snapshot'a kadar takılır.
+                // overrideName YOK → rakip ismi korunur (Refresh sadece overrideName!=null iken ismi değiştirir).
+                opponentHeroView?.Refresh(spellSnap.Opponent.Hero, spellSnap.Opponent.Health, spellSnap.Opponent.Armor);
             }
 
             yield return new WaitForSeconds(0.5f);
