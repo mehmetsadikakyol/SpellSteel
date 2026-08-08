@@ -66,7 +66,8 @@ namespace ForgeOfMagic.Board
             bool show = gm != null && gm.CanSacrificeSelected();
             SetVisible(show);
             if (show && label != null)
-                label.text = string.Format(labelFormat, gm.SelectedSacrificeGain());
+                // labelFormat ("Sacrifice +{0}") önce çevrilir → sonra sayıyla doldurulur (loc/*.json).
+                label.text = string.Format(ForgeOfMagic.Core.Loc.T(labelFormat), gm.SelectedSacrificeGain());
         }
 
         // Görünürlük: GameObject'i KAPATMADAN (event dinlemeye devam etmesi için) CanvasGroup ile gizle.
