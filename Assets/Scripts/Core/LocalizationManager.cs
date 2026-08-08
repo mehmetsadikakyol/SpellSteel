@@ -75,7 +75,8 @@ namespace ForgeOfMagic.Core
         public string Translate(string english)
         {
             if (string.IsNullOrEmpty(english) || _locale == "en") return english;
-            return _table.TryGetValue(english, out var v) && !string.IsNullOrEmpty(v) ? v : english;
+            // Trailing newline/space'i yut (designer metinleri + dinamik) → anahtar eşleşsin. Bulunmazsa İngilizce kalır.
+            return _table.TryGetValue(english.Trim(), out var v) && !string.IsNullOrEmpty(v) ? v : english;
         }
 
         // Tüm aktif+inaktif TMP'leri gez: orijinal İngilizce'yi anahtar alıp çevir. Kod dışarıdan değiştirdiyse yeniden-anahtarla
@@ -87,13 +88,18 @@ namespace ForgeOfMagic.Core
             {
                 if (tmp == null) continue;
                 if (!_tmps.TryGetValue(tmp, out var t))
-                    _tmps[tmp] = t = new Tracked { key = tmp.text, applied = null };
+                    _tmps[tmp] = t = new Tracked { key = tmp.text, applied = tmp.text };
                 else if (tmp.text != t.applied)   // metin bizim uyguladığımız değilse → kod değiştirdi, yeni anahtar
                     t.key = tmp.text;
 
-                var translated = Translate(t.key);
-                if (tmp.text != translated) tmp.text = translated;
-                t.applied = translated;
+                // Anahtarı TRIM'leyerek ara (designer metinlerinde trailing newline/space var: "Decks\n" gibi → "Decks"
+                // ile eşleşmezdi). Çeviri BULUNURSA uygula; yoksa metne DOKUNMA (İngilizce/kart adı/sayı olduğu gibi kalsın).
+                if (_locale != "en" && _table.TryGetValue(t.key.Trim(), out var v) && !string.IsNullOrEmpty(v))
+                {
+                    if (tmp.text != v) tmp.text = v;
+                    t.applied = v;
+                }
+                else t.applied = tmp.text;
             }
         }
     }

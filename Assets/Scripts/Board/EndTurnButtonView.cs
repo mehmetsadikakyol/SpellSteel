@@ -69,7 +69,7 @@ namespace ForgeOfMagic.Board
             if (button)     button.interactable = active;
             if (buttonText)
             {
-                buttonText.text  = active ? ActiveLabel() : disabledText;
+                buttonText.text  = active ? ActiveLabel() : ForgeOfMagic.Core.Loc.T(disabledText);
                 buttonText.color = active ? ActiveTextColor : DisabledTextColor;
             }
             if (!active) UpdateSaber(false);
@@ -79,14 +79,15 @@ namespace ForgeOfMagic.Board
         // "END TURN" → E vurgulu. Rich text ile; base renk beyaz kalır, sadece E renklenir.
         string ActiveLabel()
         {
-            if (!showHotkeyHint || string.IsNullOrEmpty(activeText)) return activeText;
-            int i = activeText.IndexOf('E');
-            if (i < 0) i = activeText.IndexOf('e');
-            if (i < 0) return activeText;
+            string label = ForgeOfMagic.Core.Loc.T(activeText);   // önce çevir, sonra hotkey (E) vurgusunu çevrilmiş metne uygula
+            if (!showHotkeyHint || string.IsNullOrEmpty(label)) return label;
+            int i = label.IndexOf('E');
+            if (i < 0) i = label.IndexOf('e');
+            if (i < 0) return label;
             string hex = ColorUtility.ToHtmlStringRGB(hotkeyColor);
-            return activeText.Substring(0, i)
-                 + "<b><u><color=#" + hex + ">" + activeText[i] + "</color></u></b>"
-                 + activeText.Substring(i + 1);
+            return label.Substring(0, i)
+                 + "<b><u><color=#" + hex + ">" + label[i] + "</color></u></b>"
+                 + label.Substring(i + 1);
         }
 
         public void UpdateSaber(bool active)

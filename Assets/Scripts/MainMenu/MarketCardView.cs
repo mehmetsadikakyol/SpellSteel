@@ -59,7 +59,17 @@ namespace ForgeOfMagic.MainMenu
             _card = card;
             if (nameText)  nameText.text  = card.name;
             // Ücretsiz slot (price 0 — ilk slot) "0" yerine "FREE" gösterir.
-            if (priceText) priceText.text = card.price <= 0 ? "FREE" : card.price.ToString();
+            if (priceText)
+            {
+                priceText.enableWordWrapping = false;   // tek satır — "ÜCRETSİZ" 2. satıra düşmesin
+                if (!priceText.enableAutoSizing)         // sığmazsa fontu küçült (bir kez kur)
+                {
+                    priceText.fontSizeMax     = priceText.fontSize;
+                    priceText.fontSizeMin     = Mathf.Max(6f, priceText.fontSize * 0.4f);
+                    priceText.enableAutoSizing = true;
+                }
+                priceText.text = card.price <= 0 ? ForgeOfMagic.Core.Loc.T("FREE") : card.price.ToString();
+            }
 
             // Art fade-in (thumb tercih)
             if (_cg == null && !TryGetComponent(out _cg)) _cg = gameObject.AddComponent<CanvasGroup>();

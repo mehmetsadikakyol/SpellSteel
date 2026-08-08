@@ -263,11 +263,11 @@ namespace ForgeOfMagic.MainMenu
             int t = Mathf.Max(0, estimatedDisplaySeconds);
             while (t > 0)
             {
-                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {t}s";
+                if (estimatedTimeText) estimatedTimeText.text = $"{ForgeOfMagic.Core.Loc.T("Estimated wait:")} {t}s";
                 yield return new WaitForSeconds(1f);
                 t--;
             }
-            if (estimatedTimeText) estimatedTimeText.text = "Estimated wait: 0s";
+            if (estimatedTimeText) estimatedTimeText.text = $"{ForgeOfMagic.Core.Loc.T("Estimated wait:")} 0s";
         }
 
         void StopCountdown()
@@ -283,7 +283,7 @@ namespace ForgeOfMagic.MainMenu
             while (elapsed < cpuDelay)
             {
                 int shown = Mathf.Max(0, estimatedDisplaySeconds - Mathf.FloorToInt(elapsed));   // 45→0 clamp
-                if (estimatedTimeText) estimatedTimeText.text = $"Estimated wait: {shown}s";
+                if (estimatedTimeText) estimatedTimeText.text = $"{ForgeOfMagic.Core.Loc.T("Estimated wait:")} {shown}s";
                 yield return new WaitForSeconds(1f);
                 elapsed += 1f;
             }

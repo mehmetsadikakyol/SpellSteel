@@ -92,12 +92,12 @@ namespace ForgeOfMagic.MainMenu
                 foreach (var t in mainMenuPanel.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
                 {
                     var s = t.text.Trim();
-                    if (s == "Logout" || s == "Login") { btnText = t; break; }
+                    if (s == "Logout" || s == "Login" || s == ForgeOfMagic.Core.Loc.T("Logout") || s == ForgeOfMagic.Core.Loc.T("Login")) { btnText = t; break; }
                 }
             }
             bool loggedIn = session != null && session.IsLoggedIn;
             if (btnText != null)
-                btnText.text = loggedIn ? "Logout" : "Login";
+                btnText.text = loggedIn ? ForgeOfMagic.Core.Loc.T("Logout") : ForgeOfMagic.Core.Loc.T("Login");
 
             // Hesap gerektiren butonlar: misafirken pasif (destesi/koleksiyonu yok).
             if (decksButton)  decksButton.interactable  = loggedIn;
