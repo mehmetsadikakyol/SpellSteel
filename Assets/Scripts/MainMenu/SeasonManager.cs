@@ -143,7 +143,9 @@ namespace ForgeOfMagic.MainMenu
             if (headerLeagueImage != null && leagueSprites != null && hi < leagueSprites.Length)
                 headerLeagueImage.sprite = leagueSprites[hi];
             if (rankPointsText)    rankPointsText.text    = s.rankPoints.ToString();
-            if (daysRemainingText) daysRemainingText.text = s.hasSeason ? $"{s.daysRemaining} days left" : "";
+            // Dinamik (sayı içerir) → format'lı çeviri. Anahtar "{0} days left"; {0} sayıyla doldurulur (loc/*.json).
+            if (daysRemainingText) daysRemainingText.text = s.hasSeason
+                ? string.Format(ForgeOfMagic.Core.Loc.T("{0} days left"), s.daysRemaining) : "";
             if (noSeasonMessage)   noSeasonMessage.SetActive(!s.hasSeason);
             // Leaderboard: 10 Diamond'a ulaşıldıysa otomatik yükle+göster, yoksa gizle (button/mesaj yok).
             if (s.leaderboardAvailable) leaderboardView?.Open();
