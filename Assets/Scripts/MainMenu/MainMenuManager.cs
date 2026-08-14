@@ -26,6 +26,7 @@ namespace ForgeOfMagic.MainMenu
         [Header("Hesap gerektiren butonlar (guest ise pasif)")]
         public Button decksButton;    // guest'in destesi/koleksiyonu yok
         public Button marketButton;   // opsiyonel — guest satın alamaz
+        public Button seasonButton;   // guest'in sezon ilerlemesi/ligi yok
 
         [Header("Desktop (WebGL'de otomatik gizlenir)")]
         public Button exitButton;     // Exit Game — sadece standalone build'de görünür/çalışır (tarayıcıda anlamsız)
@@ -102,6 +103,7 @@ namespace ForgeOfMagic.MainMenu
             // Hesap gerektiren butonlar: misafirken pasif (destesi/koleksiyonu yok).
             if (decksButton)  decksButton.interactable  = loggedIn;
             if (marketButton) marketButton.interactable = loggedIn;
+            if (seasonButton) seasonButton.interactable = loggedIn;
 
             UpdateExitButtonVisibility();   // Exit sadece fullscreen'de (windowed'da OS kapatma düğmesi var; WebGL'de hiç)
 

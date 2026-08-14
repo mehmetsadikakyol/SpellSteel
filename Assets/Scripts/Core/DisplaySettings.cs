@@ -46,7 +46,14 @@ namespace ForgeOfMagic.Core
 
         // Oyun açılışında kayıtlı tercihi uygula (ilk sahne yüklenmeden, bir kez). Hiçbir yere bağlamak gerekmez.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ApplyOnBoot() => Apply();
+        static void ApplyOnBoot()
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            // Mobilde oyun sırasında (uzun düşünme turları) ekran uykuya geçip kararmasın.
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+#endif
+            Apply();
+        }
 
         static int DisplayW => Display.main != null ? Display.main.systemWidth  : Screen.currentResolution.width;
         static int DisplayH => Display.main != null ? Display.main.systemHeight : Screen.currentResolution.height;
