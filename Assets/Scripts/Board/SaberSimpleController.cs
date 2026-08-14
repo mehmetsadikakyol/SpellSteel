@@ -22,6 +22,12 @@ namespace ForgeOfMagic.Board
         /// </summary>
         public Sprite cardFrame;
 
+        /// <summary>
+        /// cardFrame'in baked SDF texture'ı (Tools ▸ Spellsteel ▸ SDF Baker ile üret).
+        /// Shader bunu 1 sample okur — eski per-piksel ~400-sample alfa-araması yerine. Atanmazsa glow çalışmaz.
+        /// </summary>
+        public Texture2D cardFrameSdf;
+
         [Header("Layout")]
         public bool  startActive = false;
         public float kBase    = 60f;
@@ -41,6 +47,15 @@ namespace ForgeOfMagic.Board
         [Range(0f, 1f)] public float glowRadius = 0.08f;
         [Range(0f, 1f)]        public float glowAlpha  = 1f;
 
+        [Header("Shape (per-corner rounded box, UV)")]
+        public bool useLegacyShape = false;   // true = eski _CardTex alfa-arama sistemi (menüdeki düzensiz şekiller; perf sorunu yok)
+        [Range(0.1f, 1.5f)] public float boxScaleX = 1f;   // kutu eni  (1 = kart bölgesi)
+        [Range(0.1f, 1.5f)] public float boxScaleY = 1f;   // kutu boyu (1 = kart bölgesi)
+        [Range(0f, 0.5f)] public float cornerTR = 0.06f;
+        [Range(0f, 0.5f)] public float cornerBR = 0.06f;
+        [Range(0f, 0.5f)] public float cornerTL = 0.06f;
+        [Range(0f, 0.5f)] public float cornerBL = 0.06f;
+
         [Header("Noise")]
         [Range(0, 4)]     public int   noiseType = 2;   // 0=none  1=fbm  2=pattern  3=turbulence  4=ripple
         [Range(0f, 0.3f)] public float noiseAmount = 0.06f;
@@ -57,6 +72,14 @@ namespace ForgeOfMagic.Board
         static readonly int ID_CoreRadius     = Shader.PropertyToID("_CoreRadius");
         static readonly int ID_GlowRadius     = Shader.PropertyToID("_GlowRadius");
         static readonly int ID_GlowAlpha      = Shader.PropertyToID("_GlowAlpha");
+        static readonly int ID_CornerTR       = Shader.PropertyToID("_CornerTR");
+        static readonly int ID_CornerBR       = Shader.PropertyToID("_CornerBR");
+        static readonly int ID_CornerTL       = Shader.PropertyToID("_CornerTL");
+        static readonly int ID_CornerBL       = Shader.PropertyToID("_CornerBL");
+        static readonly int ID_BoxScaleX      = Shader.PropertyToID("_BoxScaleX");
+        static readonly int ID_BoxScaleY      = Shader.PropertyToID("_BoxScaleY");
+        static readonly int ID_Aspect         = Shader.PropertyToID("_Aspect");
+        static readonly int ID_UseLegacy      = Shader.PropertyToID("_UseLegacy");
         static readonly int ID_NoiseType      = Shader.PropertyToID("_NoiseType");
         static readonly int ID_NoiseAmount    = Shader.PropertyToID("_NoiseAmount");
         static readonly int ID_NoiseSpeed     = Shader.PropertyToID("_NoiseSpeed");
@@ -87,8 +110,10 @@ namespace ForgeOfMagic.Board
             }
             _mat = Instantiate(saberSimpleMaterial);
 
-            if (cardFrame != null)
+            // Legacy şekil: eski alfa-arama için çerçeve sprite'ının texture'ını ver (analitik modda kullanılmaz).
+            if (useLegacyShape && cardFrame != null)
                 _mat.SetTexture(ID_CardTex, cardFrame.texture);
+
 
             var go = new GameObject("SaberGlowSimple");
             go.transform.SetParent(transform, false);
@@ -141,6 +166,7 @@ namespace ForgeOfMagic.Board
                 float padV = Mathf.Clamp((marginY - paddingY) / Mathf.Max(glowSize.y, 1f), 0.01f, 0.49f);
                 _mat.SetFloat(ID_PadU, padU);
                 _mat.SetFloat(ID_PadV, padV);
+                _mat.SetFloat(ID_Aspect, glowSize.y / Mathf.Max(glowSize.x, 1f));   // fiziksel oran → uniform glow kalınlığı
             }
 
             if (blendMode != _lastBlendMode)
@@ -158,6 +184,13 @@ namespace ForgeOfMagic.Board
             _mat.SetFloat(ID_CoreRadius,     coreRadius);
             _mat.SetFloat(ID_GlowRadius,     glowRadius);
             _mat.SetFloat(ID_GlowAlpha,      glowAlpha);
+            _mat.SetFloat(ID_CornerTR,       cornerTR);
+            _mat.SetFloat(ID_CornerBR,       cornerBR);
+            _mat.SetFloat(ID_CornerTL,       cornerTL);
+            _mat.SetFloat(ID_CornerBL,       cornerBL);
+            _mat.SetFloat(ID_BoxScaleX,      boxScaleX);
+            _mat.SetFloat(ID_BoxScaleY,      boxScaleY);
+            _mat.SetFloat(ID_UseLegacy,      useLegacyShape ? 1f : 0f);
             _mat.SetFloat(ID_NoiseType,      noiseType);
             _mat.SetFloat(ID_NoiseAmount,    noiseAmount);
             _mat.SetFloat(ID_NoiseSpeed,     noiseSpeed);
@@ -182,13 +215,12 @@ namespace ForgeOfMagic.Board
             _glowImage.color = new Color(c.r, c.g, c.b, a);
         }
 
-        /// <summary>Quick preset loader — call after SetActive(true) if desired.</summary>
-        /// <summary>Set card frame texture at runtime (e.g. after loading a new card).</summary>
-        public void SetCardFrame(Sprite sprite)
+        /// <summary>Runtime'da glow'un baked SDF texture'ını değiştir (yeni çerçeve şekli yüklenince).</summary>
+        public void SetCardFrame(Texture2D sdf)
         {
-            cardFrame = sprite;
-            if (_mat != null && sprite != null)
-                _mat.SetTexture(ID_CardTex, sprite.texture);
+            cardFrameSdf = sdf;
+            if (_mat != null && sdf != null)
+                _mat.SetTexture(ID_CardTex, sdf);
         }
 
         public void ApplyReadyToAttackPreset()

@@ -21,10 +21,20 @@ Shader "ForgeOfMagic/SaberSimple"
         _WindDir        ("Wind Dir (XY)",         Vector) = (0, 1, 0, 0)
         _PadU           ("Pad U",                 Float)  = 0.10
         _PadV           ("Pad V",                 Float)  = 0.07
-        // Assign the card frame sprite texture → glow follows its alpha outline
-        // Leave unset (white) to fall back to rectangle SDF
-        _CardTex        ("Card Alpha Texture",    2D)    = "black"{}
+        // Şekil kutusu ölçeği (1 = kart bölgesinin tamamı). Kutunun en/boyunu daralt/genişlet.
+        _BoxScaleX      ("Box Scale X",            Float)  = 1.0
+        _BoxScaleY      ("Box Scale Y",            Float)  = 1.0
+        // Per-köşe yuvarlak-dikdörtgen SDF köşe yarıçapları (UV). 4 köşe → 8 farklı çerçeve şekli.
+        _CornerTR       ("Corner TR (UV)",         Float)  = 0.06
+        _CornerBR       ("Corner BR (UV)",         Float)  = 0.06
+        _CornerTL       ("Corner TL (UV)",         Float)  = 0.06
+        _CornerBL       ("Corner BL (UV)",         Float)  = 0.06
 
+        // Legacy mod (useLegacy=true): analitik şekil yerine _CardTex alfa-araması — menüde şekle sığmayan çerçeveler.
+        _CardTex        ("Legacy Frame Alpha",     2D)     = "black"{}
+        [HideInInspector] _UseLegacy ("", Float) = 0
+
+        [HideInInspector] _Aspect           ("",Float) = 1.0  // quadH/quadW (controller set) → glow fiziksel-izotropik
         [HideInInspector] _SrcBlend         ("",Float) = 5   // SrcAlpha
         [HideInInspector] _DstBlend         ("",Float) = 10  // OneMinusSrcAlpha
         [HideInInspector] _MainTex          ("",2D)    = "white"{}
@@ -84,6 +94,10 @@ Shader "ForgeOfMagic/SaberSimple"
                 float  _NoiseAmount, _NoiseSpeed, _NoiseScale, _NoiseType;
                 float4 _WindDir;
                 float  _PadU, _PadV;
+                float  _CornerTR, _CornerBR, _CornerTL, _CornerBL;
+                float  _BoxScaleX, _BoxScaleY;
+                float  _Aspect;
+                float  _UseLegacy;
                 float4 _MainTex_ST;
                 float4 _CardTex_ST;
                 float4 _Color;
@@ -263,18 +277,39 @@ Shader "ForgeOfMagic/SaberSimple"
                 return O;
             }
 
+            // ── Per-köşe yuvarlak-dikdörtgen SDF (analitik, 0 sample) ─────
+            // IQ formülü. r = (TR, BR, TL, BL) köşe yarıçapları (UV). Tek formülle 8 farklı çerçeve şekli.
+            float sdRoundBox(float2 p, float2 b, float4 r)
+            {
+                r.xy = (p.x > 0.0) ? r.xy : r.zw;
+                r.x  = (p.y > 0.0) ? r.x  : r.y;
+                float2 q = abs(p) - b + r.x;
+                return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r.x;
+            }
+
             // ── Fragment ──────────────────────────────────────────────────
             float4 frag(Varyings IN) : SV_Target
             {
                 float2 uv = IN.uv;
                 float  t  = _Time.y;
 
-                // Use alpha SDF when card texture is assigned (not the default black tex).
-                // Detect: sample center — if pure black (default), fall back to boxSDF.
-                float4 cardCenter = SAMPLE_TEXTURE2D(_CardTex, sampler_CardTex, float2(0.5,0.5));
-                float rawSDF = (cardCenter.a > 0.01)
-                    ? alphaSDF(uv)
-                    : boxSDF(uv, _PadU, _PadV);
+                // Baked SDF texture'dan mesafe — piksel başına TEK sample (eski ~400-sample per-piksel aramanın yerine).
+                // sdfUV: glow quad'ının padding'ine göre SDF'i konumla. s: >0.5 içeri, <0.5 dışarı, 0.5 kenar.
+                // Analitik per-köşe yuvarlak-dikdörtgen mesafe (0 sample, texture yok, taşma yok).
+                float rawSDF;
+                if (_UseLegacy > 0.5)
+                {
+                    // Legacy: _CardTex alfa-araması (menü; aspect düzeltmesiz — orijinal davranış). Uniform branch → hızlı yol etkilenmez.
+                    rawSDF = alphaSDF(uv);
+                }
+                else
+                {
+                    // Aspect düzeltmesi: y'yi fiziksel orana çek → glow kalınlığı yatay/dikey UNIFORM (px bazlı), köşeler dairesel.
+                    float2 aspv   = float2(1.0, _Aspect);
+                    float2 b      = float2(0.5 - _PadU, 0.5 - _PadV) * float2(_BoxScaleX, _BoxScaleY) * aspv;
+                    float4 corner = float4(_CornerTR, _CornerBR, _CornerTL, _CornerBL);
+                    rawSDF = sdRoundBox((uv - 0.5) * aspv, b, corner);   // negatif = içeri
+                }
 
                 // ── Noise ─────────────────────────────────────────────────
                 float2 wind = _WindDir.xy * t * _NoiseSpeed;
