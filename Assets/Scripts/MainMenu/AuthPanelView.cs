@@ -186,7 +186,7 @@ namespace ForgeOfMagic.MainMenu
             mgr.SignIn(
                 onSuccess: resp =>
                 {
-                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user);
+                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user, viaGooglePlay: true);
                     _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
                 },
                 onError: err =>

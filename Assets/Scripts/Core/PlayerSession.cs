@@ -12,6 +12,7 @@ namespace ForgeOfMagic.Core
         const string UsernameKey = "auth_username";
         const string UserIdKey   = "auth_userid";
         const string SteamKey    = "auth_steam";
+        const string ExternalKey = "auth_external";
 
         public string Token    { get; private set; }
         public string Username { get; private set; }
@@ -20,6 +21,8 @@ namespace ForgeOfMagic.Core
         public bool   IsLoggedIn => !string.IsNullOrEmpty(Token);
         // Bu oturum Steam ile mi açıldı → Steam microtxn (Buy Gold) için gerekli. Kalıcı (PlayerPrefs).
         public bool   SteamAuthed { get; private set; }
+        // Bu oturum harici sağlayıcı (Steam/Google Play) ile mi açıldı → hesabın email'i YOK ("Verify Email" anlamsız). Kalıcı.
+        public bool   ExternalAuthed { get; private set; }
 
         void Awake()
         {
@@ -35,20 +38,25 @@ namespace ForgeOfMagic.Core
             Username    = PlayerPrefs.GetString(UsernameKey, "");
             UserId      = PlayerPrefs.GetString(UserIdKey,   "");
             SteamAuthed = PlayerPrefs.GetInt(SteamKey, 0) == 1;
+            // Steam her zaman email'siz; eski Steam oturumları ExternalKey'i taşımasa da doğru kalsın diye SteamAuthed'i de kapsa.
+            ExternalAuthed = SteamAuthed || PlayerPrefs.GetInt(ExternalKey, 0) == 1;
         }
 
-        // viaSteam: giriş Steam ile mi yapıldı (Steam microtxn için gerekli). Email/register → false.
-        public void SetLoggedIn(string token, AuthUser user, bool viaSteam = false)
+        // viaSteam: Steam ile mi (Steam microtxn için gerekli). viaGooglePlay: Google Play ile mi.
+        // İkisi de hesapta email OLMADIĞI anlamına gelir → ExternalAuthed. Email/register → hepsi false.
+        public void SetLoggedIn(string token, AuthUser user, bool viaSteam = false, bool viaGooglePlay = false)
         {
-            Token       = token;
-            Username    = user.username;
-            UserId      = user.id;
-            IsGuest     = false;
-            SteamAuthed = viaSteam;
+            Token          = token;
+            Username       = user.username;
+            UserId         = user.id;
+            IsGuest        = false;
+            SteamAuthed    = viaSteam;
+            ExternalAuthed = viaSteam || viaGooglePlay;
             PlayerPrefs.SetString(TokenKey,    token);
             PlayerPrefs.SetString(UsernameKey, user.username);
             PlayerPrefs.SetString(UserIdKey,   user.id ?? "");
             PlayerPrefs.SetInt(SteamKey, viaSteam ? 1 : 0);
+            PlayerPrefs.SetInt(ExternalKey, ExternalAuthed ? 1 : 0);
             PlayerPrefs.Save();
         }
 
@@ -65,27 +73,31 @@ namespace ForgeOfMagic.Core
         {
             Token       = "";
             Username    = "Guest";
-            IsGuest     = true;
-            UserId      = "";
-            SteamAuthed = false;
+            IsGuest        = true;
+            UserId         = "";
+            SteamAuthed    = false;
+            ExternalAuthed = false;
             PlayerPrefs.DeleteKey(TokenKey);
             PlayerPrefs.DeleteKey(UsernameKey);
             PlayerPrefs.DeleteKey(UserIdKey);
             PlayerPrefs.DeleteKey(SteamKey);
+            PlayerPrefs.DeleteKey(ExternalKey);
             PlayerPrefs.Save();
         }
 
         public void Logout()
         {
-            Token       = "";
-            Username    = "";
-            IsGuest     = false;
-            UserId      = "";
-            SteamAuthed = false;
+            Token          = "";
+            Username       = "";
+            IsGuest        = false;
+            UserId         = "";
+            SteamAuthed    = false;
+            ExternalAuthed = false;
             PlayerPrefs.DeleteKey(TokenKey);
             PlayerPrefs.DeleteKey(UsernameKey);
             PlayerPrefs.DeleteKey(UserIdKey);
             PlayerPrefs.DeleteKey(SteamKey);
+            PlayerPrefs.DeleteKey(ExternalKey);
             PlayerPrefs.Save();
         }
     }
