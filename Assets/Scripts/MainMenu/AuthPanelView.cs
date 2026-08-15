@@ -28,7 +28,9 @@ namespace ForgeOfMagic.MainMenu
         [Header("Steam Login (landing panel)")]
         [Tooltip("Landing panelindeki 'Sign in with Steam' butonu. Steam kullanılamıyorsa (WebGL/mobil/Steam kapalı) otomatik gizlenir. OnClick → OnSteamLoginClicked.")]
         public Button steamLoginButton;
-        [Tooltip("Opsiyonel: Steam giriş durum/hata metni (landing panelinde).")]
+        [Tooltip("Landing'deki 'Sign in with Google Play' butonu. Yalnız Android'de görünür. OnClick → OnGoogleLoginClicked.")]
+        public Button googleLoginButton;
+        [Tooltip("Opsiyonel: Steam/Google giriş durum/hata metni (landing panelinde).")]
         public TextMeshProUGUI landingError;
 
         const int MinPasswordLength = 8;
@@ -114,6 +116,14 @@ namespace ForgeOfMagic.MainMenu
                 steamLoginButton.gameObject.SetActive(steamOk);
                 steamLoginButton.interactable = true;
             }
+
+            // Google Play butonu SADECE Android'de (PGS kullanılabilir) görünür. Diğer build'lerde gizli.
+            if (googleLoginButton)
+            {
+                bool googleOk = GooglePlayAuthManager.Instance != null && GooglePlayAuthManager.Instance.IsAvailable;
+                googleLoginButton.gameObject.SetActive(googleOk);
+                googleLoginButton.interactable = true;
+            }
         }
 
         // ── Landing Butonları ─────────────────────────────
@@ -149,6 +159,34 @@ namespace ForgeOfMagic.MainMenu
                 onSuccess: resp =>
                 {
                     PlayerSession.Instance.SetLoggedIn(resp.token, resp.user, viaSteam: true);
+                    _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
+                },
+                onError: err =>
+                {
+                    SetLandingInteractable(true);   // hata → tekrar denenebilsin
+                    if (landingError) landingError.text = ParseError(err);
+                }
+            );
+        }
+
+        // Landing'deki "Sign in with Google Play" butonuna bağla. PGS server auth code alır → /auth/google-play →
+        // email/steam login'le AYNI akış (SetLoggedIn + ShowMainMenu). Google yoksa buton zaten gizli; güvenli kontrol var.
+        public void OnGoogleLoginClicked()
+        {
+            var mgr = GooglePlayAuthManager.Instance;
+            if (mgr == null || !mgr.IsAvailable)
+            {
+                if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Google Play is not available.");
+                return;
+            }
+
+            if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Connecting to Google Play...");
+            SetLandingInteractable(false);   // login sonuçlanana kadar TÜM landing butonları kilitli
+
+            mgr.SignIn(
+                onSuccess: resp =>
+                {
+                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user);
                     _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
                 },
                 onError: err =>
