@@ -85,9 +85,10 @@ namespace ForgeOfMagic.MainMenu
             if (cardItemsPanel) cardItemsPanel.SetActive(true);    // market kart panelini geri göster
         }
 
-        // Steam desktop build'de (Steam init OK) Steam MicroTxn; aksi halde (WebGL/masaüstü Steam yok) Paddle.
-        // PaddleBridge zaten sadece WebGL'de çalışır → ayrım temiz, birbirini bozmaz.
+        // Ödeme yolu build'e göre: Steam desktop → Steam MicroTxn; Android → Google Play Billing; aksi (WebGL) → Paddle.
+        // Üçü de platform-özel + birbirinden bağımsız → ayrım temiz, birbirini bozmaz.
         bool SteamMode => SteamAuthManager.Instance != null && SteamAuthManager.Instance.IsAvailable;
+        bool PlayMode  => PlayBillingManager.Instance != null && PlayBillingManager.Instance.IsAvailable;
 
         void LoadPackages()
         {
@@ -95,8 +96,9 @@ namespace ForgeOfMagic.MainMenu
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetStatus("Log in to buy gold."); return; }
 
-            if (SteamMode) LoadSteamPackages(token);
-            else           LoadPaddlePackages(token);
+            if      (SteamMode) LoadSteamPackages(token);
+            else if (PlayMode)  LoadPlayPackages(token);
+            else                LoadPaddlePackages(token);
         }
 
         void LoadPaddlePackages(string token)
@@ -147,6 +149,52 @@ namespace ForgeOfMagic.MainMenu
                     else s.button.gameObject.SetActive(false);
                 }
             }, err => SetStatus("Failed to load: " + err));
+        }
+
+        void LoadPlayPackages(string token)
+        {
+            ApiClient.Instance.GetPlayGoldPackages(token, pkgs =>
+            {
+                if (slots == null) return;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || s.button == null) continue;
+                    if (i < pkgs.Count)
+                    {
+                        var p = pkgs[i];
+                        s.button.gameObject.SetActive(true);
+                        if (s.goldText)  s.goldText.text  = p.gold.ToString();
+                        // Store'un yerelleştirilmiş fiyatı varsa onu göster (doğru para birimi), yoksa server usd'ye düş.
+                        var localized = PlayBillingManager.Instance?.GetLocalizedPrice(p.productId);
+                        if (s.priceText) s.priceText.text = !string.IsNullOrEmpty(localized) ? localized : "$" + p.usd;
+                        var pid = p.productId;   // closure için kopya
+                        var g   = p.gold;
+                        s.button.onClick.RemoveAllListeners();
+                        s.button.onClick.AddListener(() => BuyPlay(pid, g));
+                    }
+                    else s.button.gameObject.SetActive(false);
+                }
+            }, err => SetStatus("Failed to load: " + err));
+        }
+
+        // Google Play satın alma: Play Billing → kullanıcı Google UI'de öder → server doğrular → gold. onGranted yeni bakiyeyi verir.
+        void BuyPlay(string productId, int gold)
+        {
+            UISoundManager.Instance?.PlayClick();
+            if (PlayBillingManager.Instance == null || !PlayBillingManager.Instance.IsAvailable)
+            { SetStatus("Purchases are not available."); return; }
+
+            _pendingGold = gold;
+            SetStatus("Confirm the purchase…");
+            PlayBillingManager.Instance.Buy(productId,
+                onGranted: resources =>
+                {
+                    ShowSuccess(gold);
+                    if (goldText) goldText.text = resources.ToString();   // sunucudan gelen kesin bakiye
+                    RefreshGold();
+                },
+                onError: err => OnFailed(err != null && err.ToLower().Contains("cancel") ? "cancelled" : "error"));
         }
 
         // Steam satın alma: server init → Steam overlay onayı → finalize → gold. onGranted yeni bakiyeyi verir.
