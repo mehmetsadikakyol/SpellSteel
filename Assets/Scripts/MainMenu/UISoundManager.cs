@@ -28,6 +28,13 @@ namespace ForgeOfMagic.MainMenu
             if (buttonClickClip != null && _src != null) _src.PlayOneShot(buttonClickClip, volume);
         }
 
+        // Menü SFX kanalından rastgele bir clip çal (ör. gold satın alma başarı sesi). _src SFX seviyesine bağlı.
+        // clip null ise sessiz (güvenli). _src Start'ta oluşur → çok erken çağrıda no-op.
+        public void PlayClip(AudioClip clip)
+        {
+            if (clip != null && _src != null) _src.PlayOneShot(clip, volume);
+        }
+
         void Start()
         {
             _src = gameObject.AddComponent<AudioSource>();

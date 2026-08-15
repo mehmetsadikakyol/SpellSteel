@@ -370,9 +370,13 @@ namespace ForgeOfMagic.Board
         static void UpdateHovers()
         {
             var bc = BoardController.Instance;
+            // Hover mouse-only: SADECE masaüstünde (mouse var). Mobilde (Android/iOS) Input.mousePosition son DOKUNMA
+            // konumunu döndürür → kart "hover"da takılı kalırdı (deselect sonrası / tur başında). Mobilde hover TAMAMEN
+            // kapalı: best=null kalır → aşağıdaki döngü tüm kartları un-hover eder (takılı kalan da sıfırlanır).
+            bool hoverEnabled = !Application.isMobilePlatform && Input.mousePresent;
             Vector2 mp = Input.mousePosition;
             CardView best = null; int bestSib = int.MinValue;
-            if (bc != null)   // oyun ekranı değilse (menü) hiçbir kart hover'lamaz
+            if (bc != null && hoverEnabled)   // menüde VEYA mobilde (mouse yok) hiçbir kart hover'lamaz
             {
                 for (int i = 0; i < _hoverAll.Count; i++)
                 {

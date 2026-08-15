@@ -35,6 +35,8 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI successText;
         public Button          successCloseButton;  // popup'ı kapat + gold'u tazele
         public TextMeshProUGUI goldText;            // güncellenecek gold text (PlayerInfoBar'daki) — Inspector'da bağla
+        [Tooltip("Satın alma başarılı olup success paneli açılınca çalınacak altın sesi. Inspector'dan bağla.")]
+        public AudioClip       goldSuccessSound;    // success panel açılınca çalar (SFX kanalı)
 
         [Header("Package slots — 3 (sırayla 500/1000/2500)")]
         public PackageSlot[] slots;
@@ -244,7 +246,8 @@ namespace ForgeOfMagic.MainMenu
                 if (successText) successText.text = msg;
             }
             SetStatus(msg);
-            UISoundManager.Instance?.PlayClick();
+            // Success paneli açılınca altın sesi (generic click yerine — asıl geri bildirim bu). Clip null ise sessiz.
+            UISoundManager.Instance?.PlayClip(goldSuccessSound);
         }
 
         // checkout.closed (iptal) / checkout.error → aynı panelde "gerçekleşmedi" mesajı. Gold verilmez, refresh yok.

@@ -1983,6 +1983,14 @@ namespace ForgeOfMagic.Board
                 : new List<OpponentEvent>();
             bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0 || sacrificeEvents.Count > 0);
 
+            // AUTO-END-TURN FIX: Tur oyuncudan devredildiyse seçili el kartının SEÇİM STATE'ini temizle. Manuel end-turn
+            // EndTurn()'de ClearSelection yapar; ama SÜRE dolunca (auto-end) network/CPU'da client EndTurn ÇAĞIRMAZ
+            // (server authoritative) → kart görsel deselect olur ama _selectedHandIndex kalırdı → CanSacrificeSelected
+            // true → sacrifice butonu gizlenmezdi (özellikle CPU'da snapshot Active=player geldiği için). PvP (!isPlayerTurn)
+            // + CPU/opponent-anim ikisini de kapsa. HasHandSelection guard → gereksiz event yok.
+            if ((!isPlayerTurn || hasOpponentTurnAnim) && GameManager.Instance != null && GameManager.Instance.HasHandSelection())
+                GameManager.Instance.ClearHandSelection();
+
             // Player'ın turu bittiyse (rakip/CPU turu replay'i başlıyor) sayacı ANINDA durdur ve
             // end-turn düğmesini pasifleştir ("Opponent's Turn"). Timeout ile tur geçince manuel
             // tıklama olmadığından düğme açık kalıyordu; CPU oyununda snapshot Active=player geldiği
