@@ -269,7 +269,7 @@ namespace ForgeOfMagic.Board
             blendMode      = GlowBlendMode.Additive;
             glowColor      = new Color(0.020f, 0.392f, 0.631f, 1f);
             secondaryColor = new Color(0f, 0.200f, 0.416f, 1f);
-            coreRadius = 0.005f; glowRadius = 0.043f; glowAlpha = 1f;
+            coreRadius = 0.003f; glowRadius = 0.043f; glowAlpha = 1f;
             noiseType = 1; noiseAmount = 0.007f; noiseSpeed = 0.3f;
             noiseScale = 1f; windDir = new Vector2(0.2f, -0.7f);
         }
