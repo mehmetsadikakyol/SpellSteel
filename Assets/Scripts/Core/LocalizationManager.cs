@@ -94,12 +94,14 @@ namespace ForgeOfMagic.Core
 
                 // Anahtarı TRIM'leyerek ara (designer metinlerinde trailing newline/space var: "Decks\n" gibi → "Decks"
                 // ile eşleşmezdi). Çeviri BULUNURSA uygula; yoksa metne DOKUNMA (İngilizce/kart adı/sayı olduğu gibi kalsın).
-                if (_locale != "en" && _table.TryGetValue(t.key.Trim(), out var v) && !string.IsNullOrEmpty(v))
-                {
-                    if (tmp.text != v) tmp.text = v;
-                    t.applied = v;
-                }
-                else t.applied = tmp.text;
+                // Hedef: çeviri BULUNURSA onu, YOKSA (İngilizce'ye dönüş VEYA tabloda yok) orijinal İngilizce ANAHTARINI.
+                // BUG FIX: eski kod İngilizce'de/çeviri yokken metne DOKUNMUYORDU → başka dilden İngilizce'ye dönünce
+                // metin çevrilmiş halde kalıyordu. Artık t.key'e geri döner. Sayı/kart/faction'da t.key zaten mevcut
+                // metne eşit (üstteki re-key) → tmp.text != target false → yazılmaz, görünür değişiklik olmaz (güvenli).
+                string target = (_locale != "en" && _table.TryGetValue(t.key.Trim(), out var v) && !string.IsNullOrEmpty(v))
+                    ? v : t.key;
+                if (tmp.text != target) tmp.text = target;
+                t.applied = target;
             }
         }
     }

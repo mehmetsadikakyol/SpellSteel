@@ -18,7 +18,6 @@ namespace ForgeOfMagic.MainMenu
         static readonly (string label, string code)[] Languages =
         {
             ("English",              "en"),
-            ("Türkçe",               "tr"),
             ("Deutsch",              "de"),
             ("Français",             "fr"),
             ("Italiano",             "it"),
@@ -27,6 +26,7 @@ namespace ForgeOfMagic.MainMenu
             ("Português",            "pt"),
             ("Português (Brasil)",   "pt-br"),
             ("Русский",              "ru"),
+            ("Türkçe",               "tr"),
             ("Dansk",                "da"),
             ("Norsk",                "no"),
             ("Svenska",              "sv"),
