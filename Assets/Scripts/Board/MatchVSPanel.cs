@@ -64,6 +64,7 @@ namespace ForgeOfMagic.Board
             System.Action onDone)
         {
             if (contentRoot) contentRoot.SetActive(true);
+            float shownAt = Time.realtimeSinceStartup;   // minimum gösterim süresi için (aşağıda)
 
             if (playerNameText)   { playerNameText.text   = playerName;   FitOneLine(playerNameText); }
             if (opponentNameText) { opponentNameText.text = opponentName; FitOneLine(opponentNameText); }
@@ -100,7 +101,13 @@ namespace ForgeOfMagic.Board
 
             if (progressBar) progressBar.value = 1f;
             if (loadingText) loadingText.text   = ForgeOfMagic.Core.Loc.T("Ready!");
-            yield return new WaitForSeconds(0.3f);
+
+            // Kartlar artık LOCAL (bundle) → preload anında bitiyor, loading/VS ekranı flaş yapıyordu. Minimum gösterim
+            // süresi: panel açıldığından beri en az 5 sn geçmeden KAPATMA (hızlı yüklemede de VS ekranı otursun).
+            // Yavaş yüklemede (≥5s) yine kısa "Ready!" beklemesi kalır. WaitForSecondsRealtime → timeScale'den bağımsız.
+            const float minShowSeconds = 5f;
+            float remaining = minShowSeconds - (Time.realtimeSinceStartup - shownAt);
+            yield return new WaitForSecondsRealtime(remaining > 0.3f ? remaining : 0.3f);
 
             if (contentRoot) contentRoot.SetActive(false);
             onDone?.Invoke();
