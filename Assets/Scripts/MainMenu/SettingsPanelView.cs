@@ -60,10 +60,12 @@ namespace ForgeOfMagic.MainMenu
             UpdateLabels();
         }
 
-        // Display Mode dropdown (TEK): Fullscreen + 3 windowed çözünürlük. WebGL build'de satır gizlenir.
+        // Display Mode dropdown (TEK): Fullscreen + 3 windowed çözünürlük. WebGL VE mobilde (Android/iOS) satır
+        // gizlenir — o platformlarda hep fullscreen + sabit çözünürlük, seçim anlamsız. Windows/Mac (standalone)
+        // ve editörde görünür.
         void InitDisplayMode()
         {
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (displayModeRow != null) displayModeRow.SetActive(false);
 #else
             if (displayModeRow != null) displayModeRow.SetActive(true);
