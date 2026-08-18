@@ -2063,7 +2063,11 @@ namespace ForgeOfMagic.Board
                 // El/çekme/board kuyruğun sonundaki PlayerTurnStartDeferred coroutine'inde işlenir.
             }
             else if (canAnimatePlayer && !hasOpponentTurnAnim)
-                StartCoroutine(DrawCardAnimation(snap, drawCount));          // normal: hemen çek
+                // KİLİTLİ kuyrukta çek → çekme animasyonu (ör. Inferno hero power self_damage_draw) sürerken End Turn KAPALI.
+                // Eskiden StartCoroutine ile kilitsiz oynuyordu → skill sonrası hemen End Turn'e basınca draw sürerken
+                // gönderilip animasyon bug'larına yol açıyordu (inferno _pendingHeroPowerAnim set etmediği için kuyruğa da
+                // girmiyordu). EnqueueAnim → DrainAnimQueue çekme boyunca SetAnimLocked(true) tutar → CanEndTurnNow false.
+                EnqueueAnim(DrawCardAnimation(snap, drawCount));
             else if (playerDrewAfterOpponent)
                 RefreshHandExcludingLast(snap, drawCount);                   // yeni kartı gizle, animasyon ekleyecek
             else
