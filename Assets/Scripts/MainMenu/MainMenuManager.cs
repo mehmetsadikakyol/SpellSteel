@@ -19,6 +19,12 @@ namespace ForgeOfMagic.MainMenu
         public GameObject marketPanel;        // MarketManager bu panelde; OnEnable'da market'i yükler
         public GameObject settingsPanel;      // SettingsPanelView bu panelde; OnEnable'da slider'ları kayıtlı değerlerle doldurur
 
+        [Header("Bağlantı hatası (opsiyonel)")]
+        [Tooltip("Açılışta startupConnectTimeout içinde sunucuya ULAŞILAMAZSA gösterilir (internet yok vб.). Bir 'Retry' butonu koy. Wire edilmemişse login gösterilir (takılı kalmaz).")]
+        public GameObject connectionErrorPanel;
+        public Button     retryButton;                 // 'Retry' → session doğrulamayı tekrar dener
+        public float      startupConnectTimeout = 20f; // saniye
+
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
         public TMPro.TextMeshProUGUI logoutButtonText;   // giriş yapıldıysa "Logout", guest ise "Login" yazar
@@ -37,6 +43,7 @@ namespace ForgeOfMagic.MainMenu
         AudioSource _musicSource;
 
         bool _notifiedReady;   // sayfa loading-screen sinyali tek sefer (ilk gerçek ekran çizilince)
+        int  _sessionCheckGen; // startup session-doğrulama nesli — timeout/geç-callback/retry yarışını çözer (yalnız güncel nesil iş yapar)
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void NotifyMenuReady();
@@ -47,6 +54,8 @@ namespace ForgeOfMagic.MainMenu
             authPanel?.SetActive(false);
             mainMenuPanel?.SetActive(false);
             loadingPanel?.SetActive(true);
+            if (connectionErrorPanel) connectionErrorPanel.SetActive(false);
+            if (retryButton) { retryButton.onClick.RemoveListener(OnRetryClicked); retryButton.onClick.AddListener(OnRetryClicked); }
 
             var session = PlayerSession.Instance;
             if (session == null || !session.IsLoggedIn)
@@ -55,11 +64,50 @@ namespace ForgeOfMagic.MainMenu
                 return;
             }
 
-            // Token var — sunucuda doğrula
-            ApiClient.Instance.GetMe(session.Token,
-                onSuccess: _ => ShowMainMenu(),
-                onError:   _ => ShowAuthPanel()   // token geçersiz
+            // Token var — sunucuda doğrula (timeout'lu: internet yoksa sonsuza kadar loading'de kalmasın)
+            VerifySession(session.Token);
+        }
+
+        // Token'ı sunucuda doğrula. startupConnectTimeout içinde cevap gelmezse bağlantı-hatası gösterilir (retry'li).
+        // Nesil (_sessionCheckGen): timeout / geç-gelen-callback / retry yarışını çözer → yalnız GÜNCEL nesil ekranı değiştirir.
+        void VerifySession(string token)
+        {
+            loadingPanel?.SetActive(true);
+            if (connectionErrorPanel) connectionErrorPanel.SetActive(false);
+            int gen = ++_sessionCheckGen;
+            StartCoroutine(StartupTimeout(gen));
+            // gen'i çözümde ARTIR → hem timeout'u hem geç-gelen callback'i geçersiz kılar (loadingPanel wire'ından BAĞIMSIZ).
+            ApiClient.Instance.GetMe(token,
+                onSuccess: _ => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowMainMenu(); } },
+                onError:   _ => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowAuthPanel(); } }   // token geçersiz / hızlı ağ hatası → login
             );
+        }
+
+        IEnumerator StartupTimeout(int gen)
+        {
+            yield return new WaitForSecondsRealtime(startupConnectTimeout);
+            // Hâlâ bu nesil = GetMe çözülmedi (loadingPanel atanmasa da çalışır) → bağlantı hatası göster.
+            if (gen == _sessionCheckGen)
+                ShowConnectionError();
+        }
+
+        void ShowConnectionError()
+        {
+            _sessionCheckGen++;   // bekleyen eski GetMe callback'ini geçersiz kıl (geç gelirse ekranı ezmesin)
+            loadingPanel?.SetActive(false);
+            authPanel?.SetActive(false);
+            mainMenuPanel?.SetActive(false);
+            if (connectionErrorPanel) connectionErrorPanel.SetActive(true);
+            else ShowAuthPanel();   // panel wire edilmemişse en azından login göster (takılı kalmasın)
+        }
+
+        // 'Retry' butonu → session doğrulamayı baştan dene (yeni nesil + yeni timeout).
+        public void OnRetryClicked()
+        {
+            if (connectionErrorPanel) connectionErrorPanel.SetActive(false);
+            var session = PlayerSession.Instance;
+            if (session == null || !session.IsLoggedIn) { ShowAuthPanel(); return; }
+            VerifySession(session.Token);
         }
 
         public void ShowAuthPanel()
