@@ -146,10 +146,10 @@ namespace ForgeOfMagic.MainMenu
                 _market = m;
                 _nextRefreshMs = m.nextRefreshMs;
                 if (goldText) goldText.text = m.gold.ToString();
-                // Harici sağlayıcı (Steam/Google Play) ile giriş → hesabın email'i YOK → Verify Email anlamsız, her zaman gizle.
-                // Aksi halde: doğrulanmamış VE bekleyen geçerli token yok → görünür (token bitene kadar spam engeli).
-                bool externalNoEmail = ForgeOfMagic.Core.PlayerSession.Instance != null && ForgeOfMagic.Core.PlayerSession.Instance.ExternalAuthed;
-                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(!externalNoEmail && !m.is_email_verified && !m.activation_pending);
+                // Verify Email (+500 gold): hesabın EMAIL'i VARSA (email-register VEYA sonradan link-email) + doğrulanmamış +
+                // bekleyen gönderim yoksa göster. Login yöntemine (Steam/GP) BAKMAZ → external kullanıcı email bağlarsa da görür.
+                // Email'siz saf provider hesabında has_email=false → gizli (verify anlamsız).
+                if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(m.has_email && !m.is_email_verified && !m.activation_pending);
                 // Verify'a basmıştık ve bu arada doğrulanmış (ör. market kapalıyken link'e tıklandı, şimdi açıldı) → dialog
                 if (_awaitingActivation && m.is_email_verified) OnActivationDetected(m.gold);
                 RenderSlots();
