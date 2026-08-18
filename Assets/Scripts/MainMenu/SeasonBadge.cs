@@ -17,6 +17,9 @@ namespace ForgeOfMagic.MainMenu
         public GameObject badgeRoot;
         [Tooltip("Rozet içindeki sayı (TMP).")]
         public TMP_Text   countText;
+        [Tooltip("Ödül VARKEN çalışacak UiPulse script'i (sezon butonundaki — claim düğmesindeki ile aynı). " +
+                 "Sayı 0 olunca enabled=false → UiPulse.OnDisable objeyi baz ölçeğe döndürür (donmaz). Opsiyonel.")]
+        public UiPulse    pulseScript;
 
         string Token => PlayerSession.Instance?.Token;
 
@@ -25,6 +28,7 @@ namespace ForgeOfMagic.MainMenu
         public void Refresh()
         {
             if (badgeRoot) badgeRoot.SetActive(false);   // veri gelene kadar gizli (yanıp sönmesin)
+            SetPulse(false);                             // veri gelene kadar pulse yok
             if (string.IsNullOrEmpty(Token)) return;
             ApiClient.Instance?.GetSeason(Token, s =>
             {
@@ -38,8 +42,16 @@ namespace ForgeOfMagic.MainMenu
 
         void Show(int count)
         {
-            if (badgeRoot) badgeRoot.SetActive(count > 0);
+            bool hasReward = count > 0;
+            if (badgeRoot) badgeRoot.SetActive(hasReward);
             if (countText) countText.text = count > 99 ? "99+" : count.ToString();
+            SetPulse(hasReward);   // ödül varken pulse oynasın
+        }
+
+        // Pulse: ödül VARKEN UiPulse'ı çalıştır; YOKKEN kapat. UiPulse.OnDisable objeyi baz ölçeğe döndürür → donmaz.
+        void SetPulse(bool on)
+        {
+            if (pulseScript != null) pulseScript.enabled = on;
         }
     }
 }

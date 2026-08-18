@@ -1490,11 +1490,12 @@ namespace ForgeOfMagic.Board
             if (defeatRewardGroup)  defeatRewardGroup.SetActive(_rewardReceived);
             if (!_rewardReceived) return;
 
-            string s = (_rewardScore >= 0 ? "+" : "") + _rewardScore;
             string g = "+" + _rewardGold;
-            if (victoryScoreText) victoryScoreText.text = s;   // "+25"
-            if (victoryGoldText)  victoryGoldText.text  = g;   // "+5"
-            if (defeatScoreText)  defeatScoreText.text  = s;   // "-25" (delta zaten negatif)
+            // Victory HER ZAMAN +N; Defeat HER ZAMAN -N (rank_floor yüzünden gerçek düşüş 0 olsa bile "-0" gösterilir).
+            // _rewardScore = server'ın yolladığı GERÇEK delta (defeat'te ≤ 0, floor-clamp'li).
+            if (victoryScoreText) victoryScoreText.text = "+" + Mathf.Abs(_rewardScore);   // "+25"
+            if (victoryGoldText)  victoryGoldText.text  = g;                               // "+5"
+            if (defeatScoreText)  defeatScoreText.text  = "-" + Mathf.Abs(_rewardScore);   // "-8" / "-0" (floor-clamp'li)
         }
 
         public void OnGameOverReturnToMenu()
