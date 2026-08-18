@@ -77,9 +77,11 @@ namespace ForgeOfMagic.MainMenu
             int gen = ++_sessionCheckGen;
             StartCoroutine(StartupTimeout(gen));
             // gen'i çözümde ARTIR → hem timeout'u hem geç-gelen callback'i geçersiz kılar (loadingPanel wire'ından BAĞIMSIZ).
-            ApiClient.Instance.GetMe(token,
-                onSuccess: _ => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowMainMenu(); } },
-                onError:   _ => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowAuthPanel(); } }   // token geçersiz / hızlı ağ hatası → login
+            // BAĞLANTI hatası ile GEÇERSİZ-TOKEN ayrı: internet yoksa kullanıcı login'e ATILMAZ, bağlantı-hatası gösterilir.
+            ApiClient.Instance.VerifyToken(token,
+                onValid:        () => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowMainMenu(); } },
+                onInvalidToken: () => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowAuthPanel(); } },       // 401 → gerçekten login gerek
+                onNoConnection: () => { if (gen == _sessionCheckGen) { _sessionCheckGen++; ShowConnectionError(); } }  // internet yok/ulaşılamıyor → retry ekranı
             );
         }
 
