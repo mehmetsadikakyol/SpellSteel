@@ -42,6 +42,8 @@ namespace ForgeOfMagic.MainMenu
             if (linkButton)     { linkButton.onClick.RemoveListener(OnLinkClicked);         linkButton.onClick.AddListener(OnLinkClicked); }
             if (openFormButton) { openFormButton.onClick.RemoveListener(OnOpenFormClicked); openFormButton.onClick.AddListener(OnOpenFormClicked); }
             if (backButton)     { backButton.onClick.RemoveListener(OnBackClicked);         backButton.onClick.AddListener(OnBackClicked); }
+            // Enter → submit: son alanda (confirm) Enter → Link (register paneldeki onSubmit mantığı).
+            if (confirmPasswordInput != null) { confirmPasswordInput.onSubmit.RemoveListener(OnConfirmSubmit); confirmPasswordInput.onSubmit.AddListener(OnConfirmSubmit); }
             SetPasswordMask(passwordInput);         // register paneldeki gibi **** maskesi
             SetPasswordMask(confirmPasswordInput);
             SetStatus("");
@@ -126,6 +128,37 @@ namespace ForgeOfMagic.MainMenu
             if (field == null) return;
             field.contentType = TMP_InputField.ContentType.Password;
             field.ForceLabelUpdate();
+        }
+
+        void OnConfirmSubmit(string _) => OnLinkClicked();   // confirm alanında Enter → Link
+
+        // Tab → sonraki input (Shift+Tab → önceki). SADECE form açıkken. Register paneldeki Tab mantığının aynısı;
+        // sıra: email → password → confirm. Unity'de Tab varsayılan navigasyona dahil değil → el ile.
+        void Update()
+        {
+            if (!Input.GetKeyDown(KeyCode.Tab)) return;
+            if (formRoot == null || !formRoot.activeInHierarchy) return;   // form kapalıysa dokunma
+
+            var fields = new[] { emailInput, passwordInput, confirmPasswordInput };
+            int cur = -1;
+            for (int i = 0; i < fields.Length; i++)
+                if (fields[i] != null && fields[i].isFocused) { cur = i; break; }
+
+            if (cur < 0) { foreach (var f in fields) if (f != null) { FocusField(f); break; } return; }
+
+            int dir = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? -1 : 1;
+            for (int step = 1; step <= fields.Length; step++)
+            {
+                int idx = ((cur + dir * step) % fields.Length + fields.Length) % fields.Length;
+                var f = fields[idx];
+                if (f != null && f.gameObject.activeInHierarchy) { FocusField(f); break; }
+            }
+        }
+
+        static void FocusField(TMP_InputField f)
+        {
+            f.Select();
+            f.ActivateInputField();
         }
     }
 }
