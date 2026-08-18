@@ -23,8 +23,10 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("email + şifre + link buton container'ı. Başta gizli; openFormButton ile açılır.")]
         public GameObject      formRoot;
         public TMP_InputField  emailInput;
-        public TMP_InputField  passwordInput;   // Inspector: Content Type = Password
+        public TMP_InputField  passwordInput;          // Inspector: Content Type = Password
+        public TMP_InputField  confirmPasswordInput;   // Inspector: Content Type = Password (şifre tekrar)
         public Button          linkButton;
+        public Button          backButton;      // formu kapatır → trigger'a (openFormButton) döner
         public TextMeshProUGUI statusText;      // hata/başarı mesajı
 
         [Header("Linked durumu (opsiyonel)")]
@@ -37,8 +39,11 @@ namespace ForgeOfMagic.MainMenu
 
         void OnEnable()
         {
-            if (linkButton)     { linkButton.onClick.RemoveListener(OnLinkClicked);     linkButton.onClick.AddListener(OnLinkClicked); }
+            if (linkButton)     { linkButton.onClick.RemoveListener(OnLinkClicked);         linkButton.onClick.AddListener(OnLinkClicked); }
             if (openFormButton) { openFormButton.onClick.RemoveListener(OnOpenFormClicked); openFormButton.onClick.AddListener(OnOpenFormClicked); }
+            if (backButton)     { backButton.onClick.RemoveListener(OnBackClicked);         backButton.onClick.AddListener(OnBackClicked); }
+            SetPasswordMask(passwordInput);         // register paneldeki gibi **** maskesi
+            SetPasswordMask(confirmPasswordInput);
             SetStatus("");
             Refresh();
         }
@@ -70,16 +75,26 @@ namespace ForgeOfMagic.MainMenu
             ShowForm(true);
         }
 
+        // Back butonu → formu kapat, trigger'a (openFormButton) dön.
+        void OnBackClicked()
+        {
+            SetStatus("");
+            ShowForm(false);
+            ShowOpenButton(true);
+        }
+
         void OnLinkClicked()
         {
             if (_busy) return;
             var token = Token;
             if (string.IsNullOrEmpty(token)) { SetStatus(Loc.T("Please log in first.")); return; }
 
-            string email = emailInput ? emailInput.text.Trim() : "";
-            string pass  = passwordInput ? passwordInput.text : "";
+            string email   = emailInput ? emailInput.text.Trim() : "";
+            string pass    = passwordInput ? passwordInput.text : "";
+            string confirm = confirmPasswordInput ? confirmPasswordInput.text : "";
             if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(pass)) { SetStatus(Loc.T("Enter an email and password.")); return; }
             if (pass.Length < 8) { SetStatus(Loc.T("Password must be at least 8 characters.")); return; }
+            if (pass != confirm) { SetStatus(Loc.T("Passwords do not match.")); return; }
 
             _busy = true;
             if (linkButton) linkButton.interactable = false;
@@ -104,5 +119,13 @@ namespace ForgeOfMagic.MainMenu
         void ShowForm(bool v)    { if (formRoot   != null) formRoot.SetActive(v); }
         void ShowLinked(bool v)  { if (linkedRoot != null) linkedRoot.SetActive(v); }
         void SetStatus(string m) { if (statusText != null) statusText.text = m; }
+
+        // Şifre alanını maskele (register paneldeki SetPasswordMask ile aynı → **** görünür).
+        static void SetPasswordMask(TMP_InputField field)
+        {
+            if (field == null) return;
+            field.contentType = TMP_InputField.ContentType.Password;
+            field.ForceLabelUpdate();
+        }
     }
 }
