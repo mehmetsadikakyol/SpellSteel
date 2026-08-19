@@ -30,6 +30,8 @@ namespace ForgeOfMagic.MainMenu
         public Button steamLoginButton;
         [Tooltip("Landing'deki 'Sign in with Google Play' butonu. Yalnız Android'de görünür. OnClick → OnGoogleLoginClicked.")]
         public Button googleLoginButton;
+        [Tooltip("Landing'deki 'Sign in with Apple' butonu. Yalnız iOS cihazda görünür (Apple HIG). OnClick → OnAppleLoginClicked.")]
+        public Button appleLoginButton;
         [Tooltip("Opsiyonel: Steam/Google giriş durum/hata metni (landing panelinde).")]
         public TextMeshProUGUI landingError;
 
@@ -124,6 +126,14 @@ namespace ForgeOfMagic.MainMenu
                 googleLoginButton.gameObject.SetActive(googleOk);
                 googleLoginButton.interactable = true;
             }
+
+            // Apple butonu SADECE iOS cihazda (Sign in with Apple kullanılabilir) görünür. Diğer build'lerde gizli.
+            if (appleLoginButton)
+            {
+                bool appleOk = AppleSignInManager.Instance != null && AppleSignInManager.Instance.IsAvailable;
+                appleLoginButton.gameObject.SetActive(appleOk);
+                appleLoginButton.interactable = true;
+            }
         }
 
         // ── Landing Butonları ─────────────────────────────
@@ -187,6 +197,34 @@ namespace ForgeOfMagic.MainMenu
                 onSuccess: resp =>
                 {
                     PlayerSession.Instance.SetLoggedIn(resp.token, resp.user, viaGooglePlay: true);
+                    _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
+                },
+                onError: err =>
+                {
+                    SetLandingInteractable(true);   // hata → tekrar denenebilsin
+                    if (landingError) landingError.text = ParseError(err);
+                }
+            );
+        }
+
+        // Landing'deki "Sign in with Apple" butonuna bağla. Apple identityToken alır → /auth/apple →
+        // email/steam/google login'le AYNI akış (SetLoggedIn + ShowMainMenu). Apple yoksa buton zaten gizli; güvenli kontrol var.
+        public void OnAppleLoginClicked()
+        {
+            var mgr = AppleSignInManager.Instance;
+            if (mgr == null || !mgr.IsAvailable)
+            {
+                if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Sign in with Apple is not available.");
+                return;
+            }
+
+            if (landingError) landingError.text = ForgeOfMagic.Core.Loc.T("Connecting to Apple...");
+            SetLandingInteractable(false);   // login sonuçlanana kadar TÜM landing butonları kilitli
+
+            mgr.SignIn(
+                onSuccess: resp =>
+                {
+                    PlayerSession.Instance.SetLoggedIn(resp.token, resp.user, viaApple: true);
                     _manager.ShowMainMenu();   // sahne/panel değişir; kilit önemsiz
                 },
                 onError: err =>

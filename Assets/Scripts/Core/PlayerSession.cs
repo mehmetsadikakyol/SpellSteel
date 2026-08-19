@@ -42,16 +42,16 @@ namespace ForgeOfMagic.Core
             ExternalAuthed = SteamAuthed || PlayerPrefs.GetInt(ExternalKey, 0) == 1;
         }
 
-        // viaSteam: Steam ile mi (Steam microtxn için gerekli). viaGooglePlay: Google Play ile mi.
-        // İkisi de hesapta email OLMADIĞI anlamına gelir → ExternalAuthed. Email/register → hepsi false.
-        public void SetLoggedIn(string token, AuthUser user, bool viaSteam = false, bool viaGooglePlay = false)
+        // viaSteam: Steam ile mi (Steam microtxn için gerekli). viaGooglePlay: Google Play ile mi. viaApple: Sign in with Apple ile mi.
+        // Üçü de hesapta email OLMADIĞI anlamına gelir → ExternalAuthed. Email/register → hepsi false.
+        public void SetLoggedIn(string token, AuthUser user, bool viaSteam = false, bool viaGooglePlay = false, bool viaApple = false)
         {
             Token          = token;
             Username       = user.username;
             UserId         = user.id;
             IsGuest        = false;
             SteamAuthed    = viaSteam;
-            ExternalAuthed = viaSteam || viaGooglePlay;
+            ExternalAuthed = viaSteam || viaGooglePlay || viaApple;
             PlayerPrefs.SetString(TokenKey,    token);
             PlayerPrefs.SetString(UsernameKey, user.username);
             PlayerPrefs.SetString(UserIdKey,   user.id ?? "");
