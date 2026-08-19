@@ -87,10 +87,11 @@ namespace ForgeOfMagic.MainMenu
             if (cardItemsPanel) cardItemsPanel.SetActive(true);    // market kart panelini geri göster
         }
 
-        // Ödeme yolu build'e göre: Steam desktop → Steam MicroTxn; Android → Google Play Billing; aksi (WebGL) → Paddle.
-        // Üçü de platform-özel + birbirinden bağımsız → ayrım temiz, birbirini bozmaz.
+        // Ödeme yolu build'e göre: Steam desktop → Steam MicroTxn; Android → Google Play Billing; iOS → Apple App Store;
+        // aksi (WebGL) → Paddle. Dördü de platform-özel + birbirinden bağımsız → ayrım temiz, birbirini bozmaz.
         bool SteamMode => SteamAuthManager.Instance != null && SteamAuthManager.Instance.IsAvailable;
         bool PlayMode  => PlayBillingManager.Instance != null && PlayBillingManager.Instance.IsAvailable;
+        bool AppleMode => AppStoreBillingManager.Instance != null && AppStoreBillingManager.Instance.IsAvailable;
 
         void LoadPackages()
         {
@@ -100,6 +101,7 @@ namespace ForgeOfMagic.MainMenu
 
             if      (SteamMode) LoadSteamPackages(token);
             else if (PlayMode)  LoadPlayPackages(token);
+            else if (AppleMode) LoadApplePackages(token);
             else                LoadPaddlePackages(token);
         }
 
@@ -178,6 +180,52 @@ namespace ForgeOfMagic.MainMenu
                     else s.button.gameObject.SetActive(false);
                 }
             }, err => SetStatus("Failed to load: " + err));
+        }
+
+        void LoadApplePackages(string token)
+        {
+            ApiClient.Instance.GetAppleGoldPackages(token, pkgs =>
+            {
+                if (slots == null) return;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || s.button == null) continue;
+                    if (i < pkgs.Count)
+                    {
+                        var p = pkgs[i];
+                        s.button.gameObject.SetActive(true);
+                        if (s.goldText)  s.goldText.text  = p.gold.ToString();
+                        // Store'un yerelleştirilmiş fiyatı varsa onu göster (doğru para birimi), yoksa server usd'ye düş.
+                        var localized = AppStoreBillingManager.Instance?.GetLocalizedPrice(p.productId);
+                        if (s.priceText) s.priceText.text = !string.IsNullOrEmpty(localized) ? localized : "$" + p.usd;
+                        var pid = p.productId;   // closure için kopya
+                        var g   = p.gold;
+                        s.button.onClick.RemoveAllListeners();
+                        s.button.onClick.AddListener(() => BuyApple(pid, g));
+                    }
+                    else s.button.gameObject.SetActive(false);
+                }
+            }, err => SetStatus("Failed to load: " + err));
+        }
+
+        // Apple App Store satın alma: App Store UI'de öder → server doğrular → gold. onGranted yeni bakiyeyi verir.
+        void BuyApple(string productId, int gold)
+        {
+            UISoundManager.Instance?.PlayClick();
+            if (AppStoreBillingManager.Instance == null || !AppStoreBillingManager.Instance.IsAvailable)
+            { SetStatus("Purchases are not available."); return; }
+
+            _pendingGold = gold;
+            SetStatus("Confirm the purchase…");
+            AppStoreBillingManager.Instance.Buy(productId,
+                onGranted: resources =>
+                {
+                    ShowSuccess(gold);
+                    if (goldText) goldText.text = resources.ToString();   // sunucudan gelen kesin bakiye
+                    RefreshGold();
+                },
+                onError: err => OnFailed(err != null && err.ToLower().Contains("cancel") ? "cancelled" : "error"));
         }
 
         // Google Play satın alma: Play Billing → kullanıcı Google UI'de öder → server doğrular → gold. onGranted yeni bakiyeyi verir.
