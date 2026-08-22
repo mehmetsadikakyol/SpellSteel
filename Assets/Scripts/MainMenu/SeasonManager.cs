@@ -147,6 +147,10 @@ namespace ForgeOfMagic.MainMenu
         {
             if (s == null) return;
 
+            // İlerleme çubuğunu GİZLE — layout oturmadan yanlış konumu göstermesin. Doğru değer hesaplanınca
+            // (UpdateProgressLineDeferred) koddan tekrar açılır. Her (yeniden) açılışta eski değer flash'ı da önlenir.
+            if (progressBarRoot != null) progressBarRoot.gameObject.SetActive(false);
+
             // Header: mevcut lig = rankPoints/500 (0..5). Sunucu s.league yerine 6'lı sıramızı kullan (Platinum yok).
             int hi = Mathf.Clamp(s.rankPoints / 500, 0, LEAGUE_NAMES.Length - 1);
             if (leagueNameText) leagueNameText.text = LEAGUE_NAMES[hi];   // isim self-contained ("League I", "Elite"...) → " League" suffix'i yok
@@ -230,6 +234,8 @@ namespace ForgeOfMagic.MainMenu
         System.Collections.IEnumerator UpdateProgressLineDeferred(SeasonProgress s)
         {
             yield return null;              // düğümler bu frame üretildi; layout hesaplansın (node pozisyonları doğru olsun)
+            // Root'u ForceUpdateCanvases'ten ÖNCE aç → rect'i güncel olsun; fill aynı frame'de doğru değere set edilir (flash yok).
+            if (progressBarRoot != null) progressBarRoot.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             UpdateProgressLine(s);
         }
@@ -241,8 +247,13 @@ namespace ForgeOfMagic.MainMenu
 
             int rank = s.rankPoints;
             int last = _nodes.Count - 1;   // _nodes milestone sırasında: [0]=en düşük rank (alt), [last]=en yüksek (üst)
-            // Her node'un Y'sini fill'in PARENT local space'ine çevir (koordinat/scroll/padding bağımsız).
-            float NY(int i) => parent.InverseTransformPoint(_nodes[i].transform.position).y;
+            // Her node'un KART merkezini (ProgressAnchor = backgroundImage, node kökü değil → Claim butonu kaymasını önler)
+            // rect.center ile al, fill'in PARENT local space'ine çevir (koordinat/scroll/pivot bağımsız).
+            float NY(int i)
+            {
+                var rt = _nodes[i].ProgressAnchor;
+                return parent.InverseTransformPoint(rt.TransformPoint(rt.rect.center)).y;
+            }
 
             float y0 = NY(0);
             float yTop;

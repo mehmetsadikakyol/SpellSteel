@@ -40,6 +40,10 @@ namespace ForgeOfMagic.MainMenu
 
         public int Rank { get; private set; }
 
+        // İlerleme çizgisi hizası için görsel referans = KART kutusu (backgroundImage). Kök RectTransform kartın altındaki
+        // Claim butonunu da kapsar → merkezi kartın merkezinden aşağıda; o yüzden root değil kart merkezi kullanılır.
+        public RectTransform ProgressAnchor => backgroundImage != null ? (RectTransform)backgroundImage.transform : (RectTransform)transform;
+
         Action<int> _onClaim;
 
         public void Setup(SeasonMilestone m, CardData resolvedCard, Action<int> onClaim,
