@@ -43,6 +43,13 @@ namespace ForgeOfMagic.MainMenu
         public SeasonNodeView  nodePrefab;     // her milestone için instantiate
         public ScrollRect      scrollRect;     // opsiyonel — açılışta kullanıcının mevcut aşamasına otomatik kaydır
 
+        [Header("Progress line (opsiyonel — trophy road doluluk çizgisi)")]
+        // Dikey ilerleme çubuğu: rank'e göre ALTTAN yukarı dolar, node'ların (ve league ikonlarının) ARKASINDA.
+        // Root = gri arka çubuk (tam yükseklik = node kolonu boyu). Fill = yeşil doluluk, root'un child'ı, ALT-ankraj
+        // (pivot Y=0), yüksekliği kodda rank'e göre set edilir. Node'larla hizalanır (milestone'lar arası interpolasyon).
+        public RectTransform progressBarRoot;  // gri arka çubuk (tam yükseklik referansı)
+        public RectTransform progressBarFill;  // yeşil doluluk (alt-ankraj, height kodda)
+
         [Header("Reveal")]
         public MarketRewardView cardRewardView;      // kart ödülü reveal (market reveal'i yeniden kullan)
         public GameObject       goldRewardPopup;     // gold ödülü basit popup
@@ -205,6 +212,10 @@ namespace ForgeOfMagic.MainMenu
                 _nodes.Add(node);
             }
 
+            // Trophy-road ilerleme çizgisi (dikey doluluk) — rank'e göre alttan yukarı dolar.
+            // Layout (ContentSizeFitter/VerticalLayoutGroup) bir frame sonra oturur → deferred (ScrollToNode ile aynı).
+            StartCoroutine(UpdateProgressLineDeferred(s));
+
             // Açılışta kullanıcının mevcut aşamasına kaydır (en tepeden başlamasın). Sadece düz-liste (ScrollRect) modunda.
             if (scrollRect != null && !useSlots && _nodes.Count > 0)
             {
@@ -212,6 +223,50 @@ namespace ForgeOfMagic.MainMenu
                 var target = _nodes.Find(n => n.Rank >= s.rankPoints) ?? _nodes[_nodes.Count - 1];
                 StartCoroutine(ScrollToNode((RectTransform)target.transform));
             }
+        }
+
+        // Dikey ilerleme çizgisi: fill, GERÇEK node pozisyonlarını kullanır → padding/half-node/koordinat offset'i yok.
+        // node[0] (en düşük rank, alt) → fill dibi; rank'e göre node'lar arası interpolasyonla yukarı (node[last]=en yüksek).
+        System.Collections.IEnumerator UpdateProgressLineDeferred(SeasonProgress s)
+        {
+            yield return null;              // düğümler bu frame üretildi; layout hesaplansın (node pozisyonları doğru olsun)
+            Canvas.ForceUpdateCanvases();
+            UpdateProgressLine(s);
+        }
+
+        void UpdateProgressLine(SeasonProgress s)
+        {
+            if (progressBarFill == null || _nodes.Count < 2) return;
+            if (progressBarFill.parent is not RectTransform parent) return;
+
+            int rank = s.rankPoints;
+            int last = _nodes.Count - 1;   // _nodes milestone sırasında: [0]=en düşük rank (alt), [last]=en yüksek (üst)
+            // Her node'un Y'sini fill'in PARENT local space'ine çevir (koordinat/scroll/padding bağımsız).
+            float NY(int i) => parent.InverseTransformPoint(_nodes[i].transform.position).y;
+
+            float y0 = NY(0);
+            float yTop;
+            if      (rank <= _nodes[0].Rank)    yTop = y0;
+            else if (rank >= _nodes[last].Rank) yTop = NY(last);
+            else
+            {
+                yTop = NY(last);
+                for (int i = 0; i < last; i++)
+                    if (rank < _nodes[i + 1].Rank)
+                    {
+                        float t = (float)(rank - _nodes[i].Rank) / (_nodes[i + 1].Rank - _nodes[i].Rank);
+                        yTop = Mathf.Lerp(NY(i), NY(i + 1), t);
+                        break;
+                    }
+            }
+
+            // Fill: track'in EN DİBİNDEN (parent bottom) yTop'a (rank pozisyonu) kadar → dipte beyaz boşluk kalmaz.
+            // Üst kenar yTop'ta (node interpolasyonu) → rank hizası doğru. Alt-ankraj + yatay stretch (height sizeDelta.y ile).
+            progressBarFill.anchorMin        = new Vector2(0f, 0f);
+            progressBarFill.anchorMax        = new Vector2(1f, 0f);
+            progressBarFill.pivot            = new Vector2(0.5f, 0f);
+            progressBarFill.anchoredPosition = new Vector2(0f, 0f);                          // dip = parent'ın dibi
+            progressBarFill.sizeDelta        = new Vector2(0f, yTop - parent.rect.yMin);     // yükseklik = parent dibi → rank
         }
 
         // Layout (VerticalLayoutGroup + ContentSizeFitter) oturduktan sonra hedef düğümü viewport ortasına getir.
