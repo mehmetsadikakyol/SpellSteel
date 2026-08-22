@@ -30,8 +30,9 @@ namespace ForgeOfMagic.MainMenu
         public GameObject  claimedOverlay; // alındı → tik
         public GameObject  claimGlow;      // alınabilir → parıltı/vurgu
         public GameObject  leagueMark;     // leagueUp → "yeni lig" işareti/banner (aç/kapa)
-        public Image           leagueImage;    // leagueUp → o ligin rozeti (opsiyonel; leagueMark altına koy)
-        public TextMeshProUGUI leagueNameText; // leagueUp → lig adı ("Silver" vb.) (opsiyonel)
+        public Image           leagueImage;     // leagueUp → o ligin rozeti ÜST (icon) katmanı (leagueMark altına koy)
+        public Image           leagueGlowImage; // leagueUp → o ligin rozeti ALT (glow) katmanı (icon'un ARKASINA koy; opsiyonel)
+        public TextMeshProUGUI leagueNameText;  // leagueUp → lig adı ("Elite" vb.) (opsiyonel)
         public CanvasGroup dim;            // opsiyonel — kilitliyken alpha düşür
 
         [Header("Interaction")]
@@ -42,7 +43,7 @@ namespace ForgeOfMagic.MainMenu
         Action<int> _onClaim;
 
         public void Setup(SeasonMilestone m, CardData resolvedCard, Action<int> onClaim,
-                          Sprite leagueSprite = null, string leagueName = null)
+                          Sprite leagueSprite = null, string leagueName = null, Sprite leagueGlowSprite = null)
         {
             Rank     = m.rank;
             _onClaim = onClaim;
@@ -55,7 +56,8 @@ namespace ForgeOfMagic.MainMenu
                 backgroundImage.sprite = m.leagueUp ? backgroundSprites[1] : backgroundSprites[0];
             if (m.leagueUp)
             {
-                if (leagueImage != null && leagueSprite != null) leagueImage.sprite = leagueSprite;
+                if (leagueImage     != null && leagueSprite     != null) leagueImage.sprite     = leagueSprite;
+                if (leagueGlowImage != null && leagueGlowSprite != null) leagueGlowImage.sprite = leagueGlowSprite;   // alt glow katmanı
                 if (leagueNameText != null) leagueNameText.text = leagueName ?? "";
             }
 
