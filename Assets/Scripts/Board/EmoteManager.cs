@@ -3,7 +3,6 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using ForgeOfMagic.Network;
-using ForgeOfMagic.MainMenu;
 
 namespace ForgeOfMagic.Board
 {
@@ -42,9 +41,14 @@ namespace ForgeOfMagic.Board
         public Button muteToggleButton;  // opsiyonel
 
         Coroutine _playerAnim, _oppAnim;
+        AudioSource _audio;   // emote sesi — UISoundManager oyun sahnesinde YOK, kendi kaynağımızı kullan (SFX seviyesine kayıtlı)
 
         void Start()
         {
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            ForgeOfMagic.Core.AudioSettings.RegisterSfx(_audio);
+
             // Picker butonlarını bağla (her emote → SendEmote(id)).
             if (emotes != null)
                 foreach (var e in emotes)
@@ -78,9 +82,8 @@ namespace ForgeOfMagic.Board
         // Kendi emote'un: hemen kendi tarafında oynat + server'a yolla (rakibe relay olur). Picker'ı kapat.
         public void SendEmote(string id)
         {
-            UISoundManager.Instance?.PlayClick();
             NetworkGameManager.Instance?.SendEmote(id);
-            PlayEmote(id, playerSide: true);
+            PlayEmote(id, playerSide: true);   // ses PlayEmote içinde (kendi AudioSource'umuzdan)
             if (pickerPanel) pickerPanel.SetActive(false);
         }
 
@@ -94,7 +97,7 @@ namespace ForgeOfMagic.Board
             var bubble = playerSide ? playerEmoteBubble : opponentEmoteBubble;
             if (bubble == null) return;
 
-            if (e.sound) UISoundManager.Instance?.PlayClip(e.sound);
+            if (e.sound && _audio) _audio.PlayOneShot(e.sound);
             bubble.sprite = e.sprite;
 
             if (playerSide)
