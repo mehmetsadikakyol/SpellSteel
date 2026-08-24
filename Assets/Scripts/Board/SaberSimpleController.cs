@@ -34,8 +34,23 @@ namespace ForgeOfMagic.Board
         public float paddingX = 28f;
         public float paddingY = 28f;
 
+        [Header("Hierarchy")]
+        [Tooltip("Glow bu Transform'un HEMEN ARDINA yerleşir (aynı parent'ta kardeş olmalı). Ör. hero'da PortraitMask ver → " +
+                 "glow PortraitMask ile PortraitBorder arasına oturur (border ayrı katman, glow'un ÜSTÜNDE kalır). " +
+                 "Boşsa index 0 = kart içeriğinin ARKASI (minion/kart için eski davranış).")]
+        public Transform placeGlowAfter;
+
         [Header("Blend Mode")]
         public GlowBlendMode blendMode = GlowBlendMode.Normal;
+
+        [Header("Preset Override (opsiyonel — SADECE bu instance)")]
+        // ReadyToAttack + Spell* preset'leri hero VE minion'da paylaşılıyor. Apply metodunu değiştirmek minion'ları da bozar.
+        // Bunun yerine: hero saber'larında overridePreset=TRUE → hangi preset uygulanırsa uygulansın blend/radius bununla EZİLİR.
+        // Minion saber'ları override kapalı → preset'in orijinal değerlerini kullanır (etkilenmez).
+        public bool          overridePreset     = false;
+        public GlowBlendMode overrideBlend      = GlowBlendMode.Additive;
+        [Range(0f, 1f)] public float overrideCoreRadius = 0.01f;
+        [Range(0f, 1f)] public float overrideGlowRadius = 0.05f;
 
         [Header("Color")]
         public Color coreColor      = Color.white;
@@ -117,7 +132,13 @@ namespace ForgeOfMagic.Board
 
             var go = new GameObject("SaberGlowSimple");
             go.transform.SetParent(transform, false);
-            go.transform.SetSiblingIndex(0);    // render behind card content
+            // Hiyerarşi sırası (= render sırası): placeGlowAfter verilmişse onun HEMEN ARDINA (ör. PortraitMask sonrası,
+            // PortraitBorder öncesi). Yoksa index 0 = kart içeriğinin arkası (eski davranış). SetSiblingIndex her build/Awake'te
+            // uygulanır → editörde elle sürüklemek YETMEZ, bu alan şart.
+            if (placeGlowAfter != null && placeGlowAfter.parent == transform)
+                go.transform.SetSiblingIndex(placeGlowAfter.GetSiblingIndex() + 1);
+            else
+                go.transform.SetSiblingIndex(0);
 
             _glowRT              = go.AddComponent<RectTransform>();
             _glowRT.pivot        = new Vector2(0.5f, 0.5f);
@@ -143,6 +164,15 @@ namespace ForgeOfMagic.Board
                 _glowImage.gameObject.SetActive(_isActive);
 
             if (!_isActive) return;
+
+            // Preset override (hero): Apply* preset'i ne set ettiyse, bu instance'ta blend/radius'u EZ. Paylaşılan preset'leri
+            // bozmadan sadece hero saber'larını additive + verilen radius yapmayı sağlar. Minion'larda overridePreset=false → no-op.
+            if (overridePreset)
+            {
+                blendMode  = overrideBlend;
+                coreRadius = overrideCoreRadius;
+                glowRadius = overrideGlowRadius;
+            }
 
             var cardSize = _cardRT.rect.size;
 
