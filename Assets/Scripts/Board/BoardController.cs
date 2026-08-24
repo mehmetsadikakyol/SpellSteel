@@ -121,8 +121,11 @@ namespace ForgeOfMagic.Board
         public TMPro.TextMeshProUGUI victoryScoreText;   // kazanınca "+25"
         public TMPro.TextMeshProUGUI victoryGoldText;    // kazanınca "+5"
         public TMPro.TextMeshProUGUI defeatScoreText;    // kaybedince "-25"
+        [Tooltip("Lig-atlama paneli (opsiyonel). Kazanınca yeni lige geçildiyse victory 'return' basınca bu açılır (efekt+ses, 5sn, OK→menü).")]
+        public LeaguePromotionView   leaguePromotionView;
         bool _rewardReceived;
         int  _rewardScore, _rewardGold;
+        int  _newRank;   // kazananın YENİ rank_points'i (server match_reward'dan); lig-atlama tespiti için
 
         [Header("Prefabs")]
         public GameObject cardPrefab;
@@ -1486,12 +1489,13 @@ namespace ForgeOfMagic.Board
             ApplyRewardText();   // ödül geldiyse yaz; gelmediyse SetMatchReward sonra günceller (guest'te boş kalır)
         }
 
-        // Sunucudan maç ödülü (score/gold delta) gelince çağrılır (NetworkGameManager). Panel açıldıysa hemen yazar.
-        public void SetMatchReward(int scoreDelta, int goldDelta)
+        // Sunucudan maç ödülü (score/gold delta + kazananın YENİ rank'i) gelince çağrılır (NetworkGameManager). Panel açıldıysa hemen yazar.
+        public void SetMatchReward(int scoreDelta, int goldDelta, int newRank = 0)
         {
             _rewardReceived = true;
             _rewardScore = scoreDelta;
             _rewardGold  = goldDelta;
+            _newRank     = newRank;
             if (_gameOverPanelShown) ApplyRewardText();
         }
 
@@ -1511,6 +1515,22 @@ namespace ForgeOfMagic.Board
         }
 
         public void OnGameOverReturnToMenu()
+        {
+            // LİG ATLAMA: kazanınca (score>0) yeni rank yeni 500-lig bandına geçtiyse → önce lig-atlama panelini göster
+            // (market reveal efekti + ses + 5sn → OK → menü). "başardın" hissi. Guest/lig-atlamayoksa direkt menüye.
+            int oldRank = _newRank - _rewardScore;
+            bool leagueUp = _newRank > 0 && _rewardScore > 0 && (_newRank / 500) > (oldRank / 500);
+            if (leagueUp && leaguePromotionView != null)
+            {
+                int newLeagueIndex = Mathf.Clamp(_newRank / 500, 0, 6);
+                victoryPanel?.SetActive(false);   // lig paneli temiz açılsın
+                leaguePromotionView.Play(newLeagueIndex, LoadMainMenu);   // OK'e basınca LoadMainMenu
+                return;
+            }
+            LoadMainMenu();
+        }
+
+        void LoadMainMenu()
         {
             _gameOverSoundPlayed = false;
             _gameOverPanelShown  = false;
