@@ -195,6 +195,9 @@ namespace ForgeOfMagic.Board
         Coroutine     _dimFade                = null;
         bool          _attackAnimating        = false;
         GameSnapshot  _pendingBoardRefreshSnap = null;
+        // Saldırı (kuyruk-dışı) sürerken gelen rakip-turu snapshot'ları. Server rakip turunu PER-ACTION çoklu game_state
+        // olarak yollar → TÜM step'leri sırayla topla, saldırı bitince aynı sırada replay et (tek slot ara adımları kaybederdi).
+        readonly List<GameSnapshot> _pendingOpponentTurnSnaps = new List<GameSnapshot>();
         bool          _pendingEndTurn         = false;   // End Turn animasyon sürerken basıldı → güvenli olunca Update gönderir
         int           _pendingEndTurnTurn     = -1;      // ertelenen End Turn hangi tur için (tur değişirse iptal → sonraki turu bitirmesin)
 
@@ -837,6 +840,14 @@ namespace ForgeOfMagic.Board
                 _pendingBoardRefreshSnap = null;
                 EnqueueAnim(SlideThenRefreshBothBoards(s));
             }
+            // Saldırı sürerken ertelenen rakip-turu step'leri → şimdi SIRAYLA yeniden işle. _attackAnimating=false olduğu için
+            // gate'e düşmez; her step normal enqueue'ye gider → kuyruk sırası: (board-refresh) → step1 → step2 → ...
+            if (_pendingOpponentTurnSnaps.Count > 0)
+            {
+                var pending = _pendingOpponentTurnSnaps.ToArray();
+                _pendingOpponentTurnSnaps.Clear();
+                foreach (var os in pending) Refresh(os);
+            }
             UpdateGlows();
         }
 
@@ -1449,6 +1460,7 @@ namespace ForgeOfMagic.Board
             _animQueue.Clear();
             _animProcessor   = null;
             _attackAnimating = false;
+            _pendingOpponentTurnSnaps.Clear();   // StopAll saldırı completion'ını öldürür → ertelenen step'leri sızdırma
             SetAnimLocked(false);
             ShowGameOverPanel(isVictory: true, opponentLeft: true);  // StopAll SONRASI panel coroutine'i başlar
         }
@@ -1509,6 +1521,7 @@ namespace ForgeOfMagic.Board
             StopAllCoroutines();
             _animQueue.Clear();
             _animProcessor = null;
+            _pendingOpponentTurnSnaps.Clear();   // yeni maça bayat ertelenmiş rakip-turu step'leri sızmasın
             // Önceki maçın state'ini temizle — yeni GameScene'de bayat snapshot render edilmesin
             GameManager.Instance?.ResetState();
             ForgeOfMagic.Network.NetworkGameManager.Instance?.Disconnect();
@@ -1983,6 +1996,18 @@ namespace ForgeOfMagic.Board
                 ? snap.OpponentEvents.FindAll(e => e.EventType == "sacrifice")
                 : new List<OpponentEvent>();
             bool hasOpponentTurnAnim = isNewTurn && (opponentCardDrawn || minionEvents.Count > 0 || spellEvents.Count > 0 || attackEvents.Count > 0 || heroPowerEvents.Count > 0 || sacrificeEvents.Count > 0);
+
+            // FORCE-END MID-ATTACK FIX: Oyuncu saldırı animasyonu KUYRUK DIŞI (596 StartCoroutine) çalışıyor. Son-saniye
+            // saldırıda server turu force-end edip rakip turunu (PER-ACTION çoklu game_state) gönderince, bunlar hâlâ süren
+            // saldırıyla EŞ ZAMANLI işlenip yarış/duplike yaratır. Çözüm: saldırı sürerken rakip-turu step'lerini VE onlardan
+            // sonraki her snapshot'ı (handoff dahil — yoksa _pendingBoardRefreshSnap'i ezip board'u final'e zıplatırdı) SIRAYLA
+            // ertele; saldırı bitiş bloğunda (_pendingBoardRefreshSnap = saldırı-sonucu SONRASI) aynı sırada replay edilir.
+            // Sıra: saldırı-sonucu → rakip step1 → step2 → … → handoff. _attackAnimating bitince replay bu gate'e düşmez.
+            if (_attackAnimating && (hasOpponentTurnAnim || _pendingOpponentTurnSnaps.Count > 0))
+            {
+                _pendingOpponentTurnSnaps.Add(snap);
+                return;
+            }
 
             // AUTO-END-TURN FIX: Tur oyuncudan devredildiyse seçili el kartının SEÇİM STATE'ini temizle. Manuel end-turn
             // EndTurn()'de ClearSelection yapar; ama SÜRE dolunca (auto-end) network/CPU'da client EndTurn ÇAĞIRMAZ
