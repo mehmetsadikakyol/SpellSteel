@@ -33,10 +33,18 @@ namespace ForgeOfMagic.Board
         public AudioClip   openSound;         // panel açılınca çalar
         [Range(0f, 1f)] public float volume = 1f;
 
+        [Header("Sıralı pop (bam-bam-bam) — boşsa popRoot tek-parça pop'lanır")]
+        // Sırayla pop'lanacak 3 eleman: [0] badge (icon+glow parent), [1] "New League Reached!", [2] "League II".
+        // Doldurulursa popRoot'a DOKUNULMAZ; her eleman scale 0 → overshoot ile bam yapar, arada popStagger bekler.
+        public RectTransform[] popSequence;
+        public float popStagger   = 0.16f;    // bir eleman ile sonraki arasındaki gecikme (bam→bam)
+        public float popEach      = 0.42f;    // her elemanın pop süresi
+        public float popOvershoot = 1.7f;     // salınım/overshoot miktarı (0=düz, ~1.7 standart juice)
+
         [Header("OK / zamanlama")]
         public Button okButton;               // başta gizli; effectDuration sonra görünür → onOk
         public float  effectDuration = 5f;    // açılıştan OK'in görünmesine kadar
-        public float  popDuration    = 0.5f;  // fade + pop-in süresi
+        public float  popDuration    = 0.5f;  // fade + (popSequence boşsa) popRoot pop-in süresi
 
         // SeasonManager.LEAGUE_NAMES ile AYNI (7 lig). İsim değişirse İKİSİNİ de güncelle.
         static readonly string[] LEAGUE_NAMES = { "League I", "League II", "League III", "Elite", "Champion", "Master", "Legend" };
@@ -73,24 +81,68 @@ namespace ForgeOfMagic.Board
 
         IEnumerator Sequence()
         {
+            bool seq = HasPopSequence();
+
             if (canvasGroup) canvasGroup.alpha = 0f;
-            if (popRoot)     popRoot.localScale = Vector3.one * 0.6f;
+            if (seq) { foreach (var rt in popSequence) if (rt) rt.localScale = Vector3.zero; }  // elemanları gizle → sırayla pop
+            else if (popRoot) popRoot.localScale = Vector3.one * 0.6f;
 
             float t = 0f;
             while (t < popDuration)
             {
                 t += Time.unscaledDeltaTime;
                 float k = Mathf.Clamp01(t / popDuration);
-                if (canvasGroup) canvasGroup.alpha = k;
-                if (popRoot)     popRoot.localScale = Vector3.one * Mathf.SmoothStep(0.6f, 1f, k);
+                if (canvasGroup)   canvasGroup.alpha = k;
+                if (!seq && popRoot) popRoot.localScale = Vector3.one * Mathf.SmoothStep(0.6f, 1f, k);
                 yield return null;
             }
-            if (canvasGroup) canvasGroup.alpha = 1f;
-            if (popRoot)     popRoot.localScale = Vector3.one;
+            if (canvasGroup)   canvasGroup.alpha = 1f;
+            if (!seq && popRoot) popRoot.localScale = Vector3.one;
 
-            // Açılıştan toplam effectDuration sonra OK görünür (pop bunun İÇİNDE).
-            yield return new WaitForSecondsRealtime(Mathf.Max(0f, effectDuration - popDuration));
+            float staggerTotal = 0f;
+            if (seq)
+            {
+                // bam — bam — bam: her elemanı overshoot ile pop'la; bounce'lar üst üste binsin diye StartCoroutine + arada bekle.
+                foreach (var rt in popSequence)
+                {
+                    if (!rt) continue;
+                    StartCoroutine(PopOne(rt));
+                    staggerTotal += popStagger;
+                    yield return new WaitForSecondsRealtime(popStagger);
+                }
+            }
+
+            // Açılıştan toplam effectDuration sonra OK görünür (pop/stagger bunun İÇİNDE).
+            yield return new WaitForSecondsRealtime(Mathf.Max(0f, effectDuration - popDuration - staggerTotal));
             if (okButton) okButton.gameObject.SetActive(true);
+        }
+
+        bool HasPopSequence()
+        {
+            if (popSequence == null) return false;
+            foreach (var rt in popSequence) if (rt) return true;
+            return false;
+        }
+
+        IEnumerator PopOne(RectTransform rt)
+        {
+            float t = 0f, dur = Mathf.Max(0.01f, popEach);
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                rt.localScale = Vector3.one * EaseOutBack(Mathf.Clamp01(t / dur));
+                yield return null;
+            }
+            rt.localScale = Vector3.one;
+        }
+
+        // Overshoot (back) ease: 0 → 1'i biraz aşıp geri oturur (juice/salınım). popOvershoot=0'da düz.
+        float EaseOutBack(float x)
+        {
+            float c1 = popOvershoot;
+            float c3 = c1 + 1f;
+            float p  = x - 1f;
+            return 1f + c3 * p * p * p + c1 * p * p;
         }
 
         void OnOkClicked()

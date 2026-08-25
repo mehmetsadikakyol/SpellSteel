@@ -1518,6 +1518,7 @@ namespace ForgeOfMagic.Board
 
         public void OnGameOverReturnToMenu()
         {
+            if (audioSource != null) audioSource.Stop();   // victory/defeat sesi hâlâ çalıyorsa kes (menü/lig paneline temiz geçiş)
             // LİG ATLAMA: kazanınca (score>0) yeni rank yeni 500-lig bandına geçtiyse → önce lig-atlama panelini göster
             // (market reveal efekti + ses + 5sn → OK → menü). "başardın" hissi. Guest/lig-atlamayoksa direkt menüye.
             int oldRank = _newRank - _rewardScore;
