@@ -162,6 +162,8 @@ namespace ForgeOfMagic.Board
         // (PlayerActionInFlight = gönderim-penceresi). Sonuncusu KRİTİK: kart-koyma/spell'de local animasyon snapshot
         // gelince başlar; o aralıkta _animLocked henüz false → başka aksiyon tetiklenip yarış yaratabilirdi. Bu onu kapatır.
         public bool IsInputLocked => _animLocked || _turnLocked || (GameManager.Instance != null && GameManager.Instance.PlayerActionInFlight);
+        // Oyun bitti (victory/defeat/league-promotion ekranı) → el kartları hover-lift ETMESİN.
+        public bool IsGameOver => _gameOverPanelShown || GameManager.Instance?.CurrentSnapshot?.Status == "finished";
         bool _animLocked = false;
         bool _turnLocked = true; // safe default until first snapshot
 

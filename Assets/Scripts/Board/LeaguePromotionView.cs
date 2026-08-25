@@ -97,6 +97,7 @@ namespace ForgeOfMagic.Board
         {
             var cb = _onOk; _onOk = null;
             if (vfx != null) foreach (var v in vfx) if (v) v.Stop();
+            if (audioSource) audioSource.Stop();   // açılış müziği hâlâ çalıyorsa kes
             cb?.Invoke();
         }
     }

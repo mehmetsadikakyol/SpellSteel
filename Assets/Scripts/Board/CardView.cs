@@ -376,7 +376,7 @@ namespace ForgeOfMagic.Board
             bool hoverEnabled = !Application.isMobilePlatform && Input.mousePresent;
             Vector2 mp = Input.mousePosition;
             CardView best = null; int bestSib = int.MinValue;
-            if (bc != null && hoverEnabled)   // menüde VEYA mobilde (mouse yok) hiçbir kart hover'lamaz
+            if (bc != null && hoverEnabled && !bc.IsGameOver)   // menüde / mobilde (mouse yok) / oyun bittiyse hiçbir kart hover'lamaz
             {
                 for (int i = 0; i < _hoverAll.Count; i++)
                 {
