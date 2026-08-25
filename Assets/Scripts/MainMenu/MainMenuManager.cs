@@ -18,6 +18,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject deckBuilderPanel;   // DeckBuilderManager bu panelde; OnEnable'da kendini yükler
         public GameObject marketPanel;        // MarketManager bu panelde; OnEnable'da market'i yükler
         public GameObject settingsPanel;      // SettingsPanelView bu panelde; OnEnable'da slider'ları kayıtlı değerlerle doldurur
+        public GameObject infoPanel;          // InfoPanelView bu panelde; Settings'ten açılır, 4 web-linki + Back
 
         [Header("Bağlantı hatası (opsiyonel)")]
         [Tooltip("Açılışta startupConnectTimeout içinde sunucuya ULAŞILAMAZSA gösterilir (internet yok vб.). Bir 'Retry' butonu koy. Wire edilmemişse login gösterilir (takılı kalmaz).")]
@@ -272,6 +273,20 @@ namespace ForgeOfMagic.MainMenu
         {
             settingsPanel?.SetActive(false);
             ShowMainMenu();
+        }
+
+        // Settings → Info. Settings panelindeki "Info" düğmesine bunu bağla.
+        public void OpenInfoPanel()
+        {
+            settingsPanel?.SetActive(false);
+            infoPanel?.SetActive(true);
+        }
+
+        // Info → Settings. Info panelinin "Back" düğmesine bunu bağla.
+        public void CloseInfoPanel()
+        {
+            infoPanel?.SetActive(false);
+            settingsPanel?.SetActive(true);
         }
 
         public void OnLogoutClicked()
