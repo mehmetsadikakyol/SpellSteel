@@ -19,6 +19,10 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("E-postasız hesapta önce bu buton görünür; basınca formRoot açılır (form başta gizli).")]
         public Button          openFormButton;
 
+        [Header("Settings paneli (form açıkken gizlenir)")]
+        [Tooltip("Form/linked overlay açılınca gizlenir, Back/Done ile geri görünür. NOT: formRoot/linkedRoot bu panelin İÇİNDE OLMAMALI (ayrı overlay).")]
+        public GameObject      settingsPanel;
+
         [Header("Form (openFormButton'a basınca açılır)")]
         [Tooltip("email + şifre + link buton container'ı. Başta gizli; openFormButton ile açılır.")]
         public GameObject      formRoot;
@@ -26,7 +30,8 @@ namespace ForgeOfMagic.MainMenu
         public TMP_InputField  passwordInput;          // Inspector: Content Type = Password
         public TMP_InputField  confirmPasswordInput;   // Inspector: Content Type = Password (şifre tekrar)
         public Button          linkButton;
-        public Button          backButton;      // formu kapatır → trigger'a (openFormButton) döner
+        public Button          backButton;      // formu kapatır → settings paneline döner
+        public Button          doneButton;      // overlay'i kapatır → settings paneline döner (linked/form durumundan)
         public TextMeshProUGUI statusText;      // hata/başarı mesajı
 
         [Header("Linked durumu (opsiyonel)")]
@@ -37,52 +42,64 @@ namespace ForgeOfMagic.MainMenu
         bool _busy;
         string Token => PlayerSession.Instance?.Token;
 
+        // Overlay AKTİFLEŞİNCE çalışır (form açılınca) → sadece form butonlarını wire eder. Trigger'ın görünürlüğü
+        // buraya bağlı DEĞİL (overlay inactive'ken de settings'te trigger görünmeli) → RefreshTrigger'da, settings açılışında.
         void OnEnable()
         {
             if (linkButton)     { linkButton.onClick.RemoveListener(OnLinkClicked);         linkButton.onClick.AddListener(OnLinkClicked); }
-            if (openFormButton) { openFormButton.onClick.RemoveListener(OnOpenFormClicked); openFormButton.onClick.AddListener(OnOpenFormClicked); }
             if (backButton)     { backButton.onClick.RemoveListener(OnBackClicked);         backButton.onClick.AddListener(OnBackClicked); }
+            if (doneButton)     { doneButton.onClick.RemoveListener(OnDoneClicked);         doneButton.onClick.AddListener(OnDoneClicked); }
             // Enter → submit: son alanda (confirm) Enter → Link (register paneldeki onSubmit mantığı).
             if (confirmPasswordInput != null) { confirmPasswordInput.onSubmit.RemoveListener(OnConfirmSubmit); confirmPasswordInput.onSubmit.AddListener(OnConfirmSubmit); }
             SetPasswordMask(passwordInput);         // register paneldeki gibi **** maskesi
             SetPasswordMask(confirmPasswordInput);
             SetStatus("");
-            Refresh();
         }
 
-        // Hesabın e-postası var mı? GetMe otoriter → trigger/form/linked'e karar ver. Form HER ZAMAN collapsed başlar
-        // (e-postasız hesapta trigger buton görünür, form gizli; kullanıcı butona basınca açılır).
-        void Refresh()
+        // SETTINGS paneli açılınca çağrılır (SettingsPanelView.OnEnable). Overlay inactive olsa bile çalışır (düz metod
+        // çağrısı; GetMe ApiClient üzerinde koşar). Hesabın e-postası varsa trigger gizlenir, yoksa görünür.
+        public void RefreshTrigger()
         {
+            if (openFormButton) { openFormButton.onClick.RemoveListener(OnOpenFormClicked); openFormButton.onClick.AddListener(OnOpenFormClicked); }
             var token = Token;
-            if (string.IsNullOrEmpty(token)) { ShowOpenButton(false); ShowForm(false); ShowLinked(false); return; }   // guest
+            if (string.IsNullOrEmpty(token)) { ShowOpenButton(false); ShowLinked(false); return; }   // guest
 
             ApiClient.Instance?.GetMe(token,
                 resp =>
                 {
                     bool hasEmail = resp?.user != null && !string.IsNullOrEmpty(resp.user.email);
-                    ShowForm(false);              // form daima collapsed başlar
                     ShowOpenButton(!hasEmail);    // e-postasızsa trigger buton görünür
                     ShowLinked(hasEmail);
                     if (hasEmail && linkedEmailText) linkedEmailText.text = resp.user.email;
                 },
-                _ => { ShowOpenButton(true); ShowForm(false); ShowLinked(false); });   // GetMe hatası → trigger göster (güvenli)
+                _ => { ShowOpenButton(true); ShowLinked(false); });   // GetMe hatası → trigger göster (güvenli)
         }
 
-        // Trigger butonu → formu aç (form başta gizli).
+        // Trigger butonu → overlay'i aktifleştir, formu aç, settings panelini gizle (form tam ekran gibi açılsın).
         void OnOpenFormClicked()
         {
             SetStatus("");
-            ShowOpenButton(false);
+            gameObject.SetActive(true);   // overlay aktif → OnEnable form butonlarını wire eder
             ShowForm(true);
+            if (settingsPanel) settingsPanel.SetActive(false);
         }
 
-        // Back butonu → formu kapat, trigger'a (openFormButton) dön.
+        // Back butonu → formu kapat, settings panelini geri göster, overlay'i kapat.
         void OnBackClicked()
         {
             SetStatus("");
             ShowForm(false);
-            ShowOpenButton(true);
+            if (settingsPanel) settingsPanel.SetActive(true);   // SettingsPanelView.OnEnable → RefreshTrigger
+            gameObject.SetActive(false);
+        }
+
+        // Done butonu → overlay'i (form/linked) kapat, settings paneline dön.
+        void OnDoneClicked()
+        {
+            SetStatus("");
+            ShowForm(false);
+            if (settingsPanel) settingsPanel.SetActive(true);
+            gameObject.SetActive(false);
         }
 
         void OnLinkClicked()
@@ -107,7 +124,7 @@ namespace ForgeOfMagic.MainMenu
                 {
                     _busy = false;
                     SetStatus(Loc.T("Email linked! You can now log in with it on any device."));
-                    Refresh();   // formu gizle, linked göster
+                    if (linkButton) linkButton.interactable = false;   // tekrar bağlamayı kapat; Done ile çıkılır
                 },
                 onError: err =>
                 {

@@ -26,6 +26,10 @@ namespace ForgeOfMagic.MainMenu
         public string valuePrefix = "";
         public string valueSuffix = "";
 
+        [Header("Link Email (ayrı overlay'deki panel — trigger butonu bu panelde)")]
+        [Tooltip("Settings açılınca RefreshTrigger() çağrılır → 'Link Email' butonunun görünürlüğü güncellenir (overlay inactive olsa bile).")]
+        public LinkEmailPanelView linkEmailPanel;
+
         [Header("Display Mode (SADECE desktop — WebGL'de otomatik gizlenir)")]
         [Tooltip("Satırın tamamı (label + dropdown container). WebGL build'de SetActive(false) yapılır.")]
         public GameObject displayModeRow;
@@ -58,6 +62,9 @@ namespace ForgeOfMagic.MainMenu
 
             _wiring = false;
             UpdateLabels();
+
+            // Settings her açıldığında 'Link Email' trigger'ını tazele (overlay inactive olduğu için kendi OnEnable'ı koşmaz).
+            if (linkEmailPanel != null) linkEmailPanel.RefreshTrigger();
         }
 
         // Display Mode dropdown (TEK): Fullscreen + 3 windowed çözünürlük. WebGL VE mobilde (Android/iOS) satır
