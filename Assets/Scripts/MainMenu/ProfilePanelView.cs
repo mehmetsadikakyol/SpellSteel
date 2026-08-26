@@ -21,6 +21,14 @@ namespace ForgeOfMagic.MainMenu
             public TextMeshProUGUI rankText;  // rank_points
         }
 
+        // Irk id → badge sprite eşlemesi (Inspector'dan; sıra-bağımsız). race örn: "human", "undead"…
+        [Serializable]
+        public class RaceBadge
+        {
+            public string race;
+            public Sprite sprite;
+        }
+
         // Bir rozet: kazanılınca 'earned' göster, değilse 'locked' (opsiyonel greyed ikon).
         [Serializable]
         public class BadgeSlot
@@ -53,6 +61,8 @@ namespace ForgeOfMagic.MainMenu
         [Header("Favori civilization (en çok oynanan ırk)")]
         public Image           favoriteRaceImage;
         public TextMeshProUGUI favoriteRaceNameText;
+        // Irk badge sprite'ları — server görseli yerine bunlar kullanılır. Her ırk için bir giriş.
+        public RaceBadge[]     raceBadges;
 
         [Header("Rozetler")]
         public BadgeSlot[] badges;
@@ -110,8 +120,8 @@ namespace ForgeOfMagic.MainMenu
             if (p.favoriteRace != null)
             {
                 if (favoriteRaceNameText) favoriteRaceNameText.text = p.favoriteRace.name ?? "";
-                if (favoriteRaceImage && !string.IsNullOrEmpty(p.favoriteRace.imageUrl))
-                    ImageLoader.Instance?.LoadImage(p.favoriteRace.imageUrl, favoriteRaceImage);
+                var badge = RaceBadgeFor(p.favoriteRace.race);
+                if (favoriteRaceImage && badge) favoriteRaceImage.sprite = badge;
             }
 
             if (badges != null)
@@ -133,6 +143,13 @@ namespace ForgeOfMagic.MainMenu
                 slot.icon.sprite = leagueSprites[i];
             if (slot.glow && leagueGlowSprites != null && i < leagueGlowSprites.Length && leagueGlowSprites[i] != null)
                 slot.glow.sprite = leagueGlowSprites[i];
+        }
+
+        Sprite RaceBadgeFor(string race)
+        {
+            if (raceBadges == null || string.IsNullOrEmpty(race)) return null;
+            foreach (var rb in raceBadges) if (rb != null && rb.race == race) return rb.sprite;
+            return null;
         }
 
         static bool HasBadge(string[] earned, string id)
