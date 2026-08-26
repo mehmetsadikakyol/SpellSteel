@@ -29,13 +29,14 @@ namespace ForgeOfMagic.MainMenu
             public Sprite sprite;
         }
 
-        // Bir rozet: kazanılınca 'earned' göster, değilse 'locked' (opsiyonel greyed ikon).
+        // Rozet id → görsel + ad. Kazanılan rozetler badgeContainer'a bu tanımdan üretilir (dinamik, kaç tane olursa).
         [Serializable]
-        public class BadgeSlot
+        public class BadgeIcon
         {
-            public string     id;       // first_season | commander | critical_win | mythic
-            public GameObject earned;   // kazanıldıysa aktif
-            public GameObject locked;   // kazanılmadıysa aktif (opsiyonel)
+            public string id;            // first_season | commander | critical_win | mythic | (gelecekte yeni)
+            public Sprite sprite;
+            public string label;         // gösterilecek ad (opsiyonel)
+            [TextArea] public string description;   // hover'da gösterilecek açıklama (İngilizce; Loc.T ile lokalize)
         }
 
         [Header("Başlık (opsiyonel)")]
@@ -64,8 +65,14 @@ namespace ForgeOfMagic.MainMenu
         // Irk badge sprite'ları — server görseli yerine bunlar kullanılır. Her ırk için bir giriş.
         public RaceBadge[]     raceBadges;
 
-        [Header("Rozetler")]
-        public BadgeSlot[] badges;
+        [Header("Rozetler (dinamik — kazanılan her rozet için bir prefab üretilir)")]
+        public Transform   badgeContainer;    // Layout Group (Horizontal/Grid) + ContentSizeFitter olan parent
+        public GameObject  badgeItemPrefab;   // üstünde BadgeItemView olan tek rozet prefab'ı
+        public BadgeIcon[] badgeIcons;        // rozet id → görsel + ad + açıklama (bilinen rozetler; sadece kazanılanlar üretilir)
+
+        [Header("Rozet açıklama tooltip'i (hover — paylaşımlı)")]
+        public GameObject      badgeTooltipRoot;   // başta gizli; rozet üzerine gelince açılır
+        public TextMeshProUGUI badgeTooltipText;
 
         [Header("Durum (opsiyonel)")]
         public GameObject loadingRoot;   // fetch sırasında göster
@@ -78,6 +85,7 @@ namespace ForgeOfMagic.MainMenu
         {
             if (loadingRoot) loadingRoot.SetActive(true);
             if (contentRoot) contentRoot.SetActive(false);
+            if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
             Fetch();
         }
 
@@ -124,13 +132,44 @@ namespace ForgeOfMagic.MainMenu
                 if (favoriteRaceImage && badge) favoriteRaceImage.sprite = badge;
             }
 
-            if (badges != null)
-                foreach (var b in badges)
+            BuildBadges(p.badges);
+        }
+
+        // Kazanılan rozetleri container'a üret (dinamik). badgeIcons sırasına göre → tutarlı düzen. Önce eskileri temizle.
+        void BuildBadges(string[] earned)
+        {
+            if (badgeContainer == null || badgeItemPrefab == null || badgeIcons == null) return;
+            for (int i = badgeContainer.childCount - 1; i >= 0; i--) Destroy(badgeContainer.GetChild(i).gameObject);
+
+            if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
+            foreach (var b in badgeIcons)
+            {
+                if (b == null || !HasBadge(earned, b.id)) continue;
+                var go = Instantiate(badgeItemPrefab, badgeContainer);
+                go.SetActive(true);
+                var item = go.GetComponent<BadgeItemView>();
+                if (item)
                 {
-                    bool has = HasBadge(p.badges, b.id);
-                    if (b.earned) b.earned.SetActive(has);
-                    if (b.locked) b.locked.SetActive(!has);
+                    item.Set(b.sprite, b.label);
+                    item.description = b.description;
+                    item.onHover = ShowBadgeTooltip;
+                    item.onExit  = HideBadgeTooltip;
                 }
+            }
+        }
+
+        // Rozet hover: paylaşımlı tooltip'i o rozetin açıklamasıyla, rozetin konumunda göster.
+        void ShowBadgeTooltip(BadgeItemView item)
+        {
+            if (badgeTooltipRoot == null || item == null) return;
+            if (badgeTooltipText) badgeTooltipText.text = Loc.T(item.description);
+            ((RectTransform)badgeTooltipRoot.transform).position = item.transform.position;
+            badgeTooltipRoot.SetActive(true);
+        }
+
+        void HideBadgeTooltip()
+        {
+            if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
         }
 
         void SetLeague(LeagueSlot slot, ProfileLeague league)
