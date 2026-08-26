@@ -23,6 +23,15 @@ namespace ForgeOfMagic.Board
         public Image           opponentHeroImage;
         public TextMeshProUGUI opponentNameText;
 
+        [Header("Badges (yanyana — kazanılan rozetler)")]
+        public Transform   playerBadgeContainer;     // Layout Group (Horizontal) olan parent
+        public Transform   opponentBadgeContainer;
+        public GameObject  badgeItemPrefab;          // Image içeren prefab (BadgeItemView opsiyonel)
+        public BadgeIcon[] badgeIcons;               // rozet id → sprite
+
+        [System.Serializable]
+        public class BadgeIcon { public string id; public Sprite sprite; }
+
         [Header("Status")]
         public TextMeshProUGUI loadingText;
         public Slider          progressBar;   // isteğe bağlı
@@ -60,6 +69,7 @@ namespace ForgeOfMagic.Board
         public IEnumerator ShowAndPreloadUrls(
             string playerHeroId, string playerName,
             string opponentHeroId, string opponentName,
+            string[] playerBadges, string[] opponentBadges,
             HashSet<string> imageUrls,
             System.Action onDone)
         {
@@ -68,6 +78,8 @@ namespace ForgeOfMagic.Board
 
             if (playerNameText)   { playerNameText.text   = playerName;   FitOneLine(playerNameText); }
             if (opponentNameText) { opponentNameText.text = opponentName; FitOneLine(opponentNameText); }
+            BuildBadges(playerBadgeContainer,   playerBadges);
+            BuildBadges(opponentBadgeContainer, opponentBadges);
             if (loadingText)      loadingText.text       = ForgeOfMagic.Core.Loc.T("Loading...");
             if (progressBar)      progressBar.value      = 0f;
 
@@ -111,6 +123,30 @@ namespace ForgeOfMagic.Board
 
             if (contentRoot) contentRoot.SetActive(false);
             onDone?.Invoke();
+        }
+
+        // Kazanılan rozetleri container'a yanyana üret (badgeIcons sırasına göre). Önce eskileri temizle.
+        void BuildBadges(Transform container, string[] earned)
+        {
+            if (container == null || badgeItemPrefab == null || badgeIcons == null) return;
+            for (int i = container.childCount - 1; i >= 0; i--) Destroy(container.GetChild(i).gameObject);
+            if (earned == null) return;
+            foreach (var b in badgeIcons)
+            {
+                if (b == null || !Has(earned, b.id)) continue;
+                var go = Instantiate(badgeItemPrefab, container);
+                go.SetActive(true);
+                var item = go.GetComponent<ForgeOfMagic.MainMenu.BadgeItemView>();
+                if (item) item.Set(b.sprite, null);
+                else { var img = go.GetComponentInChildren<Image>(); if (img && b.sprite) img.sprite = b.sprite; }
+            }
+        }
+
+        static bool Has(string[] earned, string id)
+        {
+            if (earned == null || string.IsNullOrEmpty(id)) return false;
+            foreach (var e in earned) if (e == id) return true;
+            return false;
         }
 
         // Paralel çağrı için — resim GERÇEKTEN yüklenince (veya hata verince) counter artırır. Per-image timeout YOK.
