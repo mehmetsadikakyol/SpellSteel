@@ -19,6 +19,7 @@ namespace ForgeOfMagic.MainMenu
         public GameObject marketPanel;        // MarketManager bu panelde; OnEnable'da market'i yükler
         public GameObject settingsPanel;      // SettingsPanelView bu panelde; OnEnable'da slider'ları kayıtlı değerlerle doldurur
         public GameObject infoPanel;          // InfoPanelView bu panelde; Settings'ten açılır, 4 web-linki + Back
+        public GameObject profilePanel;       // ProfilePanelView bu panelde; main menu profileOpen ile açılır, OnEnable'da /profile çeker
 
         [Header("Bağlantı hatası (opsiyonel)")]
         [Tooltip("Açılışta startupConnectTimeout içinde sunucuya ULAŞILAMAZSA gösterilir (internet yok vб.). Bir 'Retry' butonu koy. Wire edilmemişse login gösterilir (takılı kalmaz).")]
@@ -260,6 +261,20 @@ namespace ForgeOfMagic.MainMenu
         public void OnCreditsClicked()
         {
             // TODO: Credits paneli
+        }
+
+        // Main menu profileOpen düğmesi → profil paneli (OnEnable'da /profile çeker). "Back" → CloseProfilePanel.
+        public void OpenProfilePanel()
+        {
+            mainMenuPanel?.SetActive(false);
+            profilePanel?.SetActive(true);
+        }
+
+        // Profil panelini kapat → ana menü.
+        public void CloseProfilePanel()
+        {
+            profilePanel?.SetActive(false);
+            ShowMainMenu();
         }
 
         public void OnSettingsClicked()
