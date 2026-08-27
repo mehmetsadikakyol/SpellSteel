@@ -280,6 +280,27 @@ namespace ForgeOfMagic.MainMenu
             ShowMainMenu();
         }
 
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+        bool _rateChecked;   // oturumda bir kez kontrol et (mark sonrası server zaten false döner)
+#endif
+        // iOS/Android'de bir kez: 5+ galibiyet + rate_requested=false ise mağaza review istemi göster + işaretle.
+        // Desktop/WebGL/Editor: hiçbir şey yapmaz.
+        void MaybeRequestRating(bool loggedIn)
+        {
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            if (_rateChecked || !loggedIn) return;   // guest/anon veya bu oturumda zaten bakıldı
+            _rateChecked = true;
+            var token = PlayerSession.Instance?.Token;
+            if (string.IsNullOrEmpty(token)) return;
+            ForgeOfMagic.Network.ApiClient.Instance?.GetShouldAskRate(token, shouldAsk =>
+            {
+                if (!shouldAsk) return;
+                ForgeOfMagic.Core.StoreReviewBridge.RequestReview();
+                ForgeOfMagic.Network.ApiClient.Instance?.MarkRateRequested(token);
+            });
+#endif
+        }
+
         public void OnSettingsClicked()
         {
             mainMenuPanel?.SetActive(false);
