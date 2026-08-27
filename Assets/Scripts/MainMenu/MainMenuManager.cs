@@ -160,6 +160,7 @@ namespace ForgeOfMagic.MainMenu
             if (profileButton) profileButton.interactable = loggedIn;
 
             UpdateExitButtonVisibility();   // Exit sadece fullscreen'de (windowed'da OS kapatma düğmesi var; WebGL'de hiç)
+            MaybeRequestRating(loggedIn);   // iOS/Android: 5+ galibiyet + henüz istenmemişse mağaza review istemi (bir kez)
 
             ScheduleMenuReady();   // ilk gerçek ekran (menü) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // menü görününce loop'lu BG müziği (sahne değişince/oyuna girince doğal durur)

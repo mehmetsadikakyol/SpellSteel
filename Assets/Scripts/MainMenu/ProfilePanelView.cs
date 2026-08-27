@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -70,9 +72,15 @@ namespace ForgeOfMagic.MainMenu
         public GameObject  badgeItemPrefab;   // üstünde BadgeItemView olan tek rozet prefab'ı
         public BadgeIcon[] badgeIcons;        // rozet id → görsel + ad + açıklama (bilinen rozetler; sadece kazanılanlar üretilir)
 
-        [Header("Rozet açıklama tooltip'i (hover — paylaşımlı)")]
-        public GameObject      badgeTooltipRoot;   // başta gizli; rozet üzerine gelince açılır
+        [Header("Rozet açıklama tooltip'i (TIKLA-aç — paylaşımlı)")]
+        public GameObject      badgeTooltipRoot;   // başta gizli; rozete tıklayınca açılır
         public TextMeshProUGUI badgeTooltipText;
+        [Tooltip("Tam-ekran şeffaf Image+Button; rozet seçilince aktifleşir, tıklanınca seçimi kapatır (dışarı-tıkla). Rozetlerin ALTINDA render edilmeli.")]
+        public Button          badgeBackdrop;
+        [Tooltip("Seçili rozetin hedef scale'i (1 = %100). Rozetler normalde daha küçükse tıklayınca %100'e büyür.")]
+        public float           selectedScale = 1f;
+        [Tooltip("Scale up/down animasyon süresi (saniye).")]
+        public float           scaleDuration = 0.3f;
 
         [Header("Durum (opsiyonel)")]
         public GameObject loadingRoot;   // fetch sırasında göster
@@ -80,12 +88,16 @@ namespace ForgeOfMagic.MainMenu
 
         string Token => PlayerSession.Instance?.Token;
         bool _busy;
+        BadgeItemView _selectedBadge;
+        Vector3       _selectedOrigScale = Vector3.one;
+        readonly Dictionary<Transform, Coroutine> _scaleCos = new();
 
         void OnEnable()
         {
             if (loadingRoot) loadingRoot.SetActive(true);
             if (contentRoot) contentRoot.SetActive(false);
-            if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
+            CloseBadge();
+            if (badgeBackdrop) { badgeBackdrop.onClick.RemoveListener(CloseBadge); badgeBackdrop.onClick.AddListener(CloseBadge); }
             Fetch();
         }
 
@@ -139,9 +151,8 @@ namespace ForgeOfMagic.MainMenu
         void BuildBadges(string[] earned)
         {
             if (badgeContainer == null || badgeItemPrefab == null || badgeIcons == null) return;
+            CloseBadge();   // yeniden kurulmadan önce seçim/tooltip sıfırla
             for (int i = badgeContainer.childCount - 1; i >= 0; i--) Destroy(badgeContainer.GetChild(i).gameObject);
-
-            if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
             foreach (var b in badgeIcons)
             {
                 if (b == null || !HasBadge(earned, b.id)) continue;
@@ -152,24 +163,60 @@ namespace ForgeOfMagic.MainMenu
                 {
                     item.Set(b.sprite, b.label);
                     item.description = b.description;
-                    item.onHover = ShowBadgeTooltip;
-                    item.onExit  = HideBadgeTooltip;
+                    item.onClick = OnBadgeClicked;
                 }
             }
         }
 
-        // Rozet hover: paylaşımlı tooltip'i o rozetin açıklamasıyla, rozetin konumunda göster.
-        void ShowBadgeTooltip(BadgeItemView item)
+        // Rozete tıkla: aynıysa kapat (toggle); farklıysa öncekini eski scale'e döndür, bunu %100'e büyüt + tooltip aç + backdrop.
+        void OnBadgeClicked(BadgeItemView item)
         {
-            if (badgeTooltipRoot == null || item == null) return;
+            if (item == null) return;
+            if (_selectedBadge == item) { CloseBadge(); return; }
+            if (_selectedBadge != null) AnimateScale(_selectedBadge.transform, _selectedOrigScale);   // öncekini eski scale'e indir
+
+            _selectedBadge     = item;
+            _selectedOrigScale = item.transform.localScale;   // eski scale'i sakla (dönüş için)
+            AnimateScale(item.transform, Vector3.one * selectedScale);   // %100'e büyüt (0.3s)
+
             if (badgeTooltipText) badgeTooltipText.text = Loc.T(item.description);
-            ((RectTransform)badgeTooltipRoot.transform).position = item.transform.position;
-            badgeTooltipRoot.SetActive(true);
+            if (badgeTooltipRoot)
+            {
+                ((RectTransform)badgeTooltipRoot.transform).position = item.transform.position;
+                badgeTooltipRoot.SetActive(true);
+            }
+            if (badgeBackdrop) badgeBackdrop.gameObject.SetActive(true);
         }
 
-        void HideBadgeTooltip()
+        // Seçimi kapat: seçili rozeti eski scale'ine döndür, tooltip + backdrop'u gizle.
+        void CloseBadge()
         {
+            if (_selectedBadge != null) AnimateScale(_selectedBadge.transform, _selectedOrigScale);   // eski scale'e in (0.3s)
+            _selectedBadge = null;
             if (badgeTooltipRoot) badgeTooltipRoot.SetActive(false);
+            if (badgeBackdrop) badgeBackdrop.gameObject.SetActive(false);
+        }
+
+        // Bir transform'u hedef scale'e 0.3s'de yumuşakça götür; aynı transform'un önceki animasyonunu durdur.
+        void AnimateScale(Transform t, Vector3 target)
+        {
+            if (t == null) return;
+            if (_scaleCos.TryGetValue(t, out var co) && co != null) StopCoroutine(co);
+            _scaleCos[t] = StartCoroutine(ScaleTo(t, target));
+        }
+
+        IEnumerator ScaleTo(Transform t, Vector3 target)
+        {
+            Vector3 start = t.localScale;
+            float e = 0f, dur = Mathf.Max(0.01f, scaleDuration);
+            while (e < dur)
+            {
+                if (t == null) yield break;   // rozet yeniden-kurulumda yok edildiyse çık
+                e += Time.unscaledDeltaTime;
+                t.localScale = Vector3.LerpUnclamped(start, target, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(e / dur)));
+                yield return null;
+            }
+            if (t != null) t.localScale = target;
         }
 
         void SetLeague(LeagueSlot slot, ProfileLeague league)
