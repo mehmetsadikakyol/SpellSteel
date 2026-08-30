@@ -13,9 +13,13 @@ namespace ForgeOfMagic.Board
         [Serializable]
         public struct BoardTheme
         {
-            public Sprite     background;   // board arka planı
-            public Sprite     heroFrame;    // hero çerçevesi (aşağıdaki heroFrames Image'lerinin hepsine uygulanır)
-            public GameObject effects;      // bu board'un efekt objesi (scene'de kapalı durur; sadece seçilen aktif olur)
+            public Sprite     background;      // board arka planı
+            public Sprite     heroFrame;       // hero çerçevesi (aşağıdaki heroFrames Image'lerinin hepsine uygulanır)
+            public float      heroFramePosX;   // çerçeve RectTransform anchoredPosition.x
+            public float      heroFramePosY;   // çerçeve RectTransform anchoredPosition.y
+            public float      heroFrameWidth;  // çerçeve genişliği (mevcut anchor'lara göre)
+            public float      heroFrameHeight; // çerçeve yüksekliği
+            public GameObject effects;         // bu board'un efekt objesi (scene'de kapalı durur; sadece seçilen aktif olur)
         }
 
         [Header("Scene targets")]
@@ -37,7 +41,14 @@ namespace ForgeOfMagic.Board
 
             if (heroFrames != null)
                 foreach (var frame in heroFrames)
-                    if (frame != null && theme.heroFrame != null) frame.sprite = theme.heroFrame;
+                {
+                    if (frame == null) continue;
+                    if (theme.heroFrame != null) frame.sprite = theme.heroFrame;
+                    var rt = frame.rectTransform;
+                    rt.anchoredPosition = new Vector2(theme.heroFramePosX, theme.heroFramePosY);
+                    rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, theme.heroFrameWidth);
+                    rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,   theme.heroFrameHeight);
+                }
 
             for (int i = 0; i < boards.Length; i++)
                 if (boards[i].effects != null) boards[i].effects.SetActive(i == id);
