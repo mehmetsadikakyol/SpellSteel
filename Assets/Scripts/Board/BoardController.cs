@@ -115,6 +115,11 @@ namespace ForgeOfMagic.Board
         public GameObject      defeatPanel;
         public GameObject      victoryOpponentLeftInfo;  // victory panelinde "Opponent left" bilgisi (sadece terk durumunda)
 
+        [Header("Connection Lost")]
+        [Tooltip("İnternet kesilince gösterilecek panel (UI'ı SEN kur, KAPALI başlat). OK butonu → OnConnectionLostReturnToMenu")]
+        public GameObject            connectionLostPanel;
+        public TMPro.TextMeshProUGUI connectionLostText;   // opsiyonel — kod localize mesajı yazar
+
         [Header("Game Over — Reward (maç sonu score/gold delta)")]
         public GameObject            victoryRewardGroup; // victory'de score+gold ikon+text container — GUEST'te gizlenir
         public GameObject            defeatRewardGroup;  // defeat'te score ikon+text container — GUEST'te gizlenir
@@ -1469,6 +1474,32 @@ namespace ForgeOfMagic.Board
             SetAnimLocked(false);
             ShowGameOverPanel(isVictory: true, opponentLeft: true);  // StopAll SONRASI panel coroutine'i başlar
         }
+
+        // İnternet kopan oyuncuya gösterilir (NetworkGameManager.OnClose → beklenmeyen kopma). Bu oyuncu maçı kaybetti
+        // (server rakibe galibiyet verdi) ama bağlantısı olmadığı için game_over alamaz → tek sinyal socket kapanması.
+        public void ShowConnectionLost()
+        {
+            if (_gameOverPanelShown) return;   // oyun zaten bitti (victory/defeat gösterildi) → tekrar gösterme
+            _gameOverPanelShown = true;        // input kilitle + IsGameOver true (hover/end-turn kapanır, çift-popup önlenir)
+            if (_bgSource != null) _bgSource.Stop();
+            if (audioSource != null) audioSource.Stop();
+            StopAllCoroutines();
+            _animQueue.Clear();
+            _animProcessor   = null;
+            _attackAnimating = false;
+            _pendingOpponentTurnSnaps.Clear();
+            SetAnimLocked(false);
+            endTurnButton?.SetInteractable(false);
+            SetTurnLocked(true);
+            turnTimer?.HideTimer();
+            if (connectionLostText != null)
+                connectionLostText.text = ForgeOfMagic.Core.Loc.T("Connection lost") + "\n" +
+                                          ForgeOfMagic.Core.Loc.T("The match has been closed.");
+            if (connectionLostPanel != null) connectionLostPanel.SetActive(true);
+        }
+
+        // Connection-lost panelin OK butonuna bağla → menüye dön (kayıp; ödül/lig mantığı yok).
+        public void OnConnectionLostReturnToMenu() => LoadMainMenu();
 
         void ShowGameOverPanel(bool isVictory, bool opponentLeft = false)
         {
