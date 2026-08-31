@@ -110,7 +110,7 @@ namespace ForgeOfMagic.Board
             ApplySacrifice(card.sacrifice);
 
             _originalSiblingIndex = transform.GetSiblingIndex();
-            AnimateScale(Vector3.one);
+            AnimateScale(new Vector3(baseScale, baseScale, 1f));
             cardButton?.onClick.AddListener(OnClicked);
         }
 
@@ -263,8 +263,13 @@ namespace ForgeOfMagic.Board
             BoardController.Instance?.UpdateGlows();
         }
 
+        // Kart sabit-tasarım prefab (160×240) — büyütmek için TÜM kartı orantılı scale ederiz (sizeDelta değil, children
+        // stretch etmez). baseScale = dinlenme ölçeği; hover/select/deselect buna göre döner (1'e değil). HandLayoutController set eder.
+        public float baseScale = 1f;
+
         public void SetScaleImmediate(float s)
         {
+            baseScale      = s;
             _transitioning = false;
             StopAllCoroutines();
             if (_rt != null) _rt.localScale = new Vector3(s, s, 1f);
@@ -309,7 +314,7 @@ namespace ForgeOfMagic.Board
         void DeselectVisual()   // scale-down + orijinal pozisyona dön; ANİMASYON BİTİNCE sibling'i restore et (yerleşene kadar ÜSTTE kalır)
         {
             int restoreIdx = _originalSiblingIndex;
-            AnimateScalePos(Vector3.one, _posStored ? _origAnchoredPos : _rt.anchoredPosition,
+            AnimateScalePos(new Vector3(baseScale, baseScale, 1f), _posStored ? _origAnchoredPos : _rt.anchoredPosition,
                             () => transform.SetSiblingIndex(restoreIdx));
         }
 

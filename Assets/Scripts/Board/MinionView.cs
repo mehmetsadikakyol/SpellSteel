@@ -321,10 +321,11 @@ namespace ForgeOfMagic.Board
 
             var hl    = bc.handLayout;
             float w   = hl != null ? hl.cardWidth  : 180f;
-            float h   = hl != null ? hl.cardHeight : 270f;
             float s   = bc.cardPreviewScale;
             var rt    = _cardPreview.GetComponent<RectTransform>();
-            rt.sizeDelta        = new Vector2(w, h);
+            // sizeDelta'ya DOKUNMA (prefab native kalsın → art/stats yerinde). Aynı görsel boyutu (w*s) localScale ile ver.
+            float native = rt.rect.width;
+            float scale  = native > 0f ? s * w / native : s;
             rt.pivot            = new Vector2(0.5f, 0.5f);
             // MERKEZ anchor → Expand scaler'da canvas genişliği ekran oranına göre değişse bile önizleme
             // board'a göre AYNI yerde kalır. Eskiden sol-kenar anchor'lıydı (0, 0.5) + x=250 → "sol kenardan
@@ -332,7 +333,7 @@ namespace ForgeOfMagic.Board
             rt.anchorMin        = new Vector2(0.5f, 0.5f);
             rt.anchorMax        = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = bc.cardPreviewOffset;
-            rt.localScale       = new Vector3(s, s, 1f);
+            rt.localScale       = new Vector3(scale, scale, 1f);
 
             bc.SetFullScreenDim(0.45f);
         }

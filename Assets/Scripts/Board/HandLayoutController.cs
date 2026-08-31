@@ -10,16 +10,44 @@ namespace ForgeOfMagic.Board
     public class HandLayoutController : MonoBehaviour
     {
         [Header("Layout")]
-        public float cardWidth     = 160f;
-        public float cardHeight    = 240f;
-        public float normalSpacing = 20f;   // az kartta boşluk
-        public float yOffset       = 0f;    // dikey offset (board için kullan)
+        public float cardWidth     = 160f;   // kartın EKRANDAKİ genişliği (spacing + scale bundan türer)
+        public float cardHeight    = 240f;   // kartın ekrandaki yüksekliği (aspect için ~ cardWidth * 1.5 tut)
+        public float normalSpacing = 20f;    // az kartta boşluk
+        public float yOffset       = 0f;     // dikey offset (board için kullan)
+
+        // Kart ölçekleme: CardPrefab sabit-tasarım (kökü 160×240, children kenar-anchor'lı → sizeDelta değişirse KAYAR).
+        // Bu yüzden sizeDelta'ya HİÇ dokunmayız; kartı SADECE localScale ile büyütürüz. Native boyut prefab'dan otomatik
+        // okunur (rt.rect.width). scaleCards=true → localScale = cardWidth / native. Tek ayar: cardWidth/cardHeight.
+        [Header("Card scale")]
+        public bool scaleCards = false;      // el kartları için TRUE (board/opponent için false → klasik davranış)
+
+        // Mobil override: useMobileLayout=TRUE ise iOS/Android'de Awake'te yukarıdaki 4 değer bunlarla değiştirilir
+        // (üstteki Layout değerleri = editor/desktop). Değiştirmek yerine üstüne yazdığımız için tüm okuyucular
+        // (spacing, CardScaleFor, uçuşlar) otomatik mobil değeri kullanır.
+        [Header("Mobile overrides")]
+        public bool  useMobileLayout      = false;
+        public float mobileCardWidth      = 160f;
+        public float mobileCardHeight     = 240f;
+        public float mobileNormalSpacing  = 20f;
+        public float mobileYOffset        = 0f;
 
         RectTransform _rt;
+
+        // Uçuş animasyonları için taban ölçek: kartın kendi native genişliğine göre (sizeDelta'ya dokunmadan).
+        public float CardScaleFor(RectTransform rt)
+            => (scaleCards && rt != null && rt.rect.width > 0f) ? cardWidth / rt.rect.width : 1f;
 
         void Awake()
         {
             _rt = GetComponent<RectTransform>();
+
+            if (useMobileLayout && Application.isMobilePlatform)
+            {
+                cardWidth     = mobileCardWidth;
+                cardHeight    = mobileCardHeight;
+                normalSpacing = mobileNormalSpacing;
+                yOffset       = mobileYOffset;
+            }
         }
 
         public Vector2[] CalculatePositions(int n)
@@ -50,9 +78,21 @@ namespace ForgeOfMagic.Board
                 var rt = cards[i].GetComponent<RectTransform>();
                 if (rt == null) continue;
 
-                rt.sizeDelta        = new Vector2(cardWidth, cardHeight);
+                if (scaleCards)
+                {
+                    // sizeDelta'ya DOKUNMA (prefab native kalsın → children yerinde). Sadece localScale ile büyüt.
+                    float scale = rt.rect.width > 0f ? cardWidth / rt.rect.width : 1f;
+                    var   cv    = cards[i].GetComponent<CardView>();
+                    if (cv != null) cv.SetScaleImmediate(scale);            // baseScale + localScale (hover/select buna döner)
+                    else            rt.localScale = new Vector3(scale, scale, 1f);
+                }
+                else
+                {
+                    rt.sizeDelta  = new Vector2(cardWidth, cardHeight);
+                    rt.localScale = Vector3.one;
+                }
+
                 rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f + yOffset);
-                rt.localScale       = Vector3.one;
 
                 // Sağdaki kart üstte olsun (mana sol üstte okunabilir kalsın)
                 cards[i].transform.SetSiblingIndex(i);

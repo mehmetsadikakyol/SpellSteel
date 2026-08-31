@@ -2302,10 +2302,9 @@ namespace ForgeOfMagic.Board
                 flyView.cardButton?.onClick.RemoveAllListeners();
             }
             var flyRT = flyGO.GetComponent<RectTransform>();
-            if (handLayout != null)
-                flyRT.sizeDelta = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            float flyBase = handLayout != null ? handLayout.CardScaleFor(flyRT) : 1f;   // sizeDelta'ya dokunma → native kalsın
             flyRT.pivot      = new Vector2(0.5f, 0.5f);
-            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
+            flyRT.localScale = new Vector3(1.8f * flyBase, 1.8f * flyBase, 1f);
             flyGO.transform.position = startWorld;
 
             // Kontrol noktası: minyon animasyonuyla birebir aynı formül
@@ -2323,7 +2322,8 @@ namespace ForgeOfMagic.Board
                 flyGO.transform.position = (1 - u) * (1 - u) * startWorld
                                          + 2 * (1 - u) * u * controlPoint
                                          + u * u * targetWorld;
-                flyRT.localScale = new Vector3(Mathf.Lerp(1.8f, 1f, ease), Mathf.Lerp(1.8f, 1f, ease), 1f);
+                float sp = Mathf.Lerp(1.8f, 1f, ease) * flyBase;
+                flyRT.localScale = new Vector3(sp, sp, 1f);
 
                 // El kartlarını kaydır
                 for (int i = 0; i < remainingHand.Count && i < handTargets.Length; i++)
@@ -2628,12 +2628,13 @@ namespace ForgeOfMagic.Board
                 flyView.cardButton?.onClick.RemoveAllListeners();
             }
             var flyRT      = flyGO.GetComponent<RectTransform>();
-            flyRT.sizeDelta = new Vector2(handLayout.cardWidth, handLayout.cardHeight);
+            float flyBase  = handLayout.CardScaleFor(flyRT);   // sizeDelta'ya dokunma → native kalsın
             flyRT.pivot     = new Vector2(0.5f, 0.5f);
-            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
+            flyRT.localScale = new Vector3(1.8f * flyBase, 1.8f * flyBase, 1f);
             flyGO.transform.position = startWorld;
 
-            float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth;
+            // targetScale = board footprint / kartın NATIVE genişliği → uçan kart board minyon boyutuna oturur.
+            float targetScale = playerBoardLayout.cardWidth / handLayout.cardWidth * flyBase;
             Vector3 controlPoint = (startWorld + endWorld) / 2f + Vector3.up * 10f;
 
             float moveDuration = 0.5f;
@@ -2650,7 +2651,7 @@ namespace ForgeOfMagic.Board
                             + u * u * endWorld;
                 flyGO.transform.position = pos;
 
-                float s = Mathf.Lerp(1.8f, targetScale, ease);
+                float s = Mathf.Lerp(1.8f * flyBase, targetScale, ease);
                 flyRT.localScale = new Vector3(s, s, 1f);
 
                 // Board minyonlarını kaydır
@@ -3891,9 +3892,9 @@ namespace ForgeOfMagic.Board
                     frontView.cardButton?.onClick.RemoveAllListeners();
                 }
                 var frontRT       = frontGO.GetComponent<RectTransform>();
-                frontRT.sizeDelta = new Vector2(handW, handH);
+                float flyBase     = handLayout.CardScaleFor(frontRT);   // sizeDelta'ya dokunma → native kalsın (arka yüz düz sprite, dokunma)
                 frontRT.pivot     = new Vector2(0.5f, 0.5f);
-                frontRT.localScale = new Vector3(0f, initScaleY, 1f);
+                frontRT.localScale = new Vector3(0f, initScaleY * flyBase, 1f);
                 frontGO.transform.position = startWorld;
 
                 // ── Phase 1: Desteden → Merkeze (scale up + flip) ──
@@ -3937,7 +3938,7 @@ namespace ForgeOfMagic.Board
                                 flipped = true;
                             }
                             frontGO.transform.position = pos;
-                            frontRT.localScale = new Vector3(Mathf.Lerp(0f, peakScale, (ft - 0.5f) * 2f), scaleY, 1f);
+                            frontRT.localScale = new Vector3(Mathf.Lerp(0f, peakScale, (ft - 0.5f) * 2f) * flyBase, scaleY * flyBase, 1f);
                         }
                     }
                     else
@@ -3954,7 +3955,7 @@ namespace ForgeOfMagic.Board
 
                 if (backGO != null) { Destroy(backGO); backGO = null; }
                 frontGO.transform.position = centerWorld;
-                frontRT.localScale = new Vector3(peakScale, peakScale, 1f);
+                frontRT.localScale = new Vector3(peakScale * flyBase, peakScale * flyBase, 1f);
                 SetFullScreenDim(0.35f);
 
                 // ── Phase 2: Merkezde bekle ───────────────────
@@ -3971,7 +3972,7 @@ namespace ForgeOfMagic.Board
                     float ease = 1f - Mathf.Pow(1f - t, 3f);
 
                     frontGO.transform.position = Vector3.LerpUnclamped(centerWorld, endWorld, ease);
-                    float s = Mathf.Lerp(peakScale, 1f, ease);
+                    float s = Mathf.Lerp(peakScale, 1f, ease) * flyBase;
                     frontRT.localScale = new Vector3(s, s, 1f);
 
                     // Dim fade out
@@ -4226,9 +4227,9 @@ namespace ForgeOfMagic.Board
                 flyView.cardButton?.onClick.RemoveAllListeners();
             }
             var flyRT  = flyGO.GetComponent<RectTransform>();
-            if (hl2 != null) flyRT.sizeDelta = new Vector2(hl2.cardWidth, hl2.cardHeight);
+            float flyBase = hl2 != null ? hl2.CardScaleFor(flyRT) : 1f;   // sizeDelta'ya dokunma → native kalsın
             flyRT.pivot      = new Vector2(0.5f, 0.5f);
-            flyRT.localScale = new Vector3(1.8f, 1.8f, 1f);
+            flyRT.localScale = new Vector3(1.8f * flyBase, 1.8f * flyBase, 1f);
             flyGO.transform.position = startWorld;
 
             Vector3 controlPoint = (startWorld + endWorld) / 2f + Vector3.up * 10f;
@@ -4245,7 +4246,7 @@ namespace ForgeOfMagic.Board
                 flyGO.transform.position = (1 - u) * (1 - u) * startWorld
                                          + 2 * (1 - u) * u * controlPoint
                                          + u * u * endWorld;
-                float s = Mathf.Lerp(1.8f, 1f, ease);
+                float s = Mathf.Lerp(1.8f, 1f, ease) * flyBase;
                 flyRT.localScale = new Vector3(s, s, 1f);
 
                 // Opponent el kartlarını kaydır
