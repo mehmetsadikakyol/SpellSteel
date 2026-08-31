@@ -33,6 +33,7 @@ namespace ForgeOfMagic.Cards
         public string       thumb_image_url;   // küçük görsel (node/liste gibi ufak yerlerde full yerine bunu yükle)
         public string       play_sound;
         public int          art_offset_x;   // board/minion art yatay crop offset (0=merkez, + sağa, - sola)
+        public int          art_offset_y;   // board/minion art dikey crop offset (0=merkez, + yukarı, - aşağı)
         public int          sacrifice;      // tur başında mana için feda değeri (0-4). server resolve eder (0=feda edilemez)
         public List<Ability> special_abilities = new();
 
@@ -108,6 +109,7 @@ namespace ForgeOfMagic.Cards
                 image_url  = image_url,
                 play_sound = play_sound,
                 art_offset_x = art_offset_x,
+                art_offset_y = art_offset_y,
                 sacrifice  = sacrifice,
                 special_abilities = new List<Ability>(special_abilities),
             };

@@ -117,8 +117,8 @@ namespace ForgeOfMagic.Board
             tmp.color = StatColor(current, baseVal);
         }
 
-        // Kare art dikey minion frame'inde sol/sağ kırpılır. Merkez-dışı odaklı kartlar için Card.art_offset_x
-        // ile art yatay kaydırılır. Prefab base pozisyonu BİR KEZ yakalanır → base + offset (birikmeyen, idempotent).
+        // Kare art dikey minion frame'inde sol/sağ kırpılır. Merkez-dışı odaklı kartlar için Card.art_offset_x (yatay)
+        // ve art_offset_y (dikey) ile art kaydırılır. Prefab base pozisyonu BİR KEZ yakalanır → base + offset (birikmeyen, idempotent).
         Vector2 _artBasePos;
         bool    _artBaseCaptured;
 
@@ -127,7 +127,7 @@ namespace ForgeOfMagic.Board
             if (artImage == null || _minion?.Card == null) return;
             var rt = artImage.rectTransform;
             if (!_artBaseCaptured) { _artBasePos = rt.anchoredPosition; _artBaseCaptured = true; }
-            rt.anchoredPosition = _artBasePos + new Vector2(_minion.Card.art_offset_x, 0f);
+            rt.anchoredPosition = _artBasePos + new Vector2(_minion.Card.art_offset_x, _minion.Card.art_offset_y);
         }
 
         public void Setup(BoardMinion minion, bool isOpponent)

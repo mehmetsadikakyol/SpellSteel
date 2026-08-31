@@ -378,6 +378,7 @@ namespace ForgeOfMagic.MainMenu
                 mc.race              = full.race;
                 mc.play_sound        = full.play_sound;
                 mc.art_offset_x      = full.art_offset_x;
+                mc.art_offset_y      = full.art_offset_y;
                 mc.sacrifice         = full.sacrifice;
                 mc.special_abilities = full.special_abilities;
             }
