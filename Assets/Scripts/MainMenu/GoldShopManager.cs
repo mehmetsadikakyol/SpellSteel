@@ -102,7 +102,12 @@ namespace ForgeOfMagic.MainMenu
             if      (SteamMode) LoadSteamPackages(token);
             else if (PlayMode)  LoadPlayPackages(token);
             else if (AppleMode) LoadApplePackages(token);
+#if UNITY_IOS
+            // iOS: Apple IAP yoksa HİÇBİR ŞEY yapma — Paddle (dış web ödemesi) App Store 3.1.1 ihlali. Sessizce çalışma.
+            else { /* no-op: ne Paddle ne log */ }
+#else
             else                LoadPaddlePackages(token);
+#endif
         }
 
         void LoadPaddlePackages(string token)
