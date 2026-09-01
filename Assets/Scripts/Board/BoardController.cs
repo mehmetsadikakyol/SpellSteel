@@ -115,8 +115,13 @@ namespace ForgeOfMagic.Board
         public GameObject      defeatPanel;
         public GameObject      victoryOpponentLeftInfo;  // victory panelinde "Opponent left" bilgisi (sadece terk durumunda)
 
-        [Header("Connection Lost")]
-        [Tooltip("İnternet kesilince gösterilecek panel (UI'ı SEN kur, KAPALI başlat). OK butonu → OnConnectionLostReturnToMenu")]
+        [Header("Connection Problem (reconnect — 12s)")]
+        [Tooltip("Bağlantı sorununda gösterilen MODAL panel (UI'ı SEN kur, KAPALI başlat, TAM-EKRAN → input'u bloklar). İçine Reconnect butonu koy → OnClick: OnReconnectClicked. Maç hâlâ ayakta; 35s'de reconnect olmazsa Connection Lost paneline geçer.")]
+        public GameObject            connectionProblemPanel;
+        public TMPro.TextMeshProUGUI connectionProblemText;   // opsiyonel — kod localize mesajı yazar
+
+        [Header("Connection Lost (final — 35s)")]
+        [Tooltip("Reconnect başarısız olunca gösterilecek panel (UI'ı SEN kur, KAPALI başlat). OK butonu → OnConnectionLostReturnToMenu")]
         public GameObject            connectionLostPanel;
         public TMPro.TextMeshProUGUI connectionLostText;   // opsiyonel — kod localize mesajı yazar
 
@@ -1477,8 +1482,28 @@ namespace ForgeOfMagic.Board
 
         // İnternet kopan oyuncuya gösterilir (NetworkGameManager.OnClose → beklenmeyen kopma). Bu oyuncu maçı kaybetti
         // (server rakibe galibiyet verdi) ama bağlantısı olmadığı için game_over alamaz → tek sinyal socket kapanması.
+        // 12s (2 heartbeat) bağlantı sorunu — maç HÂLÂ ayakta (server 35s grace). Modal panel input'u bloklar; Reconnect
+        // butonu NetworkGameManager.Reconnect'i çağırır (arka planda otomatik de denenir). 35s'de olmazsa ShowConnectionLost.
+        public void ShowConnectionProblem()
+        {
+            if (_gameOverPanelShown) return;   // maç zaten bitti → gösterme
+            if (connectionProblemText != null)
+                connectionProblemText.text = ForgeOfMagic.Core.Loc.T("Connection problem") + "\n" +
+                                             ForgeOfMagic.Core.Loc.T("Trying to reconnect...");
+            if (connectionProblemPanel != null) connectionProblemPanel.SetActive(true);
+        }
+
+        public void HideConnectionProblem()
+        {
+            if (connectionProblemPanel != null) connectionProblemPanel.SetActive(false);
+        }
+
+        // Reconnect butonuna bağla → yeniden bağlanmayı elle tetikle (arka plan denemesi zaten sürüyor).
+        public void OnReconnectClicked() => ForgeOfMagic.Network.NetworkGameManager.Instance?.Reconnect();
+
         public void ShowConnectionLost()
         {
+            if (connectionProblemPanel != null) connectionProblemPanel.SetActive(false);   // varsa sorun panelini kapat
             if (_gameOverPanelShown) return;   // oyun zaten bitti (victory/defeat gösterildi) → tekrar gösterme
             _gameOverPanelShown = true;        // input kilitle + IsGameOver true (hover/end-turn kapanır, çift-popup önlenir)
             if (_bgSource != null) _bgSource.Stop();
