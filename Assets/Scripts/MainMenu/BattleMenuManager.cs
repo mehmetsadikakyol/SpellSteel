@@ -30,7 +30,8 @@ namespace ForgeOfMagic.MainMenu
         public Button backButton;    // "back to main menu" — Start'ta gizlenir; cancel'da geri gelir
 
         [Header("Deck Slot (multi-deck 1-3)")]
-        [Tooltip("Irk seçildikten sonra hangi desteyle oynanacağı. OnClick: OnDeck1Clicked / OnDeck2Clicked / OnDeck3Clicked. Battle'da varsayılan slot 1 seçili gelir.")]
+        [Tooltip("Irk seçildikten sonra hangi desteyle oynanacağı. OnClick: OnDeck1Clicked / OnDeck2Clicked / OnDeck3Clicked. Battle'da varsayılan slot 1 seçili gelir. Play'e basınca disabled + alpha 128 (Sprite Swap için elle).")]
+        public GameObject deckSlotView;   // opsiyonel container — ırk seçilince görünür (battle'da ırk hep seçili → hep görünür)
         public Button deck1Button;
         public Button deck2Button;
         public Button deck3Button;
@@ -101,9 +102,18 @@ namespace ForgeOfMagic.MainMenu
             if (towerButton)   towerButton.interactable   = on;
             if (natureButton)  natureButton.interactable  = on;
             if (infernoButton) infernoButton.interactable = on;
-            if (deck1Button)   deck1Button.interactable   = on;
-            if (deck2Button)   deck2Button.interactable   = on;
-            if (deck3Button)   deck3Button.interactable   = on;
+            // Slot butonları Sprite Swap transition kullanıyor → disabled'da alpha DÜŞMEZ (race butonları Color Tint ile 128).
+            // Aynı görünüm için image alpha'yı elle ayarla: aktif 255, pasif 128.
+            SetSlotButtonEnabled(deck1Button, on);
+            SetSlotButtonEnabled(deck2Button, on);
+            SetSlotButtonEnabled(deck3Button, on);
+        }
+
+        static void SetSlotButtonEnabled(Button b, bool on)
+        {
+            if (b == null) return;
+            b.interactable = on;
+            if (b.image != null) { var c = b.image.color; c.a = on ? 1f : 128f / 255f; b.image.color = c; }
         }
 
         // ── Race Seçimi ───────────────────────────────────
@@ -132,6 +142,7 @@ namespace ForgeOfMagic.MainMenu
             _selectedRace = race;
             UpdateRaceSabers();
             ShowHero(race);
+            if (deckSlotView) deckSlotView.SetActive(true);   // ırk seçilince slot butonları görünür
             if (playVoice) PlayRaceVoice(race);
         }
 
