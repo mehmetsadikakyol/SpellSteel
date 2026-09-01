@@ -215,7 +215,7 @@ namespace ForgeOfMagic.MainMenu
                 btn.onClick.RemoveAllListeners();
                 if (deck != null)
                 {
-                    btn.interactable = true;
+                    SetSlotButtonEnabled(btn, true);
                     if (lbl) lbl.text = $"{deck.card_count}/30";
                     var captured = deck;
                     btn.onClick.AddListener(() =>
@@ -223,13 +223,13 @@ namespace ForgeOfMagic.MainMenu
                         UISoundManager.Instance?.PlayClick();
                         SetSlotSaber(captured.slot);              // seçili slotta saber (race seçimindeki gibi)
                         SetRaceButtonsInteractable(false);        // artık race değiştirilemez
-                        SetSlotButtonsInteractable(false);        // slotlar da kilitli (seçili saber kalır)
+                        SetSlotButtonsInteractable(false);        // slotlar da kilitli (seçili saber kalır, alpha 128)
                         OpenEditor(captured);
                     });
                 }
                 else
                 {
-                    btn.interactable = false;
+                    SetSlotButtonEnabled(btn, false);
                     if (lbl) lbl.text = "-";
                 }
             }
@@ -240,7 +240,16 @@ namespace ForgeOfMagic.MainMenu
         void SetSlotButtonsInteractable(bool on)
         {
             if (deckSlotButtons == null) return;
-            foreach (var b in deckSlotButtons) if (b != null) b.interactable = on;
+            foreach (var b in deckSlotButtons) SetSlotButtonEnabled(b, on);
+        }
+
+        // Slot butonları Sprite Swap transition kullanıyor → disabled'da alpha DÜŞMEZ (race butonları Color Tint ile 128).
+        // Aynı görünüm için image alpha'yı elle ayarla: aktif 255, pasif 128. Tüm slot enable/disable buradan geçer.
+        static void SetSlotButtonEnabled(Button b, bool on)
+        {
+            if (b == null) return;
+            b.interactable = on;
+            if (b.image != null) { var c = b.image.color; c.a = on ? 1f : 128f / 255f; b.image.color = c; }
         }
 
         // Seçili slot → saber açık, diğerleri kapalı (0 → hepsi kapalı). Race saberiyle aynı desen.
