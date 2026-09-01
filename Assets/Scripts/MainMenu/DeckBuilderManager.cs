@@ -32,11 +32,10 @@ namespace ForgeOfMagic.MainMenu
         public RaceDeckButton[] raceButtons;    // her ırk için bir buton
 
         [Header("Slot seçimi (multi-deck: race → 1/2/3 → editör). Varsayılan YOK, kullanıcı numara seçer.")]
-        [Tooltip("Irk seçilince açılan slot paneli. 3 buton (index 0→slot1, 1→slot2, 2→slot3). Back → OnSlotPickerBack.")]
-        public GameObject        deckSlotView;
-        public Button[]          deckSlotButtons;   // 3 buton: [0]=Deck 1, [1]=Deck 2, [2]=Deck 3
-        public TextMeshProUGUI[] deckSlotLabels;    // opsiyonel: her slotun "30/30"si (paralel dizi)
-        public Button            deckSlotBackButton; // slot seçiminden ırk listesine dön
+        [Tooltip("Irk seçilince görünen slot butonları. 3 buton (index 0→slot1, 1→slot2, 2→slot3). Race hâlâ aktif → değiştirilebilir; slot seçilince ikisi de kilitlenir + seçili slotta saber.")]
+        public GameObject        deckSlotView;       // opsiyonel container (slot butonlarını grupluyorsa); yoksa butonlar hep sahnede
+        public Button[]          deckSlotButtons;    // 3 buton: [0]=Deck 1, [1]=Deck 2, [2]=Deck 3
+        public TextMeshProUGUI[] deckSlotLabels;     // opsiyonel: her slotun "30/30"si (paralel dizi)
 
         Dictionary<string, List<DeckSummary>> _decksByRace = new Dictionary<string, List<DeckSummary>>();
 
@@ -155,8 +154,6 @@ namespace ForgeOfMagic.MainMenu
                 }
                 foreach (var lst in _decksByRace.Values) lst.Sort((a, b) => a.slot.CompareTo(b.slot));
 
-                if (deckSlotBackButton) { deckSlotBackButton.onClick.RemoveAllListeners(); deckSlotBackButton.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); OnSlotPickerBack(); }); }
-
                 if (raceButtons == null) return;
                 foreach (var rb in raceButtons)
                 {
@@ -197,11 +194,17 @@ namespace ForgeOfMagic.MainMenu
         }
 
         // ── Slot seçimi (race → 1/2/3) ────────────────
-        // Irk seçilince 3 slot butonunu o ırkın desteleriyle bağlar. Varsayılan seçim YOK — kullanıcı numara seçer.
+        // Irk seçilince: slot butonları görünür + o ırkın desteleriyle bağlanır, hero portresi/frame gösterilir ve
+        // ırk sesi çalar. Race butonları AKTİF kalır → başka ırka geçilebilir (slot butonları + hero güncellenir).
+        // Slot seçilince ikisi de kilitlenir + seçili slotta saber. Varsayılan slot seçimi YOK.
         void ShowSlotPicker(string race)
         {
             if (!_decksByRace.TryGetValue(race, out var decksForRace)) return;
             if (deckSlotView) deckSlotView.SetActive(true);
+            ShowHero(race);        // hero portresi + frame — slot beklemeden ırk seçiminde
+            PlayRaceVoice(race);   // ırk sesi — ırk seçiminde (her ırk değişiminde yeniden)
+            SetSlotSaber(0);       // henüz slot seçilmedi → tüm slot saberleri kapalı
+
             for (int i = 0; i < 3; i++)
             {
                 var btn = (deckSlotButtons != null && i < deckSlotButtons.Length) ? deckSlotButtons[i] : null;
@@ -215,7 +218,14 @@ namespace ForgeOfMagic.MainMenu
                     btn.interactable = true;
                     if (lbl) lbl.text = $"{deck.card_count}/30";
                     var captured = deck;
-                    btn.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); HideSlotPicker(); OpenEditor(captured); });
+                    btn.onClick.AddListener(() =>
+                    {
+                        UISoundManager.Instance?.PlayClick();
+                        SetSlotSaber(captured.slot);              // seçili slotta saber (race seçimindeki gibi)
+                        SetRaceButtonsInteractable(false);        // artık race değiştirilemez
+                        SetSlotButtonsInteractable(false);        // slotlar da kilitli (seçili saber kalır)
+                        OpenEditor(captured);
+                    });
                 }
                 else
                 {
@@ -225,21 +235,34 @@ namespace ForgeOfMagic.MainMenu
             }
         }
 
-        void HideSlotPicker() { if (deckSlotView) deckSlotView.SetActive(false); }
+        void HideSlotPicker() { if (deckSlotView) deckSlotView.SetActive(false); SetSlotSaber(0); }
 
-        // Slot seçici "back" → ırk listesine dön (seçili saberi de kapat).
-        public void OnSlotPickerBack() { HideSlotPicker(); SelectRaceSaber(null); }
+        void SetSlotButtonsInteractable(bool on)
+        {
+            if (deckSlotButtons == null) return;
+            foreach (var b in deckSlotButtons) if (b != null) b.interactable = on;
+        }
+
+        // Seçili slot → saber açık, diğerleri kapalı (0 → hepsi kapalı). Race saberiyle aynı desen.
+        void SetSlotSaber(int selectedSlot)
+        {
+            if (deckSlotButtons == null) return;
+            for (int i = 0; i < deckSlotButtons.Length; i++)
+            {
+                if (deckSlotButtons[i] == null) continue;
+                var saber = deckSlotButtons[i].GetComponentInChildren<SaberSimpleController>(true);
+                if (saber) saber.SetActive(i + 1 == selectedSlot);
+            }
+        }
 
         // ── Editör ────────────────────────────────────
         void OpenEditor(DeckSummary d)
         {
             _selected = d;
-            // Race butonları KAYBOLMASIN — liste görünür kalır, sadece butonlar disabled (seçili saber açık kalır).
+            // Race + slot butonları kilitli (slot onClick'te set edildi). Liste/slot görünür kalır (seçili saberler açık).
             SetRaceButtonsInteractable(false);
             if (deckEditorView) deckEditorView.SetActive(true);
-            // Seçilen ırkın hero portresini + frame'ini göster + sesini çal (local sprite/klip — battle menü gibi).
-            ShowHero(d.race);
-            PlayRaceVoice(d.race);
+            ShowHero(d.race);   // hero zaten ırk seçiminde gösterildi; idempotent (ses TEKRAR ÇALMAZ — sadece görsel)
             SetError("");
             LoadEditorData();   // deste + koleksiyon SADECE burada bir kez çekilir
         }
