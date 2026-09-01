@@ -29,6 +29,12 @@ namespace ForgeOfMagic.MainMenu
         public Button startButton;   // Start'a basınca gizlenir; cancel'da geri gelir
         public Button backButton;    // "back to main menu" — Start'ta gizlenir; cancel'da geri gelir
 
+        [Header("Deck Slot (multi-deck 1-3)")]
+        [Tooltip("Irk seçildikten sonra hangi desteyle oynanacağı. OnClick: OnDeck1Clicked / OnDeck2Clicked / OnDeck3Clicked. Battle'da varsayılan slot 1 seçili gelir.")]
+        public Button deck1Button;
+        public Button deck2Button;
+        public Button deck3Button;
+
         [Header("Selected Race Hero (opsiyonel)")]
         public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
         public Image heroFrameImage;     // portrenin frame'i — portreyle birlikte görünür/gizlenir
@@ -59,6 +65,7 @@ namespace ForgeOfMagic.MainMenu
 
         // static → menüden çıkıp tekrar girince son seçili ırk KORUNUR (ilk açılışta "human").
         static string _selectedRace = "human";
+        int _selectedDeckSlot = 1;   // battle'da her açılışta varsayılan slot 1 (kullanıcı istеrse 2/3 seçer)
 
         void OnEnable()
         {
@@ -66,6 +73,7 @@ namespace ForgeOfMagic.MainMenu
             // Son seçili ırkı geri getir. Menü açılışında ses ÇALMA (playVoice=false) — sadece kullanıcı
             // ırk butonuna basınca çalsın. Böylece görsel seçim ile ses her zaman AYNI ırkta olur.
             SelectRace(_selectedRace, false);
+            SelectDeckSlot(1);   // varsayılan: 1. deste seçili gelir
         }
 
         void OnDisable()
@@ -93,6 +101,9 @@ namespace ForgeOfMagic.MainMenu
             if (towerButton)   towerButton.interactable   = on;
             if (natureButton)  natureButton.interactable  = on;
             if (infernoButton) infernoButton.interactable = on;
+            if (deck1Button)   deck1Button.interactable   = on;
+            if (deck2Button)   deck2Button.interactable   = on;
+            if (deck3Button)   deck3Button.interactable   = on;
         }
 
         // ── Race Seçimi ───────────────────────────────────
@@ -103,6 +114,18 @@ namespace ForgeOfMagic.MainMenu
         public void OnTowerClicked()   => SelectRace("tower");
         public void OnNatureClicked()  => SelectRace("nature");
         public void OnInfernoClicked() => SelectRace("inferno");
+
+        public void OnDeck1Clicked()   => SelectDeckSlot(1);
+        public void OnDeck2Clicked()   => SelectDeckSlot(2);
+        public void OnDeck3Clicked()   => SelectDeckSlot(3);
+
+        void SelectDeckSlot(int slot)
+        {
+            _selectedDeckSlot = (slot >= 1 && slot <= 3) ? slot : 1;
+            SetButtonSaber(deck1Button, _selectedDeckSlot == 1);
+            SetButtonSaber(deck2Button, _selectedDeckSlot == 2);
+            SetButtonSaber(deck3Button, _selectedDeckSlot == 3);
+        }
 
         void SelectRace(string race, bool playVoice = true)
         {
@@ -195,7 +218,7 @@ namespace ForgeOfMagic.MainMenu
             {
                 nwm.OnStatusChanged += OnNetworkStatus;
                 nwm.OnWaitTick      += OnWaitTick;
-                nwm.Connect(heroId, _selectedRace, cpuDelay);
+                nwm.Connect(heroId, _selectedRace, cpuDelay, _selectedDeckSlot);
                 if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Finding opponent...");
                 StopCountdown();
                 _countdownCo = StartCoroutine(DisplayCountdown());   // ekranda sabit 45'ten geri sayım (0'da durur)

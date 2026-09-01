@@ -31,6 +31,15 @@ namespace ForgeOfMagic.MainMenu
         [Header("Deste listesi — 6 SABİT ırk butonu (scroll YOK; battle menü gibi)")]
         public RaceDeckButton[] raceButtons;    // her ırk için bir buton
 
+        [Header("Slot seçimi (multi-deck: race → 1/2/3 → editör). Varsayılan YOK, kullanıcı numara seçer.")]
+        [Tooltip("Irk seçilince açılan slot paneli. 3 buton (index 0→slot1, 1→slot2, 2→slot3). Back → OnSlotPickerBack.")]
+        public GameObject        deckSlotView;
+        public Button[]          deckSlotButtons;   // 3 buton: [0]=Deck 1, [1]=Deck 2, [2]=Deck 3
+        public TextMeshProUGUI[] deckSlotLabels;    // opsiyonel: her slotun "30/30"si (paralel dizi)
+        public Button            deckSlotBackButton; // slot seçiminden ırk listesine dön
+
+        Dictionary<string, List<DeckSummary>> _decksByRace = new Dictionary<string, List<DeckSummary>>();
+
         [Header("Editör")]
         public TextMeshProUGUI titleText;        // "Human Starter — 30/30 ★"
         public TextMeshProUGUI errorText;        // validasyon/hata mesajı
@@ -137,22 +146,29 @@ namespace ForgeOfMagic.MainMenu
             ApiClient.Instance.GetDecks(token, decks =>
             {
                 Debug.Log($"[DeckBuilder] GetDecks OK — {decks.Count} deste geldi");
-                // race → deste eşlemesi; 6 sabit butonu buna göre bağla.
-                var byRace = new Dictionary<string, DeckSummary>();
-                foreach (var d in decks) byRace[d.race] = d;
+                // Multi-deck: race → deste LİSTESİ (slot'a göre sıralı). Irk butonu → slot seçici.
+                _decksByRace = new Dictionary<string, List<DeckSummary>>();
+                foreach (var d in decks)
+                {
+                    if (!_decksByRace.TryGetValue(d.race, out var lst)) { lst = new List<DeckSummary>(); _decksByRace[d.race] = lst; }
+                    lst.Add(d);
+                }
+                foreach (var lst in _decksByRace.Values) lst.Sort((a, b) => a.slot.CompareTo(b.slot));
+
+                if (deckSlotBackButton) { deckSlotBackButton.onClick.RemoveAllListeners(); deckSlotBackButton.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); OnSlotPickerBack(); }); }
 
                 if (raceButtons == null) return;
                 foreach (var rb in raceButtons)
                 {
                     if (rb == null || rb.button == null) continue;
                     rb.button.onClick.RemoveAllListeners();
-                    if (byRace.TryGetValue(rb.race, out var deck) && deck != null)
+                    if (_decksByRace.TryGetValue(rb.race, out var decksForRace) && decksForRace.Count > 0)
                     {
                         rb.button.interactable = true;
-                        if (rb.label)       rb.label.text = $"{deck.card_count}/30";
-                        if (rb.activeBadge) rb.activeBadge.SetActive(deck.is_active);
-                        var captured = deck;                       // closure için kopya
-                        rb.button.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); SelectRaceSaber(captured.race); OpenEditor(captured); });
+                        if (rb.label)       rb.label.text = "";     // artık slot seçicide gösterilecek (ırk-üstü tek sayı anlamsız)
+                        if (rb.activeBadge) rb.activeBadge.SetActive(false);
+                        var capturedRace = rb.race;                 // closure için kopya
+                        rb.button.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); SelectRaceSaber(capturedRace); ShowSlotPicker(capturedRace); });
                     }
                     else
                     {
@@ -163,6 +179,7 @@ namespace ForgeOfMagic.MainMenu
                     }
                 }
                 SelectRaceSaber(null);   // liste açılışında hiçbiri seçili değil → tüm saberler kapalı
+                HideSlotPicker();
             }, err => { SetError("Failed to load decks: " + err); Debug.LogWarning("[DeckBuilder] GetDecks HATA: " + err); });
         }
 
@@ -178,6 +195,40 @@ namespace ForgeOfMagic.MainMenu
                 if (saber) saber.SetActive(rb.race == race);
             }
         }
+
+        // ── Slot seçimi (race → 1/2/3) ────────────────
+        // Irk seçilince 3 slot butonunu o ırkın desteleriyle bağlar. Varsayılan seçim YOK — kullanıcı numara seçer.
+        void ShowSlotPicker(string race)
+        {
+            if (!_decksByRace.TryGetValue(race, out var decksForRace)) return;
+            if (deckSlotView) deckSlotView.SetActive(true);
+            for (int i = 0; i < 3; i++)
+            {
+                var btn = (deckSlotButtons != null && i < deckSlotButtons.Length) ? deckSlotButtons[i] : null;
+                var lbl = (deckSlotLabels  != null && i < deckSlotLabels.Length)  ? deckSlotLabels[i]  : null;
+                if (btn == null) continue;
+                int slot = i + 1;
+                var deck = decksForRace.Find(d => d.slot == slot);
+                btn.onClick.RemoveAllListeners();
+                if (deck != null)
+                {
+                    btn.interactable = true;
+                    if (lbl) lbl.text = $"{deck.card_count}/30";
+                    var captured = deck;
+                    btn.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); HideSlotPicker(); OpenEditor(captured); });
+                }
+                else
+                {
+                    btn.interactable = false;
+                    if (lbl) lbl.text = "-";
+                }
+            }
+        }
+
+        void HideSlotPicker() { if (deckSlotView) deckSlotView.SetActive(false); }
+
+        // Slot seçici "back" → ırk listesine dön (seçili saberi de kapat).
+        public void OnSlotPickerBack() { HideSlotPicker(); SelectRaceSaber(null); }
 
         // ── Editör ────────────────────────────────────
         void OpenEditor(DeckSummary d)
