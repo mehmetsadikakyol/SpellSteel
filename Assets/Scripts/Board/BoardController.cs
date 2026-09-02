@@ -200,6 +200,10 @@ namespace ForgeOfMagic.Board
         // (badge'leri CastPlayerSpell gösterip SONRA board'u kendi yeniler; anim-önce-stat). Minyon oynamadaki
         // _pendingPlayAnimation ile aynı deferral mantığı — spell'de eksikti, buff badge'i erken siliniyordu.
         bool      _pendingSpellAnimation  = false;
+        // Büyü sonucu snapshot'ı: ana Refresh (playingSpellAnim=true) tanıdığı anda YAKALANIR; CastPlayerSpell bunu
+        // render eder. Global CurrentSnapshot yerine bunu kullanmak, büyü animasyonu sürerken gelen CPU-turn snapshot'ının
+        // (IsOpponentAction=true) büyü board sonucunu (ölümler/stat) EZMESİNİ önler (ölümler eskiden CPU turnuna kayıyordu).
+        GameSnapshot _spellResultSnap;
         // Player hero power deferral: damage hero power'da badge → 0.5s → ölüm/HP (anim-önce-stat);
         // buff hero power'da refresh → diff badge. armor/heal/summon/hero-damage instant kalır.
         bool      _pendingHeroPowerAnim   = false;
@@ -2117,6 +2121,7 @@ namespace ForgeOfMagic.Board
             // zaten opponentAnimBusy ile erteleniyor; player board (buff hedefi) burada kilitlenmezse erken silinirdi.
             bool playingSpellAnim  = _pendingSpellAnimation;
             _pendingSpellAnimation = false;
+            if (playingSpellAnim) _spellResultSnap = snap;   // büyünün KENDİ sonucu → CastPlayerSpell bunu render eder
 
             // Turn-handoff (oyuncu tur-başı: active=player, opponent event yok) ama anim kuyruğu DOLU
             // (CPU step'leri / önceki opponent aksiyonları hâlâ oynuyor) → çekme + board refresh + kilit-açma +
@@ -2421,7 +2426,10 @@ namespace ForgeOfMagic.Board
             // onları erken koyarsak, animasyon tekrar koyar → DUPLİKE minyon / bozuk state olur
             // (audit trail ile doğrulandı). O durumda board'a HİÇ dokunma; sahibi opponent-tur
             // animasyonudur. Büyünün kendi sonucu zaten kendi snapshot'ının Refresh'inde işlendi.
-            var spellSnap = GameManager.Instance?.CurrentSnapshot;
+            // Global CurrentSnapshot yerine büyünün YAKALANMIŞ sonucunu kullan (varsa) → CPU-turn snapshot'ı ezse bile
+            // büyünün board sonucu (ölümler/stat) doğru render edilir. Yoksa (yakalanamadıysa) eskisi gibi global'e düş.
+            var spellSnap = _spellResultSnap ?? GameManager.Instance?.CurrentSnapshot;
+            _spellResultSnap = null;   // tüket
             if (spellSnap != null && !spellSnap.IsOpponentAction)
             {
                 // Dirge hasar badge'leri — büyü bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.

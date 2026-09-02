@@ -714,17 +714,10 @@ namespace ForgeOfMagic.Board
             trt.offsetMin     = new Vector2(4f, 0f);
             trt.offsetMax     = new Vector2(-4f, 0f);
 
-            // Hover eventleri
-            var trigger    = iconGO.AddComponent<EventTrigger>();
-            var captured   = tipGO;
-
-            var onEnter    = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-            onEnter.callback.AddListener(_ => captured.SetActive(true));
-            trigger.triggers.Add(onEnter);
-
-            var onExit     = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-            onExit.callback.AddListener(_ => captured.SetActive(false));
-            trigger.triggers.Add(onExit);
+            // Hover: PointerEnter'da aç, kapatmayı imleç-poll ile yap (kırılgan PointerExit'e güvenme — rakip minyonlarda
+            // imleç ikondayken bile tetiklenip tooltip'i 1 frame'de kapatıyordu). Bkz. TooltipHover.
+            var hover     = iconGO.AddComponent<TooltipHover>();
+            hover.tooltip = tipGO;
         }
 
         public void SetAttackTarget(bool isTarget)
