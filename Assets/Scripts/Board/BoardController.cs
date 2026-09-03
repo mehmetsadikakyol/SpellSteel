@@ -41,6 +41,12 @@ namespace ForgeOfMagic.Board
         [Header("HUD")]
         public EndTurnButtonView    endTurnButton;
 
+        [Header("Auto End Turn")]
+        // Oyuncu bir hamle yaptıktan SONRA hamlesi kalmayınca End Turn'ün sağında beliren scale-down 3,2,1,0 sayacı.
+        // Turn başına 1 kez; board'a herhangi bir dokunuş kalıcı iptal eder. Inspector'da bağla (boş → sadece oto-geçiş, görsel yok).
+        public TextMeshProUGUI      autoEndCountdownText;
+        public AudioClip            autoEndTickClip;   // her sayımda tick sesi
+
         [Header("Center Toast")]
         // Ekran ortasında geçici hata mesajı (Not enough mana / Board is full). Inspector'da bağla (boş → sadece ses).
         public TextMeshProUGUI      centerToastText;
@@ -220,6 +226,13 @@ namespace ForgeOfMagic.Board
         readonly List<GameSnapshot> _pendingOpponentTurnSnaps = new List<GameSnapshot>();
         bool          _pendingEndTurn         = false;   // End Turn animasyon sürerken basıldı → güvenli olunca Update gönderir
         int           _pendingEndTurnTurn     = -1;      // ertelenen End Turn hangi tur için (tur değişirse iptal → sonraki turu bitirmesin)
+
+        // ── Auto End Turn (idle sayacı) ──
+        bool          _movedThisTurn          = false;   // bu turn en az bir hamle (kart/saldırı/hero-power/sacrifice) yapıldı mı
+        bool          _autoEndArmed           = false;   // sayaç bu turn kuruldu mu (tek-seferlik; cancel sonrası re-arm yok)
+        bool          _nothingLeftToPlay      = false;   // UpdateGlows'un son değeri (sayaç coroutine'i tekrar-kontrol eder)
+        int           _autoEndTurn            = -1;       // auto-state hangi tura ait (tur değişince sıfırla)
+        Coroutine     _autoEndCo              = null;
 #if UNITY_EDITOR
         float         _lastLockDiagAt         = -1f;     // teşhis logu throttle (reconnect stuck-turn kök-sebep avı)
         string        _runningAnimName        = "-";     // o an DrainAnimQueue'da işlenen kuyruk animasyonu (stuck tespiti)
@@ -724,6 +737,7 @@ namespace ForgeOfMagic.Board
         {
             SetMutCtx("PlayerAttackAnim");
             _attackAnimating = true;
+            _movedThisTurn   = true;   // saldırı = hamle (auto-end-turn arm koşulu)
             SetAnimLocked(true);
 
             if (audioSource != null && minionAttackClip != null)
@@ -1237,6 +1251,9 @@ namespace ForgeOfMagic.Board
             // Güvenlik: gönderilen aksiyona snapshot gelmediyse (server sessiz-red) in-flight flag'ini zaman aşımıyla temizle → input takılmasın.
             GameManager.Instance?.ClearStaleActionInFlight();
 
+            // Auto-end-turn sayacı çalışırken herhangi bir tıklama/dokunuş → KALICI iptal (re-arm yok; oyuncu bir şey yapmak istedi).
+            if (_autoEndCo != null && Input.GetMouseButtonDown(0)) CancelAutoEndTurn();
+
 #if UNITY_EDITOR
             // TEŞHİS (reconnect stuck-turn kök-sebep avı — SADECE editor, watchdog DEĞİL, hiçbir şeyi düzeltmez):
             // snapshot "benim aktif turum" diyor ama End Turn yapılamıyor → hangi flag asılı, saniyede bir dök.
@@ -1578,6 +1595,7 @@ namespace ForgeOfMagic.Board
             _pendingSacrificeAnimation = false;
             _spellResultSnap           = null;
             SetAnimLocked(false);
+            CancelAutoEndTurn();       // StopAllCoroutines sayacı öldürdü → ref/text'i temizle
             _reconnectResync = true;   // sıradaki Refresh: _prevTurn=snap.Turn → isNewTurn=false (draw/opp-anim tetikleme yok)
         }
 
@@ -1868,6 +1886,73 @@ namespace ForgeOfMagic.Board
             bool canUseHeroPower   = isPlayerTurn && (GameManager.Instance?.CanUseHeroPower() == true);
             bool nothingLeftToPlay = isPlayerTurn && !anyPlayableCard && !anyAttackableMinion && !canUseHeroPower;
             endTurnButton?.UpdateSaber(nothingLeftToPlay);
+
+            // ── Auto End Turn (idle sayacı) ──
+            _nothingLeftToPlay = nothingLeftToPlay;
+            var autoSnap = GameManager.Instance?.CurrentSnapshot;
+            int autoTurn = autoSnap?.Turn ?? -1;
+            bool autoPlayerTurn = autoSnap?.Active == "player" && autoSnap?.Status == "active";
+            // Yeni tur → hamle/arm bayraklarını sıfırla (tekrar kurulabilir). Rakip turu / tur değişimi → çalışan sayacı iptal.
+            if (autoTurn != _autoEndTurn) { _autoEndTurn = autoTurn; _movedThisTurn = false; _autoEndArmed = false; CancelAutoEndTurn(); }
+            else if (!autoPlayerTurn) CancelAutoEndTurn();
+            // Kur: hamle yapıldı + hamle kalmadı + henüz kurulmadı → tek-seferlik geri sayım.
+            if (nothingLeftToPlay && _movedThisTurn && !_autoEndArmed && !_gameOverPanelShown)
+            {
+                _autoEndArmed = true;
+                _autoEndCo = StartCoroutine(AutoEndTurnCountdown());
+            }
+        }
+
+        // Board'a herhangi bir dokunuş sayacı KALICI iptal eder (bu turn re-arm yok). Update'ten çağrılır.
+        void CancelAutoEndTurn()
+        {
+            if (_autoEndCo != null) { StopCoroutine(_autoEndCo); _autoEndCo = null; }
+            if (autoEndCountdownText != null) autoEndCountdownText.gameObject.SetActive(false);
+        }
+
+        // 3→2→1→0, her adımda tick + scale-punch; 0'da otomatik end turn. Cancel Update'te tap ile.
+        IEnumerator AutoEndTurnCountdown()
+        {
+            for (int n = 3; n >= 0; n--)
+            {
+                if (!_nothingLeftToPlay || _gameOverPanelShown
+                    || GameManager.Instance?.CurrentSnapshot?.Active != "player")
+                { CancelAutoEndTurn(); yield break; }
+
+                if (autoEndCountdownText != null)
+                {
+                    autoEndCountdownText.gameObject.SetActive(true);
+                    autoEndCountdownText.text = n.ToString();
+                    StartCoroutine(PunchScale(autoEndCountdownText.transform));
+                }
+                if (audioSource != null && autoEndTickClip != null) audioSource.PlayOneShot(autoEndTickClip);
+
+                if (n == 0) break;
+                yield return new WaitForSeconds(1f);
+            }
+
+            yield return new WaitForSeconds(0.15f);   // "0" görünsün
+            if (autoEndCountdownText != null) autoEndCountdownText.gameObject.SetActive(false);
+            _autoEndCo = null;
+
+            // Otomatik end turn — buton tıklamasıyla AYNI güvenli yol.
+            if (CanEndTurnNow()) DoEndTurn();
+            else { _pendingEndTurn = true; _pendingEndTurnTurn = GameManager.Instance?.CurrentSnapshot?.Turn ?? -1; }
+        }
+
+        // Sayı "bam" ile belirsin: 2×'ten 1×'e hızlı scale-down.
+        IEnumerator PunchScale(Transform t)
+        {
+            if (t == null) yield break;
+            float e = 0f;
+            while (e < 0.22f)
+            {
+                float k = Mathf.Lerp(2f, 1f, e / 0.22f);
+                t.localScale = new Vector3(k, k, 1f);
+                e += Time.deltaTime;
+                yield return null;
+            }
+            t.localScale = Vector3.one;
         }
 
         // ── Refresh ──────────────────────────────────────
@@ -2208,6 +2293,8 @@ namespace ForgeOfMagic.Board
             bool playingSpellAnim  = _pendingSpellAnimation;
             _pendingSpellAnimation = false;
             if (playingSpellAnim) _spellResultSnap = snap;   // büyünün KENDİ sonucu → CastPlayerSpell bunu render eder
+            // Oyuncu hamlesi (kart/spell/sac/hero-power) → auto-end-turn arm koşulu
+            if (playingMinionAnim || playingSpellAnim || playingSacrificeAnim || playingHeroPowerAnim) _movedThisTurn = true;
 
             // Turn-handoff (oyuncu tur-başı: active=player, opponent event yok) ama anim kuyruğu DOLU
             // (CPU step'leri / önceki opponent aksiyonları hâlâ oynuyor) → çekme + board refresh + kilit-açma +
@@ -4776,18 +4863,11 @@ namespace ForgeOfMagic.Board
         // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
         // Damage alanı heal miktarını taşır (server dirgeHeals). Bu SADECE badge; HP'yi eager path'lerde Refresh,
         // deferred player-action path'lerinde (SlideRefreshBoth Faz B) badge SONRASI call-site uygular.
-        void ShowDirgeHeals(List<DirgeEvent> heals
-#if UNITY_EDITOR
-            , [System.Runtime.CompilerServices.CallerMemberName] string caller = ""
-#endif
-        )
+        void ShowDirgeHeals(List<DirgeEvent> heals)
         {
             if (heals == null || heals.Count == 0) return;
             foreach (var h in heals)
             {
-#if UNITY_EDITOR
-                Debug.Log($"[DirgeHeal] targetId={h.TargetId} dmg={h.Damage} ← {caller} f={Time.frameCount}");
-#endif
                 HeroView target = h.TargetId == "player_hero" ? playerHeroView
                                 : h.TargetId == "opponent_hero" ? opponentHeroView
                                 : null;

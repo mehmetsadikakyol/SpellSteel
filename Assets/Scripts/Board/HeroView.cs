@@ -49,15 +49,8 @@ namespace ForgeOfMagic.Board
 
         }
 
-        public void Refresh(HeroData hero, int health, int armor, string overrideName = null
-#if UNITY_EDITOR
-            , [System.Runtime.CompilerServices.CallerMemberName] string caller = ""
-#endif
-        )
+        public void Refresh(HeroData hero, int health, int armor, string overrideName = null)
         {
-#if UNITY_EDITOR
-            Debug.Log($"[HeroRefresh] {gameObject.name} hp={health} armor={armor} name={overrideName ?? "-"} ← {caller} f={Time.frameCount}");
-#endif
             // İsmi SADECE açıkça verildiğinde değiştir. Animasyon/HP güncelleme yollarındaki
             // pek çok Refresh çağrısı name parametresini geçmiyor (overrideName=null); o durumda
             // mevcut ismi koru — yoksa username yerine arada sırada hero sınıf adına düşüyordu.
@@ -122,9 +115,6 @@ namespace ForgeOfMagic.Board
 
         public void ShowHeal(int amount)
         {
-#if UNITY_EDITOR
-            Debug.Log($"[HealBadge] {gameObject.name} amount={amount} healBadgeNull={healBadge == null} f={Time.frameCount}");
-#endif
             if (healBadge == null || amount <= 0) return;
             healBadge.gameObject.SetActive(true);
             healBadge.StopAllCoroutines();
