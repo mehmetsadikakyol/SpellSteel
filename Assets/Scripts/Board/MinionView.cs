@@ -355,10 +355,19 @@ namespace ForgeOfMagic.Board
         // ATK ve HP'yi günceller — MinionView'ı yeniden oluşturmadan (spell buff sonrası stat gösterimi için)
         public void UpdateStats(BoardMinion updated)
         {
+            // Ability değişti mi (ör. warcry/saldırı Aegis'i kırdı, Taunt kalktı, Frenzy tetiklendi)? Değiştiyse keyword
+            // ikonlarını da YENİDEN kur — yoksa glow gizlenip ability ikonu (aegis vb.) ekranda kalıyordu ("kırılmadı").
+            bool abilitiesChanged = _minion == null
+                || _minion.DivineShield != updated.DivineShield
+                || _minion.Taunt        != updated.Taunt
+                || _minion.Frenzy       != updated.Frenzy;
+
             _minion = updated;
             ApplyStat(attackText, updated.Attack, updated.Card.attack);
             ApplyStat(healthText, updated.Health, updated.Card.health);
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(updated.DivineShield);
+            if (tauntBorder)      tauntBorder.gameObject.SetActive(updated.Taunt);
+            if (abilitiesChanged) RefreshAbilityIcons(_isOpponent && (_minion?.Shadow ?? false));
         }
 
         // Sadece ATK'yi günceller (HP'ye dokunmaz) — rakip warcry debuff'ı saldırı animasyonundan

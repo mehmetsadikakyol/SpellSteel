@@ -187,6 +187,7 @@ namespace ForgeOfMagic.Board
         int       _prevOpponentHandCount  = -1;
         int       _prevOpponentBoardCount = -1;
         int       _prevTurn               = -1;
+        bool      _reconnectResync         = false;  // reconnect: sıradaki Refresh temiz resync (animasyonsuz, isNewTurn=false)
         int       _timerStartedForTurn    = -1;  // timer'ın son başlatıldığı tur
         bool      _wasInMulligan          = false; // mulligan'dan çıkış geçişini bir kez işlemek için
         bool      _heroPowerTargeting     = false;
@@ -219,6 +220,10 @@ namespace ForgeOfMagic.Board
         readonly List<GameSnapshot> _pendingOpponentTurnSnaps = new List<GameSnapshot>();
         bool          _pendingEndTurn         = false;   // End Turn animasyon sürerken basıldı → güvenli olunca Update gönderir
         int           _pendingEndTurnTurn     = -1;      // ertelenen End Turn hangi tur için (tur değişirse iptal → sonraki turu bitirmesin)
+#if UNITY_EDITOR
+        float         _lastLockDiagAt         = -1f;     // teşhis logu throttle (reconnect stuck-turn kök-sebep avı)
+        string        _runningAnimName        = "-";     // o an DrainAnimQueue'da işlenen kuyruk animasyonu (stuck tespiti)
+#endif
 
         // ── Teşhis: BOARD MUTASYON AUDIT TRAIL ──────────────────────────────────
         // Her board mutasyonunu (create/destroy/refresh) + içinde bulunulan fazı (_mutCtx) +
@@ -301,6 +306,12 @@ namespace ForgeOfMagic.Board
             GameManager.Instance.OnNotEnoughMana    += OnNotEnoughManaHandler;
             endTurnButton.AddClickListener(() =>
             {
+#if UNITY_EDITOR
+                var _ds = GameManager.Instance?.CurrentSnapshot;
+                Debug.LogWarning($"[EndClick] clicked → canEnd={CanEndTurnNow()} active={_ds?.Active} turn={_ds?.Turn} status={_ds?.Status} " +
+                    $"animLocked={_animLocked} turnLocked={_turnLocked} attackAnim={_attackAnimating} proc={(_animProcessor != null)} running='{_runningAnimName}' " +
+                    $"actionInFlight={GameManager.Instance?.PlayerActionInFlight} netActive={ForgeOfMagic.Network.NetworkGameManager.IsActive}");
+#endif
                 if (_gameOverPanelShown) return;  // oyun bitti → end-turn yok (savunma amaçlı)
                 // Animasyon/aksiyon sürerken End Turn GÖNDERME (yoksa server saldırıyı çözüp rakip turunu oynar,
                 // snapshot'lar benim attack animasyonumla yarışır → ölümler yansımaz, kartlar kalır). Bunun yerine
@@ -803,6 +814,10 @@ namespace ForgeOfMagic.Board
             }
 
             var atkSnap = GameManager.Instance?.CurrentSnapshot;
+            // Opponent hero HP/armor'ı TAZE atkSnap ile tek-sahip olarak uygula (ana Refresh _attackAnimating'de erteledi).
+            // Hasar badge yukarıda (ShowDamage) gösterildi → şimdi stat oturur (badge→stat). Hero değişmediyse no-op.
+            if (atkSnap != null)
+                opponentHeroView?.Refresh(atkSnap.Opponent.Hero, atkSnap.Opponent.Health, atkSnap.Opponent.Armor);
             bool aegisFired = atkSnap?.AegisAbsorbedIds?.Count > 0;
             if (audioSource != null)
             {
@@ -1219,6 +1234,41 @@ namespace ForgeOfMagic.Board
             // Güvenlik: gönderilen aksiyona snapshot gelmediyse (server sessiz-red) in-flight flag'ini zaman aşımıyla temizle → input takılmasın.
             GameManager.Instance?.ClearStaleActionInFlight();
 
+#if UNITY_EDITOR
+            // TEŞHİS (reconnect stuck-turn kök-sebep avı — SADECE editor, watchdog DEĞİL, hiçbir şeyi düzeltmez):
+            // snapshot "benim aktif turum" diyor ama End Turn yapılamıyor → hangi flag asılı, saniyede bir dök.
+            {
+                var ds = GameManager.Instance?.CurrentSnapshot;
+                bool shouldEnd = ds != null && ds.Status == "active" && ds.Active == "player" && !ds.IsMulliganPhase && !_gameOverPanelShown;
+                bool oppIdle   = ds != null && ds.Status == "active" && ds.Active == "opponent" && !ds.IsMulliganPhase && !_gameOverPanelShown
+                                 && _animQueue.Count == 0 && _animProcessor == null && !_attackAnimating;
+                if (shouldEnd && !CanEndTurnNow())
+                {
+                    if (Time.unscaledTime - _lastLockDiagAt > 1f)
+                    {
+                        _lastLockDiagAt = Time.unscaledTime;
+                        Debug.LogWarning($"[LockDiag] myTurn but cannot end → animLocked={_animLocked} turnLocked={_turnLocked} " +
+                            $"actionInFlight={GameManager.Instance?.PlayerActionInFlight} attackAnim={_attackAnimating} " +
+                            $"animQ={_animQueue.Count} proc={(_animProcessor != null)} running='{_runningAnimName}' " +
+                            $"pendEnd={_pendingEndTurn} pendRefresh={(_pendingBoardRefreshSnap != null)} pendOppSnaps={_pendingOpponentTurnSnaps.Count} " +
+                            $"snapTurn={ds.Turn} prevTurn={_prevTurn}");
+                    }
+                }
+                else if (oppIdle)
+                {
+                    // rakip turunda idle takılı (turn geri gelmiyor?). Editor testinde iki tarafı da sen kontrol ettiğin için
+                    // uzun idle = anormal. 4s throttle → normal "düşünme"yi de gösterir ama spam etmez.
+                    if (Time.unscaledTime - _lastLockDiagAt > 4f)
+                    {
+                        _lastLockDiagAt = Time.unscaledTime;
+                        Debug.LogWarning($"[LockDiag] opponent-turn idle → turnLocked={_turnLocked} actionInFlight={GameManager.Instance?.PlayerActionInFlight} " +
+                            $"isOppAction={ds.IsOpponentAction} pendOppSnaps={_pendingOpponentTurnSnaps.Count} snapTurn={ds.Turn} prevTurn={_prevTurn}");
+                    }
+                }
+                else _lastLockDiagAt = -1f;
+            }
+#endif
+
             // ── Ertelenmiş End Turn: animasyon sürerken basıldıysa, güvenli olunca (her şey idle + hâlâ AYNI turum) gönder ──
             if (_pendingEndTurn && !_gameOverPanelShown)
             {
@@ -1500,6 +1550,29 @@ namespace ForgeOfMagic.Board
         public void HideConnectionProblem()
         {
             if (connectionProblemPanel != null) connectionProblemPanel.SetActive(false);
+        }
+
+        // Reconnect resync: kopup dönünce (scene YENİDEN YÜKLENMEZ) kopmada yarıda kalan animasyon/kuyruk/kilit state'i
+        // TAKILI kalıp _animLocked/deferTurnStart üzerinden end-turn'ü ve kart oynamayı kilitliyordu. Bu, takılı state'i
+        // TEMİZLER; sıradaki Refresh (reconnected snapshot) temiz/animasyonsuz render eder + tur-kilidini Active'e göre kurar.
+        public void BeginReconnectResync()
+        {
+            StopAllCoroutines();
+            // StopAllCoroutines bg müzik loop'unu da durdurdu → mid-game, müzik kesilmesin diye yeniden başlat.
+            if (_bgSource != null && backgroundMusic != null && backgroundMusic.Length > 0)
+                _bgMusicCoroutine = StartCoroutine(BgMusicLoop());
+            _animQueue.Clear();
+            _animProcessor             = null;
+            _attackAnimating           = false;
+            _pendingBoardRefreshSnap   = null;
+            _pendingOpponentTurnSnaps.Clear();
+            _pendingPlayAnimation      = false;
+            _pendingSpellAnimation     = false;
+            _pendingHeroPowerAnim      = false;
+            _pendingSacrificeAnimation = false;
+            _spellResultSnap           = null;
+            SetAnimLocked(false);
+            _reconnectResync = true;   // sıradaki Refresh: _prevTurn=snap.Turn → isNewTurn=false (draw/opp-anim tetikleme yok)
         }
 
         // Reconnect butonuna bağla → yeniden bağlanmayı elle tetikle (arka plan denemesi zaten sürüyor).
@@ -1953,6 +2026,10 @@ namespace ForgeOfMagic.Board
         {
             if (snap == null) return;
 
+            // Reconnect resync: bu snapshot'ı "yeni tur" sayma → draw/opponent-turn animasyonu enqueue etme (state zaten güncel).
+            // isNewTurn=false olur; tur-kilidi/end-turn aşağıda Active'e göre kurulur (BeginReconnectResync kilitleri açtı).
+            if (_reconnectResync) { _reconnectResync = false; _prevTurn = snap.Turn; }
+
             UpdateDeckPileBacks(snap);   // deste-yığını arkalarını ırk-bazlı tut (statik scene sprite'ını ez)
 
             SetMutCtx($"Refresh(turn={snap.Turn} active={snap.Active} oppAct={snap.IsOpponentAction} oppEv={(snap.OpponentEvents?.Count ?? 0)} oppBoard=[{Ids(snap.Opponent?.Board)}])");
@@ -1993,7 +2070,10 @@ namespace ForgeOfMagic.Board
             // uygulama; badge SONRASI CastPlayerSpell sahiplenir (player hero gibi). Yoksa hasar/AoE büyüsü (ör. Goblin
             // Ambush: all_enemies_and_hero) rakip hero'ya vurunca HP ana Refresh'e kalıp stale/base'de ("12'ye zıplama")
             // sonraki snapshot'a kadar takılıyordu — board'lar reapply ediliyordu ama rakip hero edilmiyordu (asimetri).
-            bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy || _pendingSpellAnimation;
+            // _attackAnimating: OYUNCU saldırısı sürüyor → opponent hero HP/armor'ı BURADA uygulama. Saldırı coroutine'i
+            // taze atkSnap ile tek-sahip olarak günceller (badge→stat). Yoksa saldırı sırasında ana Refresh araya girip
+            // stale/base armor render edip flicker yapıyordu (ör. lethal vuruşta armor bir an 3'e dönüp 0'a iniyordu).
+            bool deferOppHp = willHaveOppAnim || snap.IsOpponentAction || oppQueueBusy || _pendingSpellAnimation || _attackAnimating;
             if (!deferOppHp)
                 opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor, opponentName);
 
@@ -2247,7 +2327,14 @@ namespace ForgeOfMagic.Board
             SetAnimLocked(true);
             while (_animQueue.Count > 0)
             {
-                yield return StartCoroutine(_animQueue.Dequeue());
+                var next = _animQueue.Dequeue();
+#if UNITY_EDITOR
+                _runningAnimName = next.GetType().Name;   // <MetodAdı>d__NN → hangi kuyruk animasyonu (stuck tespiti)
+#endif
+                yield return StartCoroutine(next);
+#if UNITY_EDITOR
+                _runningAnimName = "-";
+#endif
                 if (_animQueue.Count > 0)
                     yield return new WaitForSeconds(1f);
             }
