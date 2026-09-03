@@ -1145,9 +1145,12 @@ namespace ForgeOfMagic.Board
                 }
                 else if (mv != null)
                 {
-                    // Hayatta kaldı: sadece HP düş (recreate yok → badge/animasyon bozulmaz)
+                    // Hayatta kaldı: stat + yetenekleri güncelle (recreate yok → badge/animasyon bozulmaz).
+                    // UpdateStats şart: hero power 2 hasar Aegis'i SOĞURURSA health değişmez ama DivineShield
+                    // tüketilir → UpdateHealth yeteneği kaçırıp Aegis ikonu ekranda kalırdı ("kırılmadı"). UpdateStats
+                    // abilitiesChanged'i yakalayıp ikonu kaldırır (warcry/saldırı yolundaki Aegis-fix'in hero-power karşılığı).
                     var m = snap.Opponent.Board.Find(b => b.InstanceId == tgtMinion);
-                    if (m != null) mv.UpdateHealth(m.Health);
+                    if (m != null) mv.UpdateStats(m);
                 }
                 RefreshPlayerBoard(snap);
             }
@@ -2941,7 +2944,13 @@ namespace ForgeOfMagic.Board
                     var atkData = preAttackBoard.Find(m => m.InstanceId == firstHeroAtk.AttackerInstanceId);
                     int dmg = atkData?.Attack ?? 0;
                     int baseline = Mathf.Min(firstHeroAtk.PlayerHealthAfter + dmg, snap.PlayerHealthBeforeOpponentTurn);
-                    playerHeroView.Refresh(snap.Player.Hero, baseline, snap.PlayerArmorBeforeOpponentTurn);
+                    // Armor baseline'ı da per-attack olmalı. Health gibi: PvP'de her saldırı AYRI snapshot →
+                    // tur-başı armor (PlayerArmorBeforeOpponentTurn) 2.+ saldırıda BAYAT kalıp armor'ı yukarı
+                    // zıplatıyordu (5→2→5→0 flicker). Bu saldırının soğurduğu armor = hasar − giden health;
+                    // saldırı-öncesi armor = PlayerArmorAfter + soğurulan (tur-başı ile [0..] clamp'li).
+                    int healthLost    = Mathf.Max(0, baseline - firstHeroAtk.PlayerHealthAfter);
+                    int armorBaseline = Mathf.Clamp(firstHeroAtk.PlayerArmorAfter + (dmg - healthLost), 0, snap.PlayerArmorBeforeOpponentTurn);
+                    playerHeroView.Refresh(snap.Player.Hero, baseline, armorBaseline);
                 }
             }
 
