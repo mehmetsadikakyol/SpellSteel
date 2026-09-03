@@ -1913,6 +1913,7 @@ namespace ForgeOfMagic.Board
         // 3→2→1→0, her adımda tick + scale-punch; 0'da otomatik end turn. Cancel Update'te tap ile.
         IEnumerator AutoEndTurnCountdown()
         {
+            yield return new WaitForSeconds(0.4f);   // saber blink'ten (0.2sn) sonra sayaç başlasın (stagger)
             for (int n = 3; n >= 0; n--)
             {
                 if (!_nothingLeftToPlay || _gameOverPanelShown

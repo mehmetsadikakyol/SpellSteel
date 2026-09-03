@@ -106,7 +106,7 @@ namespace ForgeOfMagic.Board
 
         System.Collections.IEnumerator ActivateSaberDelayed()
         {
-            yield return new WaitForSeconds(0.4f);
+            yield return new WaitForSeconds(0.2f);
             _saberPending = null;
             _saberActive  = true;
             if (saberActivateClip != null && audioSource != null)
