@@ -1361,10 +1361,10 @@ namespace ForgeOfMagic.Board
             yield return new WaitForSeconds(wait);
         }
 
-        IEnumerator DelayedShake(float delay)
+        IEnumerator DelayedShake(float delay, string rarity)
         {
             yield return new WaitForSeconds(delay);
-            ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
+            ShakeForRarity(rarity);
         }
 
         // Sacrifice sesi — player kendi feda edince (SacrificeButtonView) VEYA opponent feda edince (Refresh, aşağıda) çalınır.
@@ -1379,7 +1379,7 @@ namespace ForgeOfMagic.Board
             bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
-            if (isEpic && shake) StartCoroutine(DelayedShake(0.3f));
+            if (isEpic && shake) StartCoroutine(DelayedShake(0.3f, card.rarity));
         }
 
         // Epic (legendary/mythic) kart sahaya inince ekranı anında salla (gecikmesiz).
@@ -1387,10 +1387,13 @@ namespace ForgeOfMagic.Board
         void ShakeIfEpic(CardData card) => ShakeIfEpicRarity(card?.rarity);
 
         // Rarity string'ine göre epik shake — shadow minyonda kart gizli ama event rarity gönderir.
-        void ShakeIfEpicRarity(string rarity)
+        void ShakeIfEpicRarity(string rarity) => ShakeForRarity(rarity);
+
+        // Rarity → shake şiddeti (TEK yer). Legendary = epik; Mythic = 1.8× şiddet (daha kuvvetli).
+        void ShakeForRarity(string rarity)
         {
-            if (rarity == "legendary" || rarity == "mythic")
-                ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
+            if (rarity == "mythic")         ForgeOfMagic.Effects.CameraShake.Instance?.ShakeMythic();
+            else if (rarity == "legendary") ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
         void PlayCardSpecificSound(CardData card)
