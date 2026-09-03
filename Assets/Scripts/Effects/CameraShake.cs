@@ -16,7 +16,7 @@ namespace ForgeOfMagic.Effects
         public void ShakeMedium() => StartCoroutine(DoShake(4f,  0.3f));
         public void ShakeHeavy()  => StartCoroutine(DoShake(7f,  0.45f));
         public void ShakeEpic()   => StartCoroutine(DoShake(12f, 0.8f));          // legendary
-        public void ShakeMythic() => StartCoroutine(DoShake(12f * 3.2f, 1.25f));   // mythic: legendary'nin 2.5× şiddeti
+        public void ShakeMythic() => StartCoroutine(DoShake(12f * 2.8f, 1.1f));   // mythic: legendary'nin 2.5× şiddeti
 
         IEnumerator DoShake(float magnitude, float duration)
         {

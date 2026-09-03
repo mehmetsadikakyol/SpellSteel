@@ -3906,6 +3906,21 @@ namespace ForgeOfMagic.Board
                 }
             }
 
+            // ── Attack-tetiklemeli dirge HEAL (owner ekranı) ──
+            // Per-attack yolu (AttackDirgeEvents) yalnız dirge DAMAGE taşır; heal top-level snap.DirgeHeals'te.
+            // Minion-section'daki ShowDirgeBadges(snap) saf-attack'ta (minionEvents boş) çalışmaz → owner, KENDİ
+            // hero'sunu iyileştiren dirge'i ('player_hero') hiç görmezdi (badge/ses/değer yok). Burada render et:
+            // badge+ses+glow ShowDirgeHeals'te; HP'yi badge SONRASI uygula (anim-önce-stat).
+            // Guard: SADECE saf-attack (minion/spell/hero-power YOK) → yukarıdaki üç ShowDirgeBadges(snap)
+            // branch'i çalışmadı demektir; çift-render olmaz. PvP'de aksiyonlar ayrı snapshot → zaten ayrık.
+            if (attackEvents.Count > 0 && minionEvents.Count == 0 && spellEvents.Count == 0 && heroPowerEvents.Count == 0
+                && snap.DirgeHeals != null && snap.DirgeHeals.Exists(h => h.TargetId == "player_hero"))
+            {
+                ShowDirgeHeals(snap.DirgeHeals);
+                yield return new WaitForSeconds(0.85f);
+                playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+            }
+
             // ── 4+5. Board'ları güncelle (tüm ölümler per-attack zaten işlendi) ─
             {
                 if (attackEvents.Count > 0) RefreshOpponentHand(snap);
@@ -4761,13 +4776,25 @@ namespace ForgeOfMagic.Board
         // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
         // Damage alanı heal miktarını taşır (server dirgeHeals). Bu SADECE badge; HP'yi eager path'lerde Refresh,
         // deferred player-action path'lerinde (SlideRefreshBoth Faz B) badge SONRASI call-site uygular.
-        void ShowDirgeHeals(List<DirgeEvent> heals)
+        void ShowDirgeHeals(List<DirgeEvent> heals
+#if UNITY_EDITOR
+            , [System.Runtime.CompilerServices.CallerMemberName] string caller = ""
+#endif
+        )
         {
             if (heals == null || heals.Count == 0) return;
             foreach (var h in heals)
             {
-                if (h.TargetId == "player_hero") playerHeroView?.ShowHeal(h.Damage);
-                else if (h.TargetId == "opponent_hero") opponentHeroView?.ShowHeal(h.Damage);
+#if UNITY_EDITOR
+                Debug.Log($"[DirgeHeal] targetId={h.TargetId} dmg={h.Damage} ← {caller} f={Time.frameCount}");
+#endif
+                HeroView target = h.TargetId == "player_hero" ? playerHeroView
+                                : h.TargetId == "opponent_hero" ? opponentHeroView
+                                : null;
+                if (target == null) continue;
+                target.ShowHeal(h.Damage);
+                target.FlashGlow(SaberPreset.SpellRegen);   // diğer heal'lerle tutarlı yeşil glow (eksikti)
+                if (audioSource != null && spellHealClip != null) audioSource.PlayOneShot(spellHealClip);   // heal sesi (eksikti)
             }
         }
 

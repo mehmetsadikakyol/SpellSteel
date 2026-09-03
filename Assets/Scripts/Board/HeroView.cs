@@ -122,6 +122,9 @@ namespace ForgeOfMagic.Board
 
         public void ShowHeal(int amount)
         {
+#if UNITY_EDITOR
+            Debug.Log($"[HealBadge] {gameObject.name} amount={amount} healBadgeNull={healBadge == null} f={Time.frameCount}");
+#endif
             if (healBadge == null || amount <= 0) return;
             healBadge.gameObject.SetActive(true);
             healBadge.StopAllCoroutines();
