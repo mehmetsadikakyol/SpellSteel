@@ -79,9 +79,16 @@ namespace ForgeOfMagic.Board
             if (pickerPanel) pickerPanel.SetActive(!pickerPanel.activeSelf);
         }
 
+        const float EMOTE_COOLDOWN = 3f;    // iki emote arası min süre (spam önleme)
+        float _lastEmoteAt = -999f;
+
         // Kendi emote'un: hemen kendi tarafında oynat + server'a yolla (rakibe relay olur). Picker'ı kapat.
         public void SendEmote(string id)
         {
+            // 3s cooldown: süre dolmadan ikinci basışta HİÇBİR ŞEY olmaz (gönderme/oynatma/picker yok). Server'ın kendi guard'ı ayrı.
+            if (Time.unscaledTime - _lastEmoteAt < EMOTE_COOLDOWN) return;
+            _lastEmoteAt = Time.unscaledTime;
+
             NetworkGameManager.Instance?.SendEmote(id);
             PlayEmote(id, playerSide: true);   // ses PlayEmote içinde (kendi AudioSource'umuzdan)
             if (pickerPanel) pickerPanel.SetActive(false);
