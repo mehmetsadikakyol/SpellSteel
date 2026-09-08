@@ -1,15 +1,18 @@
 using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
 
 namespace ForgeOfMagic.MainMenu
 {
-    // Sıralama tablosunda tek satır. Prefab kur: position/username/rank text (+ opsiyonel kendi-satır vurgusu).
+    // Sıralama tablosunda tek satır. Prefab kur: position/username/rank text (+ opsiyonel kendi-satır vurgusu + lig ikonu).
     public class LeaderboardRowView : MonoBehaviour
     {
         public TextMeshProUGUI positionText;   // "#1"
         public TextMeshProUGUI usernameText;
         public TextMeshProUGUI rankText;       // rank_points
         public GameObject      highlight;      // opsiyonel — kendi satırın vurgusu
+        public Image           leagueIcon;     // opsiyonel — o oyuncunun lig rozeti (ÜST/icon katmanı)
+        public Image           leagueGlow;     // opsiyonel — lig rozeti ALT/glow katmanı (icon'un arkasına koy)
 
         void Awake()
         {
@@ -26,12 +29,16 @@ namespace ForgeOfMagic.MainMenu
             }
         }
 
-        public void Setup(int position, string username, int rankPoints, bool isMe)
+        public void Setup(int position, string username, int rankPoints, bool isMe,
+                          Sprite leagueSprite = null, Sprite leagueGlowSprite = null)
         {
             if (positionText) positionText.text = "#" + position;
             if (usernameText) usernameText.text = username;
             if (rankText)     rankText.text     = rankPoints.ToString();
             if (highlight)    highlight.SetActive(isMe);
+            // Lig rozeti: sprite verildiyse göster, yoksa gizle (prefab'da Image bağlı değilse no-op).
+            if (leagueIcon) { if (leagueSprite     != null) leagueIcon.sprite = leagueSprite; leagueIcon.enabled = leagueSprite != null; }
+            if (leagueGlow) { if (leagueGlowSprite != null) leagueGlow.sprite = leagueGlowSprite; leagueGlow.enabled = leagueGlowSprite != null; }
         }
     }
 }

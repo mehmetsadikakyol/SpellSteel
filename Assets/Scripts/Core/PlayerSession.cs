@@ -60,6 +60,14 @@ namespace ForgeOfMagic.Core
             PlayerPrefs.Save();
         }
 
+        // Rename sonrası: yeni JWT + username'i sakla (auth yöntemi/flag'ler değişmez). Yoksa app yeniden açılınca eski isme döner.
+        public void UpdateIdentity(string token, string username)
+        {
+            if (!string.IsNullOrEmpty(token))    { Token = token;       PlayerPrefs.SetString(TokenKey, token); }
+            if (!string.IsNullOrEmpty(username)) { Username = username; PlayerPrefs.SetString(UsernameKey, username); }
+            PlayerPrefs.Save();
+        }
+
         // GetMe yanıtından userId backfill — bu alan eklenmeden önce login olmuş eski oturumlar için.
         public void SetUserId(string id)
         {

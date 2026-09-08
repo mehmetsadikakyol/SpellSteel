@@ -19,6 +19,11 @@ namespace ForgeOfMagic.MainMenu
         public RectTransform      rowContainer;   // ScrollRect Content
         public LeaderboardRowView rowPrefab;
 
+        [Header("League Icons")]
+        // 7 lig (League I..Legend), SeasonManager/ProfilePanel ile AYNI sıra + sprite'lar. Index = rankPoints/500 (cap 6).
+        public Sprite[] leagueSprites;
+        public Sprite[] leagueGlowSprites;   // opsiyonel — 7 glow, aynı sıra (2 katmanlı rozet)
+
         [Header("Self / states")]
         public TextMeshProUGUI myPositionText;      // "You: #123 · 1234"
         public GameObject      loadingIndicator;    // opsiyonel
@@ -54,6 +59,14 @@ namespace ForgeOfMagic.MainMenu
             if (panel) panel.SetActive(false);
         }
 
+        // rankPoints → lig rozeti sprite'ı. Index = rankPoints/500, [0..6] clamp (server leagueOf ile aynı; Legend=3000+).
+        Sprite LeagueSpriteFor(int rankPoints, Sprite[] arr)
+        {
+            if (arr == null || arr.Length == 0) return null;
+            int i = Mathf.Clamp(rankPoints / 500, 0, 6);
+            return i < arr.Length ? arr[i] : null;
+        }
+
         void Render(LeaderboardResponse lb)
         {
             foreach (var r in _rows) if (r) Destroy(r.gameObject);
@@ -66,7 +79,8 @@ namespace ForgeOfMagic.MainMenu
                 foreach (var e in lb.top)
                 {
                     var row = Instantiate(rowPrefab, rowContainer);
-                    row.Setup(e.position, e.username, e.rankPoints, e.position == myPos);
+                    row.Setup(e.position, e.username, e.rankPoints, e.position == myPos,
+                        LeagueSpriteFor(e.rankPoints, leagueSprites), LeagueSpriteFor(e.rankPoints, leagueGlowSprites));
                     _rows.Add(row);
                 }
 

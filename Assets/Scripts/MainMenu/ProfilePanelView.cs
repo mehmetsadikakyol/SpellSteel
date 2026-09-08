@@ -86,6 +86,16 @@ namespace ForgeOfMagic.MainMenu
         public GameObject loadingRoot;   // fetch sırasında göster
         public GameObject contentRoot;   // veri gelince göster
 
+        [Header("Rename (kullanıcı adı değiştir)")]
+        public Button          renameButton;     // username altına koyulan düğme
+        public GameObject      renameCostGroup;  // gold ikon + tutar — SADECE ücretli durumda göster (ücretsiz hak bitince)
+        public TextMeshProUGUI renameCostText;   // "100"
+        public RenamePanelView renamePanel;      // tıklayınca açılan input popup'ı
+
+        const int FREE_RENAMES = 3;
+        const int RENAME_COST  = 100;
+        int _renameCount, _gold;
+
         string Token => PlayerSession.Instance?.Token;
         bool _busy;
         BadgeItemView _selectedBadge;
@@ -98,6 +108,7 @@ namespace ForgeOfMagic.MainMenu
             if (contentRoot) contentRoot.SetActive(false);
             CloseBadge();
             if (badgeBackdrop) { badgeBackdrop.onClick.RemoveListener(CloseBadge); badgeBackdrop.onClick.AddListener(CloseBadge); }
+            if (renameButton)  { renameButton.onClick.RemoveListener(OpenRename);   renameButton.onClick.AddListener(OpenRename); }
             Fetch();
         }
 
@@ -122,6 +133,10 @@ namespace ForgeOfMagic.MainMenu
         {
             if (p == null) return;
             if (usernameText) usernameText.text = p.username ?? "";
+
+            _renameCount = p.renameCount;
+            _gold        = p.gold;
+            UpdateRenameButton();
 
             SetLeague(currentSeason,  p.current);
             SetLeague(previousSeason, p.previous);
@@ -217,6 +232,33 @@ namespace ForgeOfMagic.MainMenu
                 yield return null;
             }
             if (t != null) t.localScale = target;
+        }
+
+        // Rename buton durumu: ücretsiz hak varsa sade "Rename"; bitince yanında 100 gold; gold yetmiyorsa disable.
+        void UpdateRenameButton()
+        {
+            if (renameButton == null) return;
+            int freeLeft = Mathf.Max(0, FREE_RENAMES - _renameCount);
+            bool paid = freeLeft == 0;
+            if (renameCostGroup) renameCostGroup.SetActive(paid);   // gold ikon+tutar sadece ücretli durumda
+            if (renameCostText)  renameCostText.text = RENAME_COST.ToString();
+            renameButton.interactable = !paid || _gold >= RENAME_COST;   // ücretsiz hep açık; ücretli ise gold yetiyorsa
+        }
+
+        void OpenRename()
+        {
+            if (renamePanel != null) renamePanel.Open(_renameCount, _gold, OnRenamed);
+        }
+
+        // Rename başarılı → username + sayaç + gold güncelle, butonu yenile, üst bar gold'u tazele.
+        void OnRenamed(RenameResponse r)
+        {
+            if (r == null) return;
+            _renameCount = r.renameCount;
+            _gold        = r.gold;
+            if (usernameText) usernameText.text = r.username ?? "";
+            UpdateRenameButton();
+            PlayerInfoBar.Instance?.Refresh();   // kalıcı bardaki username/gold'u tazele
         }
 
         void SetLeague(LeagueSlot slot, ProfileLeague league)
