@@ -29,6 +29,8 @@ namespace ForgeOfMagic.MainMenu
         [Header("Link Email (ayrı overlay'deki panel — trigger butonu bu panelde)")]
         [Tooltip("Settings açılınca RefreshTrigger() çağrılır → 'Link Email' butonunun görünürlüğü güncellenir (overlay inactive olsa bile).")]
         public LinkEmailPanelView linkEmailPanel;
+        [Tooltip("Settings açılınca RefreshTrigger() → 'Link Steam' butonunun görünürlüğü (Steam platformu + hesap steam-bağlı değilse).")]
+        public LinkSteamPanelView linkSteamPanel;
 
         [Header("Display Mode (SADECE desktop — WebGL'de otomatik gizlenir)")]
         [Tooltip("Satırın tamamı (label + dropdown container). WebGL build'de SetActive(false) yapılır.")]
@@ -65,6 +67,7 @@ namespace ForgeOfMagic.MainMenu
 
             // Settings her açıldığında 'Link Email' trigger'ını tazele (overlay inactive olduğu için kendi OnEnable'ı koşmaz).
             if (linkEmailPanel != null) linkEmailPanel.RefreshTrigger();
+            if (linkSteamPanel != null) linkSteamPanel.RefreshTrigger();
         }
 
         // Display Mode dropdown (TEK): Fullscreen + 3 windowed çözünürlük. WebGL VE mobilde (Android/iOS) satır

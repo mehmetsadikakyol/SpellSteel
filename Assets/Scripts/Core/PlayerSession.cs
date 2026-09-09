@@ -60,6 +60,16 @@ namespace ForgeOfMagic.Core
             PlayerPrefs.Save();
         }
 
+        // Steam bağlandıktan sonra: bu oturumu Steam-yetkili say → gold satın alma gate'i (GoldShop) açılır. Kalıcı yaz.
+        public void MarkSteamLinked()
+        {
+            SteamAuthed    = true;
+            ExternalAuthed = true;
+            PlayerPrefs.SetInt(SteamKey, 1);
+            PlayerPrefs.SetInt(ExternalKey, 1);
+            PlayerPrefs.Save();
+        }
+
         // Rename sonrası: yeni JWT + username'i sakla (auth yöntemi/flag'ler değişmez). Yoksa app yeniden açılınca eski isme döner.
         public void UpdateIdentity(string token, string username)
         {
