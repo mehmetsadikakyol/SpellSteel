@@ -29,7 +29,8 @@ namespace ForgeOfMagic.MainMenu
 
         const int FREE_RENAMES = 3;
         const int RENAME_COST  = 100;
-        static readonly Regex NameRe = new Regex("^[a-zA-Z0-9_]{3,32}$");
+        // harf/rakam/_ token'ları + aralarında TEK boşluk (trim sonrası). "Big king" ✓, baş/son/çift boşluk ✗. Uzunluk ayrı kontrol edilir.
+        static readonly Regex NameRe = new Regex("^[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$");
 
         Action<RenameResponse> _onDone;
         bool _busy;
@@ -70,9 +71,9 @@ namespace ForgeOfMagic.MainMenu
         {
             if (_busy) return;
             string name = (input ? input.text : "").Trim();
-            if (!NameRe.IsMatch(name))
+            if (name.Length < 3 || name.Length > 32 || !NameRe.IsMatch(name))
             {
-                if (errorText) errorText.text = Loc.T("Invalid username. Use 3–32 characters — letters, numbers, or underscore only.");
+                if (errorText) errorText.text = Loc.T("Invalid username. Use 3–32 characters — letters, numbers, spaces, or underscore (no leading/trailing or double spaces).");
                 return;
             }
             var token = Token;
