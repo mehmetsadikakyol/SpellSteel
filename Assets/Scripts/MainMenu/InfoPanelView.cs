@@ -14,11 +14,19 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("Web sitesi kök adresi (sonda / OLMADAN).")]
         public string baseUrl = "https://www.spellsteel.com";
 
+        [Tooltip("Uygulama içi hesap silme onay paneli (Apple 5.1.1(v)). Delete Account bunu açar; JWT ile her hesap tipinde çalışır.")]
+        public DeleteAccountPanelView deleteAccountPanel;
+
         public void OpenCivilizations() => Open("/races");
         public void OpenSkills()        => Open("/keywords");
         public void OpenCards()         => Open("/cards");
         public void OpenCredits()       => Open("/credits");
-        public void OpenDeleteAccount() => Open("/delete-account.html");   // self-servis kalıcı hesap silme sayfası
+        // Uygulama içi silme paneli (in-app, JWT). Panel bağlı değilse son çare web sayfasına düşer (buton ölü kalmasın).
+        public void OpenDeleteAccount()
+        {
+            if (deleteAccountPanel != null) deleteAccountPanel.Open();
+            else Open("/delete-account.html");
+        }
 
         void Open(string path) => Application.OpenURL(baseUrl + path);
     }
