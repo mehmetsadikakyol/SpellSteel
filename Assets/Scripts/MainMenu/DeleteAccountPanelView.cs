@@ -28,7 +28,9 @@ namespace ForgeOfMagic.MainMenu
         {
             if (confirmButton) confirmButton.onClick.AddListener(Confirm);
             if (cancelButton)  cancelButton.onClick.AddListener(Close);
-            if (panel) panel.SetActive(false);
+            // panel bu component'in KENDİ GameObject'iyse SetActive(false) YAPMA: Open() aktifleştirince Awake ilk kez
+            // çalışıp paneli hemen geri kapatırdı (→ ilk basışta açılmaz, ikincide açılırdı). Ayrı bir child ise güvenle gizle.
+            if (panel != null && panel != gameObject) panel.SetActive(false);
         }
 
         public void Open()
