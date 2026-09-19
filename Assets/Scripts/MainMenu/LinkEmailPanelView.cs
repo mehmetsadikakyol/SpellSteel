@@ -49,8 +49,7 @@ namespace ForgeOfMagic.MainMenu
             if (linkButton)     { linkButton.onClick.RemoveListener(OnLinkClicked);         linkButton.onClick.AddListener(OnLinkClicked); }
             if (backButton)     { backButton.onClick.RemoveListener(OnBackClicked);         backButton.onClick.AddListener(OnBackClicked); }
             if (doneButton)     { doneButton.onClick.RemoveListener(OnDoneClicked);         doneButton.onClick.AddListener(OnDoneClicked); }
-            // Enter → submit: son alanda (confirm) Enter → Link (register paneldeki onSubmit mantığı).
-            if (confirmPasswordInput != null) { confirmPasswordInput.onSubmit.RemoveListener(OnConfirmSubmit); confirmPasswordInput.onSubmit.AddListener(OnConfirmSubmit); }
+            // confirm alanında Enter submit ETMEZ — kullanıcı Link/Done butonuna bassın (yanlışlıkla bağlamayı önle).
             SetPasswordMask(passwordInput);         // register paneldeki gibi **** maskesi
             SetPasswordMask(confirmPasswordInput);
             SetStatus("");
@@ -123,6 +122,13 @@ namespace ForgeOfMagic.MainMenu
                 onSuccess: _ =>
                 {
                     _busy = false;
+                    // UI'ı HEMEN "linked" durumuna geçir (uygulamayı kapatıp açmaya gerek kalmasın): formu gizle, linked görünümünü
+                    // aç + bağlanan e-postayı yaz, trigger butonunu gizle. Eskiden sadece status yazıp linkButton disable ediyordu →
+                    // "Connect Email" butonu restart'a kadar duruyordu (RefreshTrigger yalnız Settings açılışında koşuyor).
+                    ShowForm(false);
+                    ShowLinked(true);
+                    ShowOpenButton(false);
+                    if (linkedEmailText) linkedEmailText.text = email;
                     SetStatus(Loc.T("Email linked! You can now log in with it on any device."));
                     if (linkButton) linkButton.interactable = false;   // tekrar bağlamayı kapat; Done ile çıkılır
                 },
@@ -146,8 +152,6 @@ namespace ForgeOfMagic.MainMenu
             field.contentType = TMP_InputField.ContentType.Password;
             field.ForceLabelUpdate();
         }
-
-        void OnConfirmSubmit(string _) => OnLinkClicked();   // confirm alanında Enter → Link
 
         // Tab → sonraki input (Shift+Tab → önceki). SADECE form açıkken. Register paneldeki Tab mantığının aynısı;
         // sıra: email → password → confirm. Unity'de Tab varsayılan navigasyona dahil değil → el ile.

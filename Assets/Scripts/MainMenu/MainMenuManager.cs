@@ -334,13 +334,13 @@ namespace ForgeOfMagic.MainMenu
             ShowAuthPanel();
         }
 
-        // Exit butonu görünürlüğü: WebGL'de asla; desktop'ta SADECE fullscreen'de (windowed'da OS penceresinin
-        // kendi kapatma düğmesi var → gereksiz). Menü her gösterildiğinde çağrılır; settings'ten mod değişip
-        // menüye dönülünce (CloseSettings → ShowMainMenu) otomatik tazelenir.
+        // Exit butonu görünürlüğü: WebGL ve iOS'ta asla (WebGL'de tarayıcıda kapatma yok; iOS'ta Apple HIG'de quit/close butonu
+        // yoktur, kullanıcı Home ile çıkar). Desktop'ta SADECE fullscreen'de (windowed'da OS penceresinin kendi kapatma düğmesi
+        // var → gereksiz). Android hep fullscreen → görünür. Menü her gösterildiğinde çağrılır; mod değişince otomatik tazelenir.
         void UpdateExitButtonVisibility()
         {
             if (exitButton == null) return;
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_IOS) && !UNITY_EDITOR
             exitButton.gameObject.SetActive(false);
 #else
             exitButton.gameObject.SetActive(ForgeOfMagic.Core.DisplaySettings.IsFullscreen);
