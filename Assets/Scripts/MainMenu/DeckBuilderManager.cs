@@ -60,6 +60,8 @@ namespace ForgeOfMagic.MainMenu
         public GameObject previewPanel;          // solda büyük kart paneli (başta KAPALI)
         public CardView   previewCard;           // paneldeki in-game CardView (normal cardprefab)
         public Button     previewCloseButton;    // kapat (dim arkaplan / X)
+        [Tooltip("Tam-ekran şeffaf Button (kartın ARKASINA koy). Kart dışında herhangi bir yere basınca preview kapanır.")]
+        public Button     previewBackdrop;
 
         const int DECK_SIZE = 30;
         const int MIN_DECK  = 20;   // bu sayının altına kart çıkarılamaz (server ile aynı)
@@ -84,6 +86,7 @@ namespace ForgeOfMagic.MainMenu
             WireButton(backToListButton, ShowDeckList);
             WireButton(closeButton, CloseToMenu);
             WireButton(previewCloseButton, HidePreview);
+            WireButton(previewBackdrop, HidePreview);   // kart dışına (backdrop) tıklayınca kapat
             if (previewPanel) previewPanel.SetActive(false);   // başta kapalı
             ShowDeckList();
         }
