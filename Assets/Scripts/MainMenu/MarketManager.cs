@@ -31,6 +31,8 @@ namespace ForgeOfMagic.MainMenu
         public GameObject previewPanel;
         public CardView   previewCard;
         public Button     previewCloseButton;
+        [Tooltip("Tam-ekran şeffaf Button (kartın ARKASINA koy). Kart dışında herhangi bir yere basınca preview kapanır.")]
+        public Button     previewBackdrop;
 
         [Header("Reward reveal (opsiyonel — kart satın alınca 'piyango' animasyonu)")]
         public MarketRewardView rewardView;
@@ -49,6 +51,7 @@ namespace ForgeOfMagic.MainMenu
         {
             WireButton(closeButton, OnBackClicked);
             WireButton(previewCloseButton, HidePreview);
+            WireButton(previewBackdrop, HidePreview);   // kart dışına (backdrop) tıklayınca kapat
             WireButton(verifyEmailButton, OnVerifyEmailClicked);
             WireButton(rerollButton, Reroll);
             if (previewPanel) previewPanel.SetActive(false);
