@@ -113,11 +113,21 @@ namespace ForgeOfMagic.Board
         public AudioClip   cardPlayEpicClip;
         public AudioClip   sacrificeClip;   // kart feda edilince (player VEYA opponent) çalar — Inspector'dan bağla
 
-        [Header("Hero Power VFX (Inspector'dan bağla)")]
-        [Tooltip("Tower hero power'ı (2 mana / 2 hasar, hero VEYA minion) hedefe inince oynatılan efekt prefab'ı (ör. FireBall). Prefab'da Play On Awake KAPALI olsun. İleride spell-type→prefab lookup table'a genişleyecek.")]
+        [Header("Spell / Hero Power VFX (Inspector'dan bağla)")]
+        [Tooltip("Tower hero power'ı (2 mana / 2 hasar, hero VEYA minion) hedefe inince oynatılan efekt prefab'ı. Prefab'da Play On Awake KAPALI olsun.")]
         public GameObject    heroPowerDamageVfx;
+        [Tooltip("Hasar büyüsü kart-id → efekt prefab eşlemesi. Sadece buradaki kartlar hasar indirince efekt oynar (hero + minion hedefleri). Aynı prefab birden çok karta atanabilir.")]
+        public SpellVfxEntry[] spellVfxTable;
         [Tooltip("Efektlerin spawn olacağı tam-ekran RectTransform — canvas'ta EN SON child (üstte render). Boşsa efekt oynatılmaz.")]
         public RectTransform vfxOverlay;
+
+        [System.Serializable]
+        public struct SpellVfxEntry
+        {
+            public string     cardId;   // ör. card_tower_s10
+            public GameObject prefab;   // o kart hasar indirince hedefte oynatılacak efekt
+            public AudioClip  clip;     // opsiyonel karta-özel ses; boşsa varsayılan spell damage sesi çalar
+        }
 
         bool _gameOverSoundPlayed;
         bool _gameOverPanelShown;
@@ -1101,6 +1111,8 @@ namespace ForgeOfMagic.Board
         void PlaySpellSound(CardData card)
         {
             if (audioSource == null || card?.special_abilities == null) return;
+            var special = SpellClipFor(card.id);
+            if (special != null) { audioSource.PlayOneShot(special); return; }
             bool hasDamage  = card.special_abilities.Exists(a => a.type == "damage");
             bool hasHeal    = card.special_abilities.Exists(a => a.type == "heal" || a.type == "restore_health");
             bool hasDebuff  = card.special_abilities.Exists(a => a.type.StartsWith("debuff"));
@@ -2666,11 +2678,13 @@ namespace ForgeOfMagic.Board
                 {
                     case "damage":
                         any = true;
+                        var dmgVfx = SpellVfxFor(card.id);
                         if (ab.target == "enemy_hero" || ab.target == "all_enemies_and_hero")
                         {
                             var heroView = playerIsCasting ? opponentHeroView : playerHeroView;
                             heroView?.ShowDamage(val);
                             heroView?.FlashGlow(SaberPreset.SpellDamage);
+                            SpawnVfx(dmgVfx, heroView?.VfxAnchor);
                         }
                         if (ab.target == "all_enemies" || ab.target == "all_enemies_and_hero")
                         {
@@ -2680,6 +2694,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowDamage(val);
                                 mv?.FlashGlow(SaberPreset.SpellDamage);
+                                SpawnVfx(dmgVfx, mv?.VfxAnchor);
                             }
                         }
                         break;
@@ -2786,6 +2801,24 @@ namespace ForgeOfMagic.Board
                 ps.Play();
             }
             Destroy(go, life > 0f ? life : 2f);
+        }
+
+        // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
+        GameObject SpellVfxFor(string cardId)
+        {
+            if (spellVfxTable == null || string.IsNullOrEmpty(cardId)) return null;
+            foreach (var e in spellVfxTable)
+                if (e.cardId == cardId) return e.prefab;
+            return null;
+        }
+
+        // Karta özel ses (spellVfxTable.clip). Boşsa null → PlaySpellSound varsayılan spell damage sesini çalar.
+        AudioClip SpellClipFor(string cardId)
+        {
+            if (spellVfxTable == null || string.IsNullOrEmpty(cardId)) return null;
+            foreach (var e in spellVfxTable)
+                if (e.cardId == cardId) return e.clip;
+            return null;
         }
 
         // ── Play Minion Card Animation ────────────────────
