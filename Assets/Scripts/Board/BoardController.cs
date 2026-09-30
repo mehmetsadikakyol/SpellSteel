@@ -2770,6 +2770,14 @@ namespace ForgeOfMagic.Board
             if (prefab == null || vfxOverlay == null || anchor == null) return;
             var go = Instantiate(prefab, vfxOverlay);
             go.transform.position = anchor.position;
+            // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük (~0.001). Bu ölçek tüm
+            // hiyerarşiye uygulanınca child particle'ların offset'leri EZİLİP üst üste biner. Kökü ters-ölçekleyip
+            // world-scale=1 yap → prefab'daki offset/boyut oyunda AYNEN (1:1) görünür. Scale knob DEĞİL, sabit düzeltme.
+            var pls = vfxOverlay.lossyScale;
+            go.transform.localScale = new Vector3(
+                pls.x != 0f ? 1f / pls.x : 1f,
+                pls.y != 0f ? 1f / pls.y : 1f,
+                pls.z != 0f ? 1f / pls.z : 1f);
             float life = 0f;
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
