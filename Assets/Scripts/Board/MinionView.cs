@@ -378,6 +378,9 @@ namespace ForgeOfMagic.Board
             ApplyStat(attackText, attack, _minion?.Card.attack ?? attack);
         }
 
+        // Spell hasar VFX'inin spawn olacağı gerçek anchor (kart görseli merkezi)
+        public RectTransform VfxAnchor => artImage != null ? artImage.rectTransform : null;
+
         public void ShowDamage(int amount)
         {
             if (damageBadge == null || amount <= 0) return;

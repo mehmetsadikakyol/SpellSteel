@@ -113,6 +113,12 @@ namespace ForgeOfMagic.Board
         public AudioClip   cardPlayEpicClip;
         public AudioClip   sacrificeClip;   // kart feda edilince (player VEYA opponent) çalar — Inspector'dan bağla
 
+        [Header("Hero Power VFX (Inspector'dan bağla)")]
+        [Tooltip("Tower hero power'ı (2 mana / 2 hasar, hero VEYA minion) hedefe inince oynatılan efekt prefab'ı (ör. FireBall). Prefab'da Play On Awake KAPALI olsun. İleride spell-type→prefab lookup table'a genişleyecek.")]
+        public GameObject    heroPowerDamageVfx;
+        [Tooltip("Efektlerin spawn olacağı tam-ekran RectTransform — canvas'ta EN SON child (üstte render). Boşsa efekt oynatılmaz.")]
+        public RectTransform vfxOverlay;
+
         bool _gameOverSoundPlayed;
         bool _gameOverPanelShown;
 
@@ -1146,7 +1152,7 @@ namespace ForgeOfMagic.Board
             if (type == "damage" && !string.IsNullOrEmpty(tgtMinion))
             {
                 var mv = FindMinionViewInZone(opponentBoardZone, tgtMinion);
-                if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); }
+                if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); SpawnVfx(heroPowerDamageVfx, mv.VfxAnchor); }
                 yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
                 // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                 if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
@@ -1215,6 +1221,7 @@ namespace ForgeOfMagic.Board
                     {
                         opponentHeroView?.ShowDamage(hp.value);
                         opponentHeroView?.FlashGlow(SaberPreset.SpellDamage);
+                        SpawnVfx(heroPowerDamageVfx, opponentHeroView?.VfxAnchor);
                     }
                     else if (targetMinionId != null)
                         foreach (Transform c in opponentBoardZone)
@@ -2755,6 +2762,24 @@ namespace ForgeOfMagic.Board
             else yield return null;
         }
 
+        // Hedef UI RectTransform'unun (hero portresi / minion art) GERÇEK konumunda VFX prefab'ı spawn et (tahmin yok).
+        // ParticleSystem pattern'i MarketRewardView/LeaguePromotionView ile aynı: Play → süre sonra Destroy.
+        // İleride spell-type→prefab lookup table bu helper'ı farklı prefab'larla çağıracak.
+        void SpawnVfx(GameObject prefab, RectTransform anchor)
+        {
+            if (prefab == null || vfxOverlay == null || anchor == null) return;
+            var go = Instantiate(prefab, vfxOverlay);
+            go.transform.position = anchor.position;
+            float life = 0f;
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+            {
+                var main = ps.main;
+                life = Mathf.Max(life, main.duration + main.startLifetime.constantMax);
+                ps.Play();
+            }
+            Destroy(go, life > 0f ? life : 2f);
+        }
+
         // ── Play Minion Card Animation ────────────────────
 
         // Player kendi sacrifice'ı: feda edilen kartı YERİNDE (seçili konum/ölçek) fade-out + kalan el kartlarını yeni
@@ -3586,6 +3611,7 @@ namespace ForgeOfMagic.Board
                         {
                             playerHeroView?.ShowDamage(hpVal);
                             playerHeroView?.FlashGlow(SaberPreset.SpellDamage);   // kırmızı hasar flash'ı (player path ile aynı)
+                            SpawnVfx(heroPowerDamageVfx, playerHeroView?.VfxAnchor);
                             playerHeroView?.Refresh(snap.Player.Hero, ev.PlayerHealthAfter, ev.PlayerArmorAfter);
                         }
                         else
@@ -3599,6 +3625,7 @@ namespace ForgeOfMagic.Board
                                     // m null oluyordu → badge hiç çıkmazdı). Hayatta kalırsa HP güncelle; ölürse RefreshPlayerBoard siler.
                                     mv.ShowDamage(hpVal);
                                     mv.FlashGlow(SaberPreset.SpellDamage);
+                                    SpawnVfx(heroPowerDamageVfx, mv.VfxAnchor);
                                     var m = snap.Player.Board.Find(b => b.InstanceId == ev.TargetId);
                                     if (m != null) mv.UpdateHealth(m.Health);
                                     break;

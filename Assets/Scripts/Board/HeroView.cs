@@ -105,6 +105,12 @@ namespace ForgeOfMagic.Board
             }
         }
 
+        // Spell hasar VFX'inin spawn olacağı gerçek anchor (portre merkezi)
+        public RectTransform VfxAnchor
+        {
+            get { var img = portraitImage != null ? portraitImage : portrait; return img != null ? img.rectTransform : null; }
+        }
+
         public void ShowDamage(int amount)
         {
             if (damageBadge == null || amount <= 0) return;
