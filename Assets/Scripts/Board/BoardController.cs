@@ -2782,7 +2782,6 @@ namespace ForgeOfMagic.Board
         // Hedef UI RectTransform'unun (hero portresi / minion art) GERÇEK konumunda VFX prefab'ı spawn et (tahmin yok).
         // ParticleSystem pattern'i MarketRewardView/LeaguePromotionView ile aynı: Play → süre sonra Destroy.
         // İleride spell-type→prefab lookup table bu helper'ı farklı prefab'larla çağıracak.
-        const int VfxMinSortingOrder = 5;   // board UI (canvas sortingOrder 0) üstünde kalsın (Lightning Attack ile aynı)
         void SpawnVfx(GameObject prefab, RectTransform anchor)
         {
             if (prefab == null || vfxOverlay == null || anchor == null) return;
@@ -2801,10 +2800,6 @@ namespace ForgeOfMagic.Board
             {
                 var main = ps.main;
                 life = Mathf.Max(life, main.duration + main.startLifetime.constantMax);
-                // Board UI canvas'ı sortingOrder 0'da → arka-plan tipi prefab'lar (sortingOrder 0) UI'ın arkasında
-                // kalıyor. Minimuma çek (düşükse yükselt, bilerek yüksek verilmişse dokunma) ki efekt board üstünde görünsün.
-                var r = ps.GetComponent<ParticleSystemRenderer>();
-                if (r != null) r.sortingOrder = Mathf.Max(r.sortingOrder, VfxMinSortingOrder);
                 ps.Play();
             }
             Destroy(go, life > 0f ? life : 2f);
