@@ -1150,7 +1150,7 @@ namespace ForgeOfMagic.Board
         }
 
         // Deferred player hero power animasyonu (anim kuyruğunda → board kilitli, badge erken stat yok).
-        // damage(minyon): badge göster → 0.5s → board refresh (ölüm/HP düşüşü badge'den SONRA).
+        // damage(minyon): badge göster → BadgeAnimDuration → board refresh (ölüm/HP düşüşü badge'den SONRA).
         // buff: board refresh → diff badge (refresh sonrası ki badge silinmesin).
         IEnumerator PlayPlayerHeroPowerAnim(GameSnapshot snap)
         {
@@ -1165,7 +1165,7 @@ namespace ForgeOfMagic.Board
             {
                 var mv = FindMinionViewInZone(opponentBoardZone, tgtMinion);
                 if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); SpawnVfx(heroPowerDamageVfx, mv.VfxAnchor); }
-                yield return new WaitForSeconds(0.5f);   // badge → SONRA ölüm/HP düşüşü
+                yield return new WaitForSeconds(BadgeAnimDuration);   // badge → SONRA ölüm/HP düşüşü (spell/opponent ile aynı: 1.38s)
                 // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
                 if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
                 bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
@@ -2723,12 +2723,14 @@ namespace ForgeOfMagic.Board
                     case "buff_attack":
                         any = true;
                         {
+                            var buffVfx = SpellVfxFor(card.id);
                             var zone = playerIsCasting ? playerBoardZone : opponentBoardZone;
                             foreach (Transform child in zone)
                             {
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowStatChange(val);
                                 mv?.FlashGlow(SaberPreset.SpellBuff);
+                                SpawnVfx(buffVfx, mv?.VfxAnchor);
                             }
                         }
                         break;
