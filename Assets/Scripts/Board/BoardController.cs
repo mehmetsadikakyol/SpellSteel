@@ -131,6 +131,8 @@ namespace ForgeOfMagic.Board
             public string     cardId;   // ör. card_tower_s10
             public GameObject prefab;   // o kart hasar indirince hedefte oynatılacak efekt
             public AudioClip  clip;     // opsiyonel karta-özel ses; boşsa varsayılan spell damage sesi çalar
+            [Tooltip("Efekt süresi (saniye). ≤ 0 = otomatik (particle süresinden hesaplanır + 5sn tavan). Pozitif girersen TAM o süre kullanılır (tavansız).")]
+            public float      duration; // ≤0 = otomatik, >0 = manuel saniye
         }
 
         bool _gameOverSoundPlayed;
@@ -2690,7 +2692,7 @@ namespace ForgeOfMagic.Board
                             var heroView = playerIsCasting ? opponentHeroView : playerHeroView;
                             heroView?.ShowDamage(val);
                             heroView?.FlashGlow(SaberPreset.SpellDamage);
-                            SpawnVfx(dmgVfx, heroView?.VfxAnchor);
+                            SpawnVfx(dmgVfx.prefab, heroView?.VfxAnchor, dmgVfx.duration);
                         }
                         if (ab.target == "all_enemies" || ab.target == "all_enemies_and_hero")
                         {
@@ -2700,7 +2702,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowDamage(val);
                                 mv?.FlashGlow(SaberPreset.SpellDamage);
-                                SpawnVfx(dmgVfx, mv?.VfxAnchor);
+                                SpawnVfx(dmgVfx.prefab, mv?.VfxAnchor, dmgVfx.duration);
                             }
                         }
                         break;
@@ -2713,7 +2715,7 @@ namespace ForgeOfMagic.Board
                             var heroView = playerIsCasting ? playerHeroView : opponentHeroView;
                             heroView?.ShowHeal(val);
                             heroView?.FlashGlow(SaberPreset.SpellRegen);
-                            SpawnVfx(healVfx, heroView?.VfxAnchor);
+                            SpawnVfx(healVfx.prefab, heroView?.VfxAnchor, healVfx.duration);
                         }
                         if (ab.target == "all_friendly")
                         {
@@ -2723,7 +2725,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowHeal(val);
                                 mv?.FlashGlow(SaberPreset.SpellRegen);
-                                SpawnVfx(healVfx, mv?.VfxAnchor);
+                                SpawnVfx(healVfx.prefab, mv?.VfxAnchor, healVfx.duration);
                             }
                         }
                         break;
@@ -2739,7 +2741,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowStatChange(val);
                                 mv?.FlashGlow(SaberPreset.SpellBuff);
-                                SpawnVfx(buffVfx, mv?.VfxAnchor);
+                                SpawnVfx(buffVfx.prefab, mv?.VfxAnchor, buffVfx.duration);
                             }
                         }
                         break;
@@ -2757,7 +2759,7 @@ namespace ForgeOfMagic.Board
                                 {
                                     mv.ShowStatChange(-val);
                                     mv.FlashGlow(SaberPreset.SpellDebuff);
-                                    SpawnVfx(debuffVfx, mv.VfxAnchor);
+                                    SpawnVfx(debuffVfx.prefab, mv.VfxAnchor, debuffVfx.duration);
                                     break;
                                 }
                             }
@@ -2770,7 +2772,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowStatChange(-val);
                                 mv?.FlashGlow(SaberPreset.SpellDebuff);
-                                SpawnVfx(debuffVfx, mv?.VfxAnchor);
+                                SpawnVfx(debuffVfx.prefab, mv?.VfxAnchor, debuffVfx.duration);
                             }
                         }
                         break;
@@ -2794,7 +2796,7 @@ namespace ForgeOfMagic.Board
         // Hedef UI RectTransform'unun (hero portresi / minion art) GERÇEK konumunda VFX prefab'ı spawn et (tahmin yok).
         // ParticleSystem pattern'i MarketRewardView/LeaguePromotionView ile aynı: Play → süre sonra Destroy.
         // İleride spell-type→prefab lookup table bu helper'ı farklı prefab'larla çağıracak.
-        void SpawnVfx(GameObject prefab, RectTransform anchor)
+        void SpawnVfx(GameObject prefab, RectTransform anchor, float overrideDuration = -1f)
         {
             if (prefab == null || vfxOverlay == null || anchor == null) return;
             var go = Instantiate(prefab, vfxOverlay);
@@ -2816,8 +2818,46 @@ namespace ForgeOfMagic.Board
                 life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
                 ps.Play();
             }
-            // 5sn test tavanı (geçici) — hesaplanan süre bundan uzunsa 5sn'de kesilir.
-            Destroy(go, Mathf.Min(life > 0f ? life : 5f, 5f));
+            // overrideDuration > 0 → elle girilen süre: son 0.5sn fade-out + yok et. Aksi halde otomatik hesap + 5sn test tavanı.
+            if (overrideDuration > 0f)
+                StartCoroutine(FadeAndDestroy(go, overrideDuration, 0.5f));
+            else
+                Destroy(go, Mathf.Min(life > 0f ? life : 5f, 5f));
+        }
+
+        // Manuel süreli efektin SON `fade` saniyesinde particle'ları yumuşakça söndür (emission durdur + alive particle
+        // alpha → 0), sonra yok et. GetParticles/SetParticles vertex color'ı kullanır → shader'dan bağımsız çalışır.
+        System.Collections.IEnumerator FadeAndDestroy(GameObject go, float duration, float fade)
+        {
+            fade = Mathf.Min(fade, duration);
+            if (duration > fade) yield return new WaitForSeconds(duration - fade);
+            var systems = go != null ? go.GetComponentsInChildren<ParticleSystem>() : null;
+            if (systems != null)
+                foreach (var ps in systems)
+                    ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);   // yeni particle üretme, mevcutları söndür
+            ParticleSystem.Particle[] buf = null;
+            float t = 0f;
+            while (go != null && t < fade)
+            {
+                float k = Mathf.Clamp01(Time.deltaTime / Mathf.Max(0.0001f, fade - t));   // bu frame'de düşülecek alpha oranı
+                foreach (var ps in systems)
+                {
+                    if (ps == null) continue;
+                    int max = Mathf.Max(1, ps.main.maxParticles);
+                    if (buf == null || buf.Length < max) buf = new ParticleSystem.Particle[max];
+                    int n = ps.GetParticles(buf);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var c = buf[i].startColor;
+                        c.a = (byte)(c.a * (1f - k));
+                        buf[i].startColor = c;
+                    }
+                    ps.SetParticles(buf, n);
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+            if (go != null) Destroy(go);
         }
 
         // MinMaxCurve'ün TÜM modlarında güvenli maksimum değer. startLifetime curve/random-curve modundayken
@@ -2833,12 +2873,12 @@ namespace ForgeOfMagic.Board
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
-        GameObject SpellVfxFor(string cardId)
+        SpellVfxEntry SpellVfxFor(string cardId)
         {
-            if (spellVfxTable == null || string.IsNullOrEmpty(cardId)) return null;
-            foreach (var e in spellVfxTable)
-                if (e.cardId == cardId) return e.prefab;
-            return null;
+            if (spellVfxTable != null && !string.IsNullOrEmpty(cardId))
+                foreach (var e in spellVfxTable)
+                    if (e.cardId == cardId) return e;
+            return default;   // prefab null → SpawnVfx no-op
         }
 
         // Karta özel ses (spellVfxTable.clip). Boşsa null → PlaySpellSound varsayılan spell damage sesini çalar.
