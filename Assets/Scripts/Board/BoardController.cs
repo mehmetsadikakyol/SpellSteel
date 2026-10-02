@@ -2810,11 +2810,26 @@ namespace ForgeOfMagic.Board
             float life = 0f;
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
-                var main = ps.main;
-                life = Mathf.Max(life, main.duration + main.startLifetime.constantMax);
+                var m = ps.main;
+                float delay = m.startDelay.mode == ParticleSystemCurveMode.Constant ? m.startDelay.constant : m.startDelay.constantMax;
+                // delay + bir tur (duration) + particle ömrü → looping'de bir tur sonra, non-looping'de tam bitince yok olur.
+                life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
                 ps.Play();
             }
-            Destroy(go, life > 0f ? life : 2f);
+            // 3sn test tavanı (geçici) — hesaplanan süre bundan uzunsa 3sn'de kesilir.
+            Destroy(go, Mathf.Min(life > 0f ? life : 3f, 3f));
+        }
+
+        // MinMaxCurve'ün TÜM modlarında güvenli maksimum değer. startLifetime curve/random-curve modundayken
+        // constantMax=0 dönüp efekti erken kesiyordu; bu onu düzeltir.
+        static float MaxOf(ParticleSystem.MinMaxCurve c)
+        {
+            switch (c.mode)
+            {
+                case ParticleSystemCurveMode.Constant:     return c.constant;
+                case ParticleSystemCurveMode.TwoConstants: return c.constantMax;
+                default:                                    return c.curveMultiplier;   // curve modları: çarpan ≈ tepe ömür
+            }
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
