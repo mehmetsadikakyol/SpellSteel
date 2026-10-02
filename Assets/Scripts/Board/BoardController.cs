@@ -124,6 +124,8 @@ namespace ForgeOfMagic.Board
         public SpellVfxEntry[] spellVfxTable;
         [Tooltip("Efektlerin spawn olacağı tam-ekran RectTransform — canvas'ta EN SON child (üstte render). Boşsa efekt oynatılmaz.")]
         public RectTransform vfxOverlay;
+        [Tooltip("SADECE mesh (SkinnedMesh/MeshRenderer) içeren efektler için: kameradan bu uzaklığa konulur (3B mesh derinliği kamera-arkasına taşıp kesilmesin). Küçült = daha büyük görünür ama clip riski; büyüt = daha küçük ama güvenli. Particle-only efektlere dokunmaz.")]
+        public float meshVfxCameraDepth = 4f;
 
         [System.Serializable]
         public struct SpellVfxEntry
@@ -2809,6 +2811,30 @@ namespace ForgeOfMagic.Board
                 pls.x != 0f ? 1f / pls.x : 1f,
                 pls.y != 0f ? 1f / pls.y : 1f,
                 pls.z != 0f ? 1f / pls.z : 1f);
+            // Mesh (SkinnedMesh/MeshRenderer) içeren efektlerde 3B mesh derinliği, canvas kameraya 1 birim ötede
+            // olduğundan kamera-arkasına taşıp kesiliyor. Efekti hero'nun EKRAN konumunda ama kameradan daha uzağa koy
+            // (mesh kamera-önünde kalır) + mesh renderer'ları particle sorting'ine çek ki UI üstünde görünsünler.
+            bool hasMesh = false;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                if (!(r is ParticleSystemRenderer)) { hasMesh = true; break; }
+            if (hasMesh)
+            {
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 sp = cam.WorldToScreenPoint(anchor.position);
+                    go.transform.position = cam.ScreenToWorldPoint(new Vector3(sp.x, sp.y, meshVfxCameraDepth));
+                }
+                var psr = go.GetComponentInChildren<ParticleSystemRenderer>();
+                int refLayer = psr != null ? psr.sortingLayerID : 0;
+                int refOrder = psr != null ? Mathf.Max(psr.sortingOrder, 1) : 1;
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r is ParticleSystemRenderer) continue;
+                    r.sortingLayerID = refLayer;
+                    r.sortingOrder   = Mathf.Max(r.sortingOrder, refOrder);
+                }
+            }
             float life = 0f;
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
