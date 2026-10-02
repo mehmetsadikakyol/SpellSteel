@@ -27,6 +27,8 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("Boşsa bu GameObject'teki CanvasGroup otomatik kullanılır.")]
         public CanvasGroup canvasGroup;
         public Button       dismissButton;  // tıklayınca kapat (tam-ekran şeffaf buton önerilir)
+        [Tooltip("Tam-ekran şeffaf Button (kartın ARKASINA koy) — karta tıklamadan boşluğa/kartın etrafına tıklayınca kapatır. DeckBuilder/Market preview backdrop'uyla aynı.")]
+        public Button       previewBackdrop;
 
         [Header("Card")]
         public RectTransform cardHolder;    // pop-scale edilen kart görsel kökü
@@ -59,6 +61,7 @@ namespace ForgeOfMagic.MainMenu
         {
             if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();
             if (dismissButton != null) dismissButton.onClick.AddListener(Dismiss);
+            if (previewBackdrop != null) previewBackdrop.onClick.AddListener(Dismiss);
             if (cardHolder != null) _cardBaseScale = cardHolder.localScale;   // editör değerini (ör. 2.5) yakala
             if (audioSource != null)
             {

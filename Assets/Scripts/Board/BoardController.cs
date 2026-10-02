@@ -2701,11 +2701,13 @@ namespace ForgeOfMagic.Board
 
                     case "heal":
                         any = true;
+                        var healVfx = SpellVfxFor(card.id);
                         if (ab.target == "hero")
                         {
                             var heroView = playerIsCasting ? playerHeroView : opponentHeroView;
                             heroView?.ShowHeal(val);
                             heroView?.FlashGlow(SaberPreset.SpellRegen);
+                            SpawnVfx(healVfx, heroView?.VfxAnchor);
                         }
                         if (ab.target == "all_friendly")
                         {
@@ -2715,6 +2717,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowHeal(val);
                                 mv?.FlashGlow(SaberPreset.SpellRegen);
+                                SpawnVfx(healVfx, mv?.VfxAnchor);
                             }
                         }
                         break;
@@ -2737,6 +2740,7 @@ namespace ForgeOfMagic.Board
 
                     case "debuff_attack":
                         any = true;
+                        var debuffVfx = SpellVfxFor(card.id);
                         if (ab.target == "enemy_minion" && targetMinionId != null)
                         {
                             var zone = playerIsCasting ? opponentBoardZone : playerBoardZone;
@@ -2747,6 +2751,7 @@ namespace ForgeOfMagic.Board
                                 {
                                     mv.ShowStatChange(-val);
                                     mv.FlashGlow(SaberPreset.SpellDebuff);
+                                    SpawnVfx(debuffVfx, mv.VfxAnchor);
                                     break;
                                 }
                             }
@@ -2759,6 +2764,7 @@ namespace ForgeOfMagic.Board
                                 var mv = child.GetComponent<MinionView>();
                                 mv?.ShowStatChange(-val);
                                 mv?.FlashGlow(SaberPreset.SpellDebuff);
+                                SpawnVfx(debuffVfx, mv?.VfxAnchor);
                             }
                         }
                         break;
@@ -2801,6 +2807,15 @@ namespace ForgeOfMagic.Board
                 var main = ps.main;
                 life = Mathf.Max(life, main.duration + main.startLifetime.constantMax);
                 ps.Play();
+            }
+            // Animator-tabanlı efektler (ör. CardSlice mesh animasyonu) Instantiate'te kendi oynar; auto-destroy
+            // süresine en uzun klip uzunluğunu da kat ki animasyon yarıda kesilmesin.
+            foreach (var anim in go.GetComponentsInChildren<Animator>())
+            {
+                var rc = anim.runtimeAnimatorController;
+                if (rc == null) continue;
+                foreach (var clip in rc.animationClips)
+                    life = Mathf.Max(life, clip.length);
             }
             Destroy(go, life > 0f ? life : 2f);
         }
