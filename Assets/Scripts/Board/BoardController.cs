@@ -116,6 +116,10 @@ namespace ForgeOfMagic.Board
         [Header("Spell / Hero Power VFX (Inspector'dan bağla)")]
         [Tooltip("Tower hero power'ı (2 mana / 2 hasar, hero VEYA minion) hedefe inince oynatılan efekt prefab'ı. Prefab'da Play On Awake KAPALI olsun.")]
         public GameObject    heroPowerDamageVfx;
+        [Tooltip("Human hero power'ı (kendine armor) kullanılınca kendi hero'nda oynatılan efekt prefab'ı.")]
+        public GameObject    heroPowerArmorVfx;
+        [Tooltip("Nature hero power'ı (kendini heal) kullanılınca kendi hero'nda oynatılan efekt prefab'ı.")]
+        public GameObject    heroPowerHealVfx;
         [Tooltip("Hasar büyüsü kart-id → efekt prefab eşlemesi. Sadece buradaki kartlar hasar indirince efekt oynar (hero + minion hedefleri). Aynı prefab birden çok karta atanabilir.")]
         public SpellVfxEntry[] spellVfxTable;
         [Tooltip("Efektlerin spawn olacağı tam-ekran RectTransform — canvas'ta EN SON child (üstte render). Boşsa efekt oynatılmaz.")]
@@ -1206,6 +1210,7 @@ namespace ForgeOfMagic.Board
                 case "armor":
                 case "buff":
                     playerHeroView?.FlashGlow(SaberPreset.SpellBuff);
+                    if (hp.type == "armor") SpawnVfx(heroPowerArmorVfx, playerHeroView?.VfxAnchor);
                     if (hp.type == "buff")
                         foreach (Transform c in playerBoardZone)
                             c.GetComponent<MinionView>()?.FlashGlow(SaberPreset.SpellBuff);
@@ -1221,6 +1226,7 @@ namespace ForgeOfMagic.Board
                     // FlashHeroPowerEffect tıklamada (UseHeroPower'dan ÖNCE) çalışır → badge önce, HP snapshot'la sonra.
                     playerHeroView?.FlashGlow(SaberPreset.SpellRegen);
                     playerHeroView?.ShowHeal(hp.value);
+                    SpawnVfx(heroPowerHealVfx, playerHeroView?.VfxAnchor);
                     break;
                 case "self_damage_draw":
                     // Inferno hero power: KENDİ hero'na N hasar + 1 kart çek. Damage badge KENDİ hero'nda
@@ -3633,6 +3639,7 @@ namespace ForgeOfMagic.Board
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health - hpVal, snap.Opponent.Armor);
                         opponentHeroView?.FlashGlow(SaberPreset.SpellRegen);
                         opponentHeroView?.ShowHeal(hpVal);
+                        SpawnVfx(heroPowerHealVfx, opponentHeroView?.VfxAnchor);
                         yield return new WaitForSeconds(0.5f);
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                     }
@@ -3640,6 +3647,7 @@ namespace ForgeOfMagic.Board
                     // armor STAT'ı deferred main Refresh'e kalıp player turnunda geç yansıyordu → glow SONRASI uygula (anim→stat).
                     else if (hpType == "armor")
                     {
+                        SpawnVfx(heroPowerArmorVfx, opponentHeroView?.VfxAnchor);
                         yield return new WaitForSeconds(0.5f);
                         opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
                     }
