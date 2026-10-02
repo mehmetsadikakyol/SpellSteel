@@ -2808,15 +2808,6 @@ namespace ForgeOfMagic.Board
                 life = Mathf.Max(life, main.duration + main.startLifetime.constantMax);
                 ps.Play();
             }
-            // Animator-tabanlı efektler (ör. CardSlice mesh animasyonu) Instantiate'te kendi oynar; auto-destroy
-            // süresine en uzun klip uzunluğunu da kat ki animasyon yarıda kesilmesin.
-            foreach (var anim in go.GetComponentsInChildren<Animator>())
-            {
-                var rc = anim.runtimeAnimatorController;
-                if (rc == null) continue;
-                foreach (var clip in rc.animationClips)
-                    life = Mathf.Max(life, clip.length);
-            }
             Destroy(go, life > 0f ? life : 2f);
         }
 
