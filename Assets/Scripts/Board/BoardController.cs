@@ -2816,8 +2816,8 @@ namespace ForgeOfMagic.Board
                 life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
                 ps.Play();
             }
-            // 3sn test tavanı (geçici) — hesaplanan süre bundan uzunsa 3sn'de kesilir.
-            Destroy(go, Mathf.Min(life > 0f ? life : 3f, 3f));
+            // 5sn test tavanı (geçici) — hesaplanan süre bundan uzunsa 5sn'de kesilir.
+            Destroy(go, Mathf.Min(life > 0f ? life : 5f, 5f));
         }
 
         // MinMaxCurve'ün TÜM modlarında güvenli maksimum değer. startLifetime curve/random-curve modundayken
