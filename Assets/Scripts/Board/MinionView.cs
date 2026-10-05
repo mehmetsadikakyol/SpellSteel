@@ -379,7 +379,10 @@ namespace ForgeOfMagic.Board
         }
 
         // Spell hasar VFX'inin spawn olacağı gerçek anchor (kart görseli merkezi)
-        public RectTransform VfxAnchor => artImage != null ? artImage.rectTransform : null;
+        // FX anchor'ı: artImage'a Card.art_offset_x/y uygulanıp kaydığı için onu KULLANMA; minionFrame sabit kart
+        // merkezi (offset'siz) → FX kaymaz. Frame yoksa artImage'a düş.
+        public RectTransform VfxAnchor => minionFrame != null ? minionFrame.rectTransform
+                                        : (artImage != null ? artImage.rectTransform : null);
 
         public void ShowDamage(int amount)
         {
