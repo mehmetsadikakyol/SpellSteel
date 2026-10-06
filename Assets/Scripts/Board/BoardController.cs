@@ -126,6 +126,10 @@ namespace ForgeOfMagic.Board
         public RectTransform vfxOverlay;
         [Tooltip("SADECE mesh (SkinnedMesh/MeshRenderer) içeren efektler için: kameradan bu uzaklığa konulur (3B mesh derinliği kamera-arkasına taşıp kesilmesin). Küçült = daha büyük görünür ama clip riski; büyüt = daha küçük ama güvenli. Particle-only efektlere dokunmaz.")]
         public float meshVfxCameraDepth = 4f;
+        [Tooltip("Mythic + Legendary minyon sahaya inince altında oynatılan particle efekti. Prefab Order in Layer'ını 'unit altı' katmana (ör. -5) ayarla ki minyonun ALTINDA çıksın.")]
+        public GameObject summonVfxEpic;
+        [Tooltip("Diğer tüm rarity'ler için summon particle efekti (minyon altı).")]
+        public GameObject summonVfxNormal;
 
         [System.Serializable]
         public struct SpellVfxEntry
@@ -2898,6 +2902,16 @@ namespace ForgeOfMagic.Board
             }
         }
 
+        // Minyon sahaya indiğinde altında particle FX oynat — mythic/legendary → summonVfxEpic, kalan → summonVfxNormal.
+        // SpawnVfx'i reuse eder; "altında" görünmesi prefab'ın Order in Layer'ıyla (unit altı katman) ayarlanır.
+        void PlaySummonVfx(GameObject minionGo)
+        {
+            var mv = minionGo != null ? minionGo.GetComponent<MinionView>() : null;
+            if (mv == null) return;
+            bool epic = mv.RarityStr == "mythic" || mv.RarityStr == "legendary";
+            SpawnVfx(epic ? summonVfxEpic : summonVfxNormal, mv.VfxAnchor);
+        }
+
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
         SpellVfxEntry SpellVfxFor(string cardId)
         {
@@ -3111,7 +3125,7 @@ namespace ForgeOfMagic.Board
             }
 
             Destroy(flyGO);
-            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
+            if (newMinionGO != null) { SetChildrenAlpha(newMinionGO, 1f); PlaySummonVfx(newMinionGO); }
 
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
@@ -3504,6 +3518,7 @@ namespace ForgeOfMagic.Board
                         if (newMinionGO != null)
                         {
                             SetChildrenAlpha(newMinionGO, 1f);
+                            PlaySummonVfx(newMinionGO);
                             var nv = newMinionGO.GetComponent<MinionView>();
                             if (nv?.minionFrameShadow != null) nv.minionFrameShadow.SetActive(true);
                         }
@@ -3552,6 +3567,7 @@ namespace ForgeOfMagic.Board
                         if (landedGO != null)
                         {
                             SetChildrenAlpha(landedGO, 1f);
+                            PlaySummonVfx(landedGO);
                             var lv = landedGO.GetComponent<MinionView>();
                             if (lv?.minionFrameShadow != null) lv.minionFrameShadow.SetActive(true);
                             // (warcry sesi artık döngü içinde her minyon için çalıyor — buradan kaldırıldı)
@@ -4149,6 +4165,7 @@ namespace ForgeOfMagic.Board
                             var summonRT = summonGO.GetComponent<RectTransform>();
                             summonRT.sizeDelta        = new Vector2(spawnLayout.cardWidth, spawnLayout.cardHeight);
                             summonRT.anchoredPosition = newPos[newCount - 1];
+                            PlaySummonVfx(summonGO);
 
                             yield return StartCoroutine(ScaleInBounce(summonRT, 0.5f));
                         }

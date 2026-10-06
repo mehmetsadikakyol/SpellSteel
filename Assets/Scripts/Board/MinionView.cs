@@ -85,6 +85,7 @@ namespace ForgeOfMagic.Board
         int _shadowSpawnHealth = -1; // HP at the moment shadow was played; -1 = not set
 
         public string MinionId        => _minion?.InstanceId;
+        public string RarityStr       => _minion?.Card?.rarity;   // raw string; 'Rarity' enum tipiyle çakışmasın diye Str
         public BoardMinion GetMinion() => _minion;
         public void ClearAegisVisual() { if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(false); }
         public int    Attack          => _minion?.Attack ?? 0;
