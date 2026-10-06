@@ -283,8 +283,12 @@ namespace ForgeOfMagic.MainMenu
 
         public void OnCancelClicked()
         {
-            StopAllCoroutines();
             var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
+            // Race guard: tam cancel anında maç bulunduysa (game_start geldi → InMatch) iptal ETME. Disconnect,
+            // sürmekte olan LoadGameScene'i StopAllCoroutines ile öldürüp VS panelini boş/takılı bırakıyordu
+            // ("New Text" + boş kare). Maç bulunduysa normal yüklensin (event'ler "found"da zaten unsubscribe edildi).
+            if (nwm != null && nwm.InMatch) return;
+            StopAllCoroutines();
             if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; nwm.Disconnect(); }
             ShowRaceSelect();
         }
