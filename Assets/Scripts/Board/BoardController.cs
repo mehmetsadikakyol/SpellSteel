@@ -3105,7 +3105,7 @@ namespace ForgeOfMagic.Board
                 var mv = child.GetComponent<MinionView>();
                 if (mv?.MinionId == newMinionId) { newMinionGO = child.gameObject; break; }
             }
-            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 0f);
+            if (newMinionGO != null) { SetChildrenAlpha(newMinionGO, 0f); PlaySummonVfx(newMinionGO); }   // iniş anında (crossfade başı)
 
             // Karta özel ses (ör. Royal Lion kükreme) crossfade ile BAŞLAR — minyon belirmeye
             // başladığı an. Toplam gecikme 0.5s (yalnız uçuş); crossfade'in bitmesini beklemez.
@@ -3125,7 +3125,7 @@ namespace ForgeOfMagic.Board
             }
 
             Destroy(flyGO);
-            if (newMinionGO != null) { SetChildrenAlpha(newMinionGO, 1f); PlaySummonVfx(newMinionGO); }
+            if (newMinionGO != null) SetChildrenAlpha(newMinionGO, 1f);
 
             if (boardCard?.HasAbility("warcry") == true && audioSource != null && warcryClip != null)
                 audioSource.PlayOneShot(warcryClip);
@@ -3501,6 +3501,7 @@ namespace ForgeOfMagic.Board
                                 SetChildrenAlpha(newMinionGO, 0f);
                             }
                         }
+                        if (newMinionGO != null) PlaySummonVfx(newMinionGO);   // iniş anında (crossfade başı)
 
                         float fadeDur2 = 0.25f;
                         float elapsed2 = 0f;
@@ -3518,7 +3519,6 @@ namespace ForgeOfMagic.Board
                         if (newMinionGO != null)
                         {
                             SetChildrenAlpha(newMinionGO, 1f);
-                            PlaySummonVfx(newMinionGO);
                             var nv = newMinionGO.GetComponent<MinionView>();
                             if (nv?.minionFrameShadow != null) nv.minionFrameShadow.SetActive(true);
                         }
@@ -3551,6 +3551,7 @@ namespace ForgeOfMagic.Board
                             landedRT.anchoredPosition = targetLocal;
                             boardPieces.Add(landedRT);
                         }
+                        if (landedGO != null) PlaySummonVfx(landedGO);   // iniş anında (crossfade başı)
 
                         float fadeDur2 = 0.25f;
                         float elapsed2 = 0f;
@@ -3567,7 +3568,6 @@ namespace ForgeOfMagic.Board
                         if (landedGO != null)
                         {
                             SetChildrenAlpha(landedGO, 1f);
-                            PlaySummonVfx(landedGO);
                             var lv = landedGO.GetComponent<MinionView>();
                             if (lv?.minionFrameShadow != null) lv.minionFrameShadow.SetActive(true);
                             // (warcry sesi artık döngü içinde her minyon için çalıyor — buradan kaldırıldı)
