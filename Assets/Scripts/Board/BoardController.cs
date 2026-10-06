@@ -1770,13 +1770,16 @@ namespace ForgeOfMagic.Board
             }
         }
 
-        // Server'dan gelen authoritative kalan süre ile client timer'ı senkronla.
-        // Sadece player'ın kendi turunda ve timer çalışırken uygulanır (eşik aşılınca düzeltir).
+        // Server'dan gelen authoritative kalan süre. Kendi turumda sayacı senkronlar (eşik aşılınca düzeltir);
+        // rakip turunda timer'ı görünür tutup SADECE rakibin kalan süresini ibreyle gösterir (gerisayım yok).
         public void SyncTurnTimer(float serverRemainingSeconds)
         {
             var snap = GameManager.Instance?.CurrentSnapshot;
-            if (snap == null || snap.IsMulliganPhase || snap.Active != "player") return;
-            turnTimer?.SyncRemaining(serverRemainingSeconds);
+            if (snap == null || snap.IsMulliganPhase || snap.Status != "active") return;
+            if (snap.Active == "player")
+                turnTimer?.SyncRemaining(serverRemainingSeconds);
+            else
+                turnTimer?.ShowOpponentTimer(serverRemainingSeconds);
         }
 
         IEnumerator PulseOverlay()
@@ -2218,12 +2221,27 @@ namespace ForgeOfMagic.Board
             if (playerDeckCountText)   playerDeckCountText.text   = snap.Player.DeckCount.ToString();
             if (opponentDeckCountText) opponentDeckCountText.text = snap.Opponent.DeckCount.ToString();
 
+            // CPU'da server rakip-timer'ı yollamaz → yerel sayaç; PvP'de server süresini yollar.
+            bool cpuOpponent = !ForgeOfMagic.Network.NetworkGameManager.IsActive
+                               || ForgeOfMagic.Network.NetworkGameManager.IsCpuOpponent;
             bool isPlayerTurn = snap.Status == "active" && snap.Active == "player";
             SetTurnLocked(!isPlayerTurn);
             if (!isPlayerTurn)
             {
                 endTurnButton.SetInteractable(false);
-                turnTimer?.NotifyTurnEnded();  // timeout ile bittiyse gong çal, sonra gizle
+                turnTimer?.NotifyTurnEnded();  // benim turum timeout ile bittiyse gong; rakip göstergesi açıksa dokunmaz
+                // Rakip turunda saat görünür kalsın. CPU → yerel sayaçla iner; PvP → ilk server mesajına
+                // kadar donuk, sonra gerçek süreyle iner. Benim turum başlayınca StartTimer temizler.
+                if (snap.Status == "active") turnTimer?.ShowOpponentTurnClock(cpuOpponent);
+            }
+            else if (!cpuOpponent && _timerStartedForTurn != snap.Turn)
+            {
+                // PvP, benim turum başladı ama tur-başı (kart dağıtma) animasyonları oynuyor; StartTimer
+                // "ready"de henüz çalışmadı. Sayaç GİZLENMESİN — ibreyi dolu konumda dondur (görünür kalsın),
+                // rakip turundan gelen ibre böylece durur. StartTimer gerçek gerisayımı devralır → timer hiç
+                // kaybolmaz. StartTimer çalıştıktan (_timerStartedForTurn==snap.Turn) sonra DOKUNMA. CPU'da bu
+                // dalı atla (Active=player replay quirk → yerel sayaç kendi akışında kalsın).
+                turnTimer?.ShowMyTurnPending();
             }
 
             int  playerHandCount   = snap.Player.Hand?.Count ?? 0;
@@ -2312,7 +2330,8 @@ namespace ForgeOfMagic.Board
             // Sadece tur geçişinde çalışır (hasOpponentTurnAnim), her Refresh'te değil → güvenli.
             if (hasOpponentTurnAnim)
             {
-                turnTimer?.NotifyTurnEnded();  // timeout ile bittiyse gong çal, sonra gizle
+                turnTimer?.NotifyTurnEnded();                // timeout ile bittiyse gong çal
+                turnTimer?.ShowOpponentTurnClock(cpuOpponent); // CPU replay'i boyunca saat görünür + yerel sayaçla iner (StartTimer temizler)
                 endTurnButton.SetInteractable(false);
             }
 

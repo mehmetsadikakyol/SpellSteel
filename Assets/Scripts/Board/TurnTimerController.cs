@@ -32,6 +32,9 @@ namespace ForgeOfMagic.Board
         bool  _running;
         int   _lastTickSecond = -1;
         bool  _finishPlayed   = false;
+        bool  _spectator      = false;  // true = rakip turu: ibre rakibin süresini gösterir, gerisayım/tık/urgency/timeout YOK
+        bool  _spectatorHasTime = false;  // PvP rakip turu: true=server'dan gerçek kalan süre geldi (ibre o değerle akar)
+        bool  _spectatorLocal   = false;  // CPU rakip turu: server mesajı yok → ibre YEREL sayaçla tam süreden iner
 
         void Awake()
         {
@@ -58,6 +61,9 @@ namespace ForgeOfMagic.Board
         {
             _deadline       = Time.realtimeSinceStartup + totalTime;
             _running        = true;
+            _spectator      = false;
+            _spectatorHasTime = false;
+            _spectatorLocal = false;
             _lastTickSecond = -1;
             _finishPlayed   = false;
             gameObject.SetActive(true);
@@ -74,7 +80,68 @@ namespace ForgeOfMagic.Board
         public void HideTimer()
         {
             StopTimer();
+            _spectator = false;
+            _spectatorHasTime = false;
+            _spectatorLocal = false;
             gameObject.SetActive(false);
+        }
+
+        // Rakip turu göstergesini aç. localCountdown=true (CPU, server mesajı yok) → ibre YEREL sayaçla
+        // tam süreden iner. localCountdown=false (PvP) → ibre dolu konumda DONAR, ilk server mesajı
+        // (ShowOpponentTimer) interpolasyonu gerçek değerden başlatana kadar ilerlemez. Hiçbir modda
+        // gerisayım sayısı/tık/kırmızı/timeout YOK. Benim turum başlayınca StartTimer temizler.
+        public void ShowOpponentTurnClock(bool localCountdown)
+        {
+            if (_spectator) return;   // zaten açık → modu/ibreyi bozma
+            _spectator        = true;
+            _spectatorLocal   = localCountdown;
+            _spectatorHasTime = false;
+            _running          = true;
+            if (countdownPanel) countdownPanel.SetActive(false);
+            if (countdownText)  countdownText.color = ColorNormal;
+            gameObject.SetActive(true);
+            _deadline = Time.realtimeSinceStartup + totalTime;
+            ApplyHand(totalTime);     // dolu; CPU'da buradan iner, PvP'de ilk mesaja kadar donuk
+        }
+
+        // Rakibin authoritative kalan süresi (PvP, server 2sn'de bir yollar): ibre gerçek süreyle iner —
+        // gerisayım sayısı/tık/kırmızı/timeout YOK. Donuk/yerel saat açıksa onu server-takipli moda yükseltir.
+        public void ShowOpponentTimer(float remaining)
+        {
+            remaining = Mathf.Clamp(remaining, 0f, totalTime);
+            if (!_spectator || !_spectatorHasTime)
+            {
+                _spectator        = true;
+                _spectatorHasTime = true;
+                _spectatorLocal   = false;
+                _running          = true;
+                if (countdownPanel) countdownPanel.SetActive(false);
+                if (countdownText)  countdownText.color = ColorNormal;
+                gameObject.SetActive(true);
+                _deadline = Time.realtimeSinceStartup + remaining;
+                ApplyHand(remaining);
+                return;
+            }
+            float newDeadline = Time.realtimeSinceStartup + remaining;
+            if (Mathf.Abs(newDeadline - _deadline) > syncThreshold)
+                _deadline = newDeadline;
+        }
+
+        // Benim turuma geçişte, tur-başı animasyonları oynarken (StartTimer "ready"de henüz çalışmadı) çağrılır:
+        // sayaç GİZLENMEZ — ibre dolu konuma alınıp DONDURULUR (gerisayım/tık/kırmızı/timeout yok). Rakip turundan
+        // gelen (gerçek-süre takipli) ibre de böylece durur. StartTimer gerçek gerisayımı başlatınca devralır.
+        // Sonuç: rakip→ben geçişinde timer hiç kaybolmaz; dolu-donuk'tan aktif gerisayıma dikişsiz geçer.
+        public void ShowMyTurnPending()
+        {
+            _spectator        = true;   // "donuk görünür" modu
+            _spectatorLocal   = false;
+            _spectatorHasTime = false;
+            _running          = true;
+            if (countdownPanel) countdownPanel.SetActive(false);
+            if (countdownText)  countdownText.color = ColorNormal;
+            gameObject.SetActive(true);
+            _deadline = Time.realtimeSinceStartup + totalTime;
+            ApplyHand(totalTime);       // dolu, donuk
         }
 
         // Tur bitti (server snapshot'ı geldi) → timer'ı gizle. AMA tur TIMEOUT ile bittiyse
@@ -83,6 +150,8 @@ namespace ForgeOfMagic.Board
         // (end-turn click → StopTimer) _running=false olduğu için gong çalmaz — istenen davranış.
         public void NotifyTurnEnded()
         {
+            // Rakip timer'ı gösteriliyorsa dokunma (bu metot rakip turunda her Refresh'te çağrılır).
+            if (_spectator) return;
             // Tur TIMEOUT ile bittiyse (oyuncu elle bitirmedi → _running) gong'u tetikle.
             // Gong'u BoardController kalıcı audioSource'tan çalar (HideTimer objeyi kapatınca kesilmesin).
             if (_running) FireTimeoutOnce();
@@ -107,6 +176,15 @@ namespace ForgeOfMagic.Board
             if (!_running) return;
 
             float remaining = Remaining;
+
+            // Rakip turu göstergesi: gerisayım sayısı/tık/kırmızı/timeout yok. İbre, elde taze bir kaynak
+            // VARKEN iner (CPU: yerel sayaç; PvP: server süresi). PvP'de ilk mesaj gelene kadar donuk kalır
+            // (stale/tahmini değerden ileri-geri zıplamayı önler). 0'a inince ibre bitişte bekler.
+            if (_spectator)
+            {
+                if (_spectatorLocal || _spectatorHasTime) ApplyHand(remaining);
+                return;
+            }
 
             if (remaining <= 0f)
             {
