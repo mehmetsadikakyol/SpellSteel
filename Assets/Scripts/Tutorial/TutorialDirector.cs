@@ -110,7 +110,8 @@ namespace ForgeOfMagic.Tutorial
                 _advance = false;
 
                 bool tap = step.advance == TutorialAdvance.Tap || step.require == TutorialRequire.None;
-                overlay.ShowDialogue(step.speaker, step.dialogue, step.voice, tap, OnNext);
+                string speaker = string.IsNullOrEmpty(step.speaker) ? scenario.mentorName : step.speaker;
+                overlay.ShowDialogue(speaker, step.dialogue, step.voice, tap, OnNext);
                 if (step.freeInteraction) { overlay.SetBlocking(false); overlay.SetSpotlight(null); }
                 else { overlay.SetBlocking(true); overlay.SetSpotlight(Resolve(step)); }
 

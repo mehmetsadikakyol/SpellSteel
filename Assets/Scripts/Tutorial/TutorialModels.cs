@@ -21,7 +21,7 @@ namespace ForgeOfMagic.Tutorial
     public class TutorialStep
     {
         [TextArea(2, 4)] public string dialogue;         // İngilizce (in-product); sonra loc anahtarı olur
-        public string    speaker = "Ser Aldric";
+        public string    speaker;                         // boş → scenario.mentorName kullanılır (konuşmacı tek yerden yönetilir)
         public AudioClip voice;                          // opsiyonel seslendirme (boş bırakılabilir)
 
         public TutorialAdvance advance = TutorialAdvance.Tap;
@@ -45,6 +45,9 @@ namespace ForgeOfMagic.Tutorial
     [CreateAssetMenu(fileName = "TutorialScenario", menuName = "Spellsteel/Tutorial Scenario")]
     public class TutorialScenario : ScriptableObject
     {
+        [Header("Narrator")]
+        public string mentorName = "Aelira";   // speaker'ı boş olan adımlarda gösterilen anlatıcı adı (Keeper of the Codex)
+
         [Header("Steps")]
         public TutorialStep[] steps;
 
