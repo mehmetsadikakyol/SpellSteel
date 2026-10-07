@@ -1770,11 +1770,19 @@ namespace ForgeOfMagic.Board
             if (currentTurn != _timerStartedForTurn)
             {
                 _timerStartedForTurn = currentTurn;
-                turnTimer?.StartTimer();
-                // Tüm tur-başı animasyonları bitti, oyuncu aksiyona hazır → server'a bildir.
-                // Server sayımı buradan tam 75s başlatır; animasyon süresi turdan düşmez.
-                if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
-                    ForgeOfMagic.Network.NetworkGameManager.Instance?.SendTurnReady(currentTurn);
+                if (GameManager.TutorialMode)
+                {
+                    // Tutorial: timer HİÇ çalışmaz → kullanıcı adımları okurken auto-turn devreye girmez.
+                    turnTimer?.HideTimer();
+                }
+                else
+                {
+                    turnTimer?.StartTimer();
+                    // Tüm tur-başı animasyonları bitti, oyuncu aksiyona hazır → server'a bildir.
+                    // Server sayımı buradan tam 75s başlatır; animasyon süresi turdan düşmez.
+                    if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+                        ForgeOfMagic.Network.NetworkGameManager.Instance?.SendTurnReady(currentTurn);
+                }
             }
         }
 
@@ -1940,7 +1948,8 @@ namespace ForgeOfMagic.Board
             if (autoTurn != _autoEndTurn) { _autoEndTurn = autoTurn; _movedThisTurn = false; _autoEndArmed = false; CancelAutoEndTurn(); }
             else if (!autoPlayerTurn) CancelAutoEndTurn();
             // Kur: hamle yapıldı + hamle kalmadı + henüz kurulmadı → tek-seferlik geri sayım.
-            if (nothingLeftToPlay && _movedThisTurn && !_autoEndArmed && !_gameOverPanelShown)
+            // Tutorial'da KURMA: turu kullanıcı elle bitirir (senaryo adımı), idle sayaç araya girmemeli.
+            if (nothingLeftToPlay && _movedThisTurn && !_autoEndArmed && !_gameOverPanelShown && !GameManager.TutorialMode)
             {
                 _autoEndArmed = true;
                 _autoEndCo = StartCoroutine(AutoEndTurnCountdown());
