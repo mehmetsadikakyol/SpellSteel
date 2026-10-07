@@ -201,17 +201,20 @@ namespace ForgeOfMagic.Core
             ClearSelection();
             _engine.Mulligan(new List<int>());   // mulligan'ı kapat (tutorial'da mulligan yok)
 
+            // Kartlar/portreler GÖRÜNMEDEN önce tutorial'da kullanılan görselleri cache'e al; BİTİNCE board'u yayınla + onReady
+            // (loading screen o ana kadar örter → pop-in olmaz). allCards'ı DEĞİL yalnız oynanan desteyi preload et → hızlı.
+            void Ready() { Publish(_engine.Snapshot()); onReady?.Invoke(); }
             var imageLoader = ForgeOfMagic.Network.ImageLoader.Instance;
             if (imageLoader != null)
             {
                 var urls = new HashSet<string>();
                 if (pHero?.image_url != null) urls.Add(pHero.image_url);
-                foreach (var c in allCards) if (c?.image_url != null) urls.Add(c.image_url);
-                imageLoader.Preload(urls);
+                if (oHero?.image_url != null) urls.Add(oHero.image_url);
+                foreach (var c in playerDeck) if (c?.image_url != null) urls.Add(c.image_url);
+                foreach (var c in oppDeck)    if (c?.image_url != null) urls.Add(c.image_url);
+                imageLoader.Preload(urls, onAllDone: Ready);
             }
-
-            Publish(_engine.Snapshot());
-            onReady?.Invoke();
+            else Ready();
         }
 
         // ── Player Actions ───────────────────────────────

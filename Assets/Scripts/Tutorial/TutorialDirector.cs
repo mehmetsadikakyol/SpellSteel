@@ -21,8 +21,9 @@ namespace ForgeOfMagic.Tutorial
         public NamedTarget[] namedTargets;
 
         [Header("Launch")]
-        public bool   autoStartIfTutorialMode = true;   // GameScene TutorialMode'da açıldıysa Start'ta otomatik başlat
-        public string returnScene = "MainMenuScene";    // tutorial bitince/atlanınca dönülecek sahne
+        public bool       autoStartIfTutorialMode = true;   // GameScene TutorialMode'da açıldıysa Start'ta otomatik başlat
+        public string     returnScene = "MainMenuScene";    // tutorial bitince/atlanınca dönülecek sahne
+        public GameObject loadingScreen;                     // bg + "Preparing..." metni; kart görselleri cache'lenene kadar board'u örter
 
         ForgeOfMagic.Board.BoardController _board;
         bool _advance;
@@ -37,6 +38,14 @@ namespace ForgeOfMagic.Tutorial
             public int oppHealth; public int oppBoardCount;
         }
 
+        void Awake()
+        {
+            // Loading screen'i board'dan ÖNCE (ilk render'dan önce) aç → yükleme boyunca placeholder/pop-in görünmez.
+            // Sahnede inaktif durur; yalnız tutorial modunda açılır → normal oyunda GameScene'i etkilemez.
+            if (autoStartIfTutorialMode && GameManager.TutorialMode && loadingScreen != null)
+                loadingScreen.SetActive(true);
+        }
+
         void Start()
         {
             if (!autoStartIfTutorialMode || !GameManager.TutorialMode) return;
@@ -45,6 +54,10 @@ namespace ForgeOfMagic.Tutorial
 
         IEnumerator LaunchCoroutine()
         {
+            // VS panelini HEMEN gizle (local tutorial'da ShowAndPreloadUrls çağrılmaz → boş "New Text"/portre ile görünürdü).
+            // Awake tüm Start'lardan önce çalıştığı için panel burada zaten aktif → ilk render'dan ÖNCE gizlenir, flash olmaz.
+            HideVsPanel();
+
             // GameManager + ApiClient hazır olana kadar bekle (sahne yüklenirken sıra garanti değil).
             float t = 0f;
             while ((GameManager.Instance == null || ForgeOfMagic.Network.ApiClient.Instance == null) && t < 8f)
@@ -69,6 +82,8 @@ namespace ForgeOfMagic.Tutorial
             overlay.OnSkip -= Skip; overlay.OnSkip += Skip;
             if (GameManager.Instance != null) { GameManager.Instance.OnSnapshotChanged -= OnSnapshot; GameManager.Instance.OnSnapshotChanged += OnSnapshot; }
 
+            HideVsPanel();   // emniyet: StartTutorial doğrudan çağrılırsa da VS paneli gizli kalsın
+            if (loadingScreen != null) loadingScreen.SetActive(false);   // görseller cache'lendi (onReady) → kapağı kaldır
             overlay.SetVisible(true);
             StartCoroutine(RunSteps());
         }
@@ -77,6 +92,13 @@ namespace ForgeOfMagic.Tutorial
         {
             _skipped = true;
             _advance = true;
+        }
+
+        // VS panelini gizle (local tutorial'da ShowAndPreloadUrls doldurmadığı için boş görünür). Sadece Tutorial → Board.
+        void HideVsPanel()
+        {
+            var vs = FindFirstObjectByType<ForgeOfMagic.Board.MatchVSPanel>();
+            if (vs != null && vs.contentRoot != null) vs.contentRoot.SetActive(false);
         }
 
         IEnumerator RunSteps()
