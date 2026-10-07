@@ -3641,8 +3641,11 @@ namespace ForgeOfMagic.Board
             // ── 2b. Opponent spell animasyonları ─────────
             if (spellEvents.Count > 0)
             {
-                // Spell öncesi: hero HP'yi tur-başı değerine çek — badge anlamlı gözüksün
-                playerHeroView?.Refresh(snap.Player.Hero, snap.PlayerHealthBeforeOpponentTurn, snap.PlayerArmorBeforeOpponentTurn);
+                // Spell öncesi hero HP baseline'ı EKRANDAKİ değerde bırakılır (reset YOK). Eskiden tur-başı
+                // PlayerHealthBeforeOpponentTurn'e çekiyordu; PvP'de saldırı AYRI snapshot olduğu için (ör. saldırı 19→16,
+                // SONRA ayrı spell snapshot'ı) tur-başı değeri BAYAT kalıp HP'yi 16→19 zıplatıyordu — attack bloğundaki
+                // (satır ~3224) per-action bug'ın spell karşılığı. deferPlayerHp zaten pre-spell değeri ekranda tutar; aşağıda
+                // 3730 post-spell'i uygular. CPU combined'da 3224 attack-baseline zaten tur-başını set etmişti → etkisiz.
 
                 foreach (var ev in spellEvents)
                 {
