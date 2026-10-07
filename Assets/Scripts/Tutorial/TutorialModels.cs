@@ -41,20 +41,5 @@ namespace ForgeOfMagic.Tutorial
         [TextArea(1, 2)] public string opponentScriptNote;
     }
 
-    // Bir tutorial senaryosu = adımlar + deterministik kurulum (sabit desteler/hero'lar). Asset olarak yazılır.
-    [CreateAssetMenu(fileName = "TutorialScenario", menuName = "Spellsteel/Tutorial Scenario")]
-    public class TutorialScenario : ScriptableObject
-    {
-        [Header("Narrator")]
-        public string mentorName = "Aelira";   // speaker'ı boş olan adımlarda gösterilen anlatıcı adı (Keeper of the Codex)
-
-        [Header("Steps")]
-        public TutorialStep[] steps;
-
-        [Header("Deterministic setup (Faz 2 launch)")]
-        public string   playerHeroId = "hero_human_001";
-        public string[] playerDeckCardIds;    // sıralı; ilk ~3 başlangıç eli (deterministik, shuffle yok)
-        public string   opponentHeroId = "hero_undead_001";
-        public string[] opponentDeckCardIds;  // sıralı
-    }
+    // TutorialScenario (ScriptableObject) KENDİ DOSYASINDA: TutorialScenario.cs — primary class → asset m_Script linki stabil.
 }

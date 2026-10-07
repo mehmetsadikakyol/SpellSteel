@@ -113,6 +113,9 @@ namespace ForgeOfMagic.Tutorial
             if (maskBottom) maskBottom.gameObject.SetActive(on);
             if (maskLeft)   maskLeft.gameObject.SetActive(on);
             if (maskRight)  maskRight.gameObject.SetActive(on);
+            // freeInteraction (on=false): overlay GÖRÜNÜR kalır ama raycast'i BIRAKIR → board'a tıklama geçer
+            // (root'ta görünmez tam-ekran raycast-target Image olsa bile kartlar/battlefield tıklanabilir).
+            if (root != null) root.blocksRaycasts = on;
         }
 
         static void Place(RectTransform panel, Vector2 anchoredPos, Vector2 size)
