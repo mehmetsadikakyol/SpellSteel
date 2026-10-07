@@ -49,6 +49,7 @@ namespace ForgeOfMagic.Core
         // ── Pending selection (BattleMenu'dan gelir) ─────
         public static string PendingRace   = null;
         public static string PendingHeroId = null;
+        public static bool   TutorialMode  = false;   // TUTORIAL: GameScene tutorial modunda açıldı (Director StartLocalTutorialGame'i çağırır)
 
         // ── Config ───────────────────────────────────────
         [Header("Starting Config — Player (Editor fallback)")]
@@ -79,6 +80,7 @@ namespace ForgeOfMagic.Core
         {
             // Network modunda server snapshot bekle, local engine başlatma
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive) return;
+            if (TutorialMode) return;   // TUTORIAL: TutorialDirector sabit-deste/pasif-rakip oyunu başlatır — normal local oyun başlatma
             LoadAndStartGame();
         }
 
@@ -153,6 +155,63 @@ namespace ForgeOfMagic.Core
 
             Publish(_engine.Snapshot());
             Log("Game started!");
+        }
+
+        // ── Tutorial (client-only, local engine) ──────────
+        // TUTORIAL: sabit deste/hero ile DETERMİNİSTİK + PASİF-RAKİP yerel oyun başlat (server yok). onReady → Director devralır.
+        public void StartLocalTutorialGame(string playerHeroId, string[] playerDeckIds, string oppHeroId, string[] oppDeckIds, Action onReady = null)
+        {
+            var api = ApiClient.Instance;
+            if (api == null) { Debug.LogError("[Tutorial] ApiClient not found"); return; }
+            List<CardData> allCards = null; HeroData pHero = null, oHero = null; int pending = 3;
+            void Try() { if (--pending == 0) BuildTutorialGame(playerDeckIds, oppDeckIds, allCards, pHero, oHero, onReady); }
+            api.GetCards(null, c => { allCards = c; Try(); }, e => { Debug.LogError($"[Tutorial] cards load failed: {e}"); Try(); });
+            api.GetHero(playerHeroId, h => { pHero = h; Try(); }, e => { Debug.LogError($"[Tutorial] player hero failed: {e}"); Try(); });
+            api.GetHero(oppHeroId,    h => { oHero = h; Try(); }, e => { Debug.LogWarning($"[Tutorial] opponent hero failed: {e}"); Try(); });
+        }
+
+        void BuildTutorialGame(string[] playerDeckIds, string[] oppDeckIds, List<CardData> allCards, HeroData pHero, HeroData oHero, Action onReady)
+        {
+            if (allCards == null || allCards.Count == 0 || pHero == null) { OnError?.Invoke("Tutorial load failed (cards/hero)"); return; }
+            var byId = new Dictionary<string, CardData>();
+            foreach (var c in allCards) if (c != null && !byId.ContainsKey(c.id)) byId[c.id] = c;
+
+            List<CardData> BuildDeck(string[] ids)
+            {
+                var d = new List<CardData>();
+                if (ids != null)
+                    foreach (var id in ids)
+                        if (byId.TryGetValue(id, out var c)) d.Add(c.Clone());
+                // 30'a tamamla — verilen id'leri döngüsel tekrarla (deterministik; fatigue olmasın)
+                int k = 0;
+                while (d.Count < 30 && ids != null && ids.Length > 0 && k <= 200)
+                {
+                    if (byId.TryGetValue(ids[k % ids.Length], out var c)) d.Add(c.Clone());
+                    k++;
+                }
+                return d;
+            }
+
+            var playerDeck = BuildDeck(playerDeckIds);
+            var oppDeck    = BuildDeck(oppDeckIds);
+            if (playerDeck.Count == 0) { OnError?.Invoke("Tutorial: player deck empty (check card ids)"); return; }
+
+            _engine = new GameEngine(playerDeck, pHero, opponentHero: oHero, allCards: allCards, opponentDeck: oppDeck, deterministic: true);
+            _engine.SuppressOpponentAI = true;
+            ClearSelection();
+            _engine.Mulligan(new List<int>());   // mulligan'ı kapat (tutorial'da mulligan yok)
+
+            var imageLoader = ForgeOfMagic.Network.ImageLoader.Instance;
+            if (imageLoader != null)
+            {
+                var urls = new HashSet<string>();
+                if (pHero?.image_url != null) urls.Add(pHero.image_url);
+                foreach (var c in allCards) if (c?.image_url != null) urls.Add(c.image_url);
+                imageLoader.Preload(urls);
+            }
+
+            Publish(_engine.Snapshot());
+            onReady?.Invoke();
         }
 
         // ── Player Actions ───────────────────────────────
@@ -237,11 +296,11 @@ namespace ForgeOfMagic.Core
         }
 
         // ── Sacrifice ─────────────────────────────────────
-        // Seçili el kartı feda edilebilir mi: network modu + benim turum + bu tur HENÜZ FEDA EDİLMEDİ (tur başına 1) + kart sac>0.
+        // Seçili el kartı feda edilebilir mi: benim turum + bu tur HENÜZ FEDA EDİLMEDİ (tur başına 1) + kart sac>0.
         // Play/attack/hero-power sacrifice'ı ETKİLEMEZ — oyuncu ister önce ister sonra feda eder. SacrificeButtonView gösterir/gizler.
+        // Network (PvP+CPU) ve LOCAL (tutorial, _engine) iki modda da çalışır — snapshot tabanlı (HasSacrificedThisTurn + card.sacrifice).
         public bool CanSacrificeSelected()
         {
-            if (!ForgeOfMagic.Network.NetworkGameManager.IsActive) return false;   // sacrifice sadece network (PvP+CPU server-side)
             if (_selectedHandIndex == null) return false;
             var snap = CurrentSnapshot;
             if (snap?.Active != "player" || snap.Player == null) return false;
@@ -257,9 +316,16 @@ namespace ForgeOfMagic.Core
         public void SacrificeSelectedCard()
         {
             if (!CanSacrificeSelected()) return;
-            ForgeOfMagic.Network.NetworkGameManager.Instance.SendSacrificeCard(int.Parse(_selectedHandIndex));
-            PlayerActionInFlight = true;
-            ClearSelection();
+            int idx = int.Parse(_selectedHandIndex);
+            if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
+            {
+                ForgeOfMagic.Network.NetworkGameManager.Instance.SendSacrificeCard(idx);
+                PlayerActionInFlight = true;
+                ClearSelection();
+                return;
+            }
+            var snap = _engine.SacrificeCard(idx);
+            ClearSelection(); Publish(snap);
         }
 
         public void AttackTarget(string targetId)

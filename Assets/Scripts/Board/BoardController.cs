@@ -1635,6 +1635,14 @@ namespace ForgeOfMagic.Board
         // Reconnect butonuna bağla → yeniden bağlanmayı elle tetikle (arka plan denemesi zaten sürüyor).
         public void OnReconnectClicked() => ForgeOfMagic.Network.NetworkGameManager.Instance?.Reconnect();
 
+        // TUTORIAL: el kartının RectTransform'u (spotlight highlight için). ArrangeCards sibling index'i hand sırasına
+        // ayarladığı için GetChild(index) = hand index'indeki kart. Sadece okuma; stabil durumda (animasyon dışı) doğru.
+        public RectTransform GetHandCardRect(int index)
+        {
+            if (playerHandZone == null || index < 0 || index >= playerHandZone.childCount) return null;
+            return playerHandZone.GetChild(index) as RectTransform;
+        }
+
         public void ShowConnectionLost()
         {
             if (connectionProblemPanel != null) connectionProblemPanel.SetActive(false);   // varsa sorun panelini kapat

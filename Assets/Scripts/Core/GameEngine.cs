@@ -23,6 +23,7 @@ namespace ForgeOfMagic.Core
             public List<BoardMinion> Board    { get; set; } = new();
             public Queue<CardData>   Deck     { get; set; } = new();
             public int               Fatigue  { get; set; } = 0;
+            public bool              HasSacrificedThisTurn { get; set; } = false;   // tur başına 1 sacrifice
         }
 
         readonly InternalPlayer     _player   = new();
@@ -51,6 +52,7 @@ namespace ForgeOfMagic.Core
         bool                         _heroPowerUsedThisTurn         = false;
         bool                         _opponentHeroPowerUsedThisTurn = false;
         bool                         _isMulliganPhase               = true;
+        public bool                  SuppressOpponentAI             = false;   // TUTORIAL: rakip turu pasif (AI çalışmaz) — sadece client-only tutorial için
 
         static readonly System.Random _rng = new();
 
@@ -59,7 +61,7 @@ namespace ForgeOfMagic.Core
         float _noiseFactor = 0f; // 0=no noise (difficulty=100), 1=max noise (difficulty=0)
         int   _noiseMax    = 30;
 
-        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null, int difficulty = 100, int maxNoise = 30)
+        public GameEngine(List<CardData> playerDeck, HeroData playerHero, HeroData opponentHero = null, List<CardData> allCards = null, List<CardData> opponentDeck = null, int difficulty = 100, int maxNoise = 30, bool deterministic = false)
         {
             _noiseFactor = 1f - Math.Clamp(difficulty, 0, 100) / 100f;
             _noiseMax    = Math.Max(0, maxNoise);
@@ -80,7 +82,7 @@ namespace ForgeOfMagic.Core
 
             // Player deck — toplam 30 kart (el + kapalı deste)
             const int DeckSize = 30;
-            var deck = Shuffle(playerCopies);
+            var deck = deterministic ? playerCopies : Shuffle(playerCopies);   // TUTORIAL deterministik: sıra korunur → ilk kartlar = sabit açılış eli
             foreach (var c in deck.Take(DeckSize)) _player.Deck.Enqueue(c);
             _player.Hero    = playerHero;
             _player.Health  = playerHero.health > 0 ? playerHero.health : 30;
@@ -93,7 +95,7 @@ namespace ForgeOfMagic.Core
             _playerArmorAfterSpells    = _player.Armor;
 
             // Opponent deck — toplam 30 kart
-            var oppDeck = Shuffle(opponentCopies);
+            var oppDeck = deterministic ? opponentCopies : Shuffle(opponentCopies);
             foreach (var c in oppDeck.Take(DeckSize)) _opponent.Deck.Enqueue(c);
             _opponent.Hero   = opponentHero ?? new HeroData { id = "cpu", name = "CPU Mage", title = "Arcane Intelligence" };
             _opponent.Health = _opponent.Hero.health > 0 ? _opponent.Hero.health : 30;
@@ -103,23 +105,26 @@ namespace ForgeOfMagic.Core
             for (int i = 0; i < 3; i++) DrawCard(_player);
             for (int i = 0; i < 4; i++) DrawCard(_opponent);
 
-            // CPU mulligan: replace cards with mana_cost > 4 with random deck cards
-            var oppDeckList = new List<CardData>(_opponent.Deck);
-            _opponent.Deck.Clear();
-            var availPos = Enumerable.Range(0, oppDeckList.Count).ToList();
-            for (int i = 0; i < _opponent.Hand.Count; i++)
+            // CPU mulligan: replace cards with mana_cost > 4 with random deck cards (deterministik tutorial'da ATLA — rng yok)
+            if (!deterministic)
             {
-                if (_opponent.Hand[i].mana_cost > 4 && availPos.Count > 0)
+                var oppDeckList = new List<CardData>(_opponent.Deck);
+                _opponent.Deck.Clear();
+                var availPos = Enumerable.Range(0, oppDeckList.Count).ToList();
+                for (int i = 0; i < _opponent.Hand.Count; i++)
                 {
-                    int pick = _rng.Next(availPos.Count);
-                    int pos  = availPos[pick];
-                    availPos.RemoveAt(pick);
-                    var tmp            = _opponent.Hand[i];
-                    _opponent.Hand[i]  = oppDeckList[pos];
-                    oppDeckList[pos]   = tmp;
+                    if (_opponent.Hand[i].mana_cost > 4 && availPos.Count > 0)
+                    {
+                        int pick = _rng.Next(availPos.Count);
+                        int pos  = availPos[pick];
+                        availPos.RemoveAt(pick);
+                        var tmp            = _opponent.Hand[i];
+                        _opponent.Hand[i]  = oppDeckList[pos];
+                        oppDeckList[pos]   = tmp;
+                    }
                 }
+                foreach (var c in oppDeckList) _opponent.Deck.Enqueue(c);
             }
-            foreach (var c in oppDeckList) _opponent.Deck.Enqueue(c);
 
             string playerHandDesc = string.Join(", ", _player.Hand.Select(c => $"{c.name}(mana={c.mana_cost} atk={c.attack} hp={c.health})"));
             Log($"[GameStart] PLAYER starting hand ({_player.Hand.Count} cards): {playerHandDesc}");
@@ -144,6 +149,7 @@ namespace ForgeOfMagic.Core
                 Board     = _player.Board.ConvertAll(m => m.Clone()),
                 DeckCount = _player.Deck.Count,
                 Fatigue   = _player.Fatigue,
+                HasSacrificedThisTurn = _player.HasSacrificedThisTurn,
             },
             Opponent = new OpponentSnapshot
             {
@@ -335,6 +341,33 @@ namespace ForgeOfMagic.Core
             return Snapshot();
         }
 
+        // ── Sacrifice (server game-engine.ts ile birebir mantık) ──────────
+        // Kartı mana için feda et. TUR BAŞINA EN FAZLA 1. Play/attack/hero-power BLOKLAMAZ (sıra serbest).
+        // mana OVERLOAD: gain mana'yı 10'un üstüne çıkarabilir; sonraki tur başı maxMana'ya resetlenir (EndTurn).
+        // SacValue = card.sacrifice (server resolve etti: minyon 1/2/3, spell 0). Client formülü TEKRAR hesaplamaz (drift yok).
+        public bool CanSacrificeCard(int index)
+        {
+            if (_status != "active" || _isMulliganPhase || _active != "player") return false;
+            if (_player.HasSacrificedThisTurn) return false;
+            if (index < 0 || index >= _player.Hand.Count) return false;
+            return SacValueOf(_player.Hand[index]) > 0;
+        }
+
+        public GameSnapshot SacrificeCard(int index)
+        {
+            if (!CanSacrificeCard(index)) return Snapshot();
+            _player.HasSacrificedThisTurn = true;
+            var card = _player.Hand[index];
+            _player.Hand.RemoveAt(index);
+            int gain = SacValueOf(card);
+            _player.Mana += gain;   // OVERLOAD (10'u aşabilir)
+            Log($"[Sacrifice] PLAYER sacrificed {card.name} for +{gain} mana → Mana={_player.Mana}");
+            _log.Add($"You sacrificed {card.name} for +{gain} mana.");
+            return Snapshot();
+        }
+
+        static int SacValueOf(CardData c) => c?.sacrifice ?? 0;   // 0 = feda edilemez (spell'ler 0)
+
         public bool CanAttack(string instanceId)
         {
             if (_status != "active" || _active != "player") return false;
@@ -424,11 +457,21 @@ namespace ForgeOfMagic.Core
 
             _log.Add("You ended your turn.");
             _active = "opponent";
-            PlayOpponentTurn();
+            if (SuppressOpponentAI)
+            {
+                // TUTORIAL pasif rakip: AI çalışmaz, rakip hiçbir şey yapmaz. Sadece animasyon/event state'ini temizle
+                // ve player tur-başı HP anchor'larını yakala (snapshot temiz gelsin, bayat opponent event sızmasın).
+                _opponentEvents.Clear(); _dirgeEvents.Clear(); _dirgeSummons.Clear();
+                _aegisAbsorbedIds.Clear(); _combatDeadPlayerIds.Clear(); _combatDeadOpponentIds.Clear();
+                _playerHealthBeforeOppTurn = _player.Health;
+                _playerArmorBeforeOppTurn  = _player.Armor;
+            }
+            else PlayOpponentTurn();
 
             _active = "player";
             _turn++;
             _heroPowerUsedThisTurn = false;
+            _player.HasSacrificedThisTurn = false;   // tur başına 1 sacrifice sıfırla (mana overload da burada maxMana'ya resetlenir)
             _player.MaxMana = Math.Min(_player.MaxMana + 1, 10);
             _player.Mana    = _player.MaxMana;
 
