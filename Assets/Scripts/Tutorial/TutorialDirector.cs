@@ -65,6 +65,8 @@ namespace ForgeOfMagic.Tutorial
             if (GameManager.Instance == null) { Debug.LogError("[Tutorial] GameManager yok"); yield break; }
             if (scenario == null) { Debug.LogError("[Tutorial] scenario atanmadı"); yield break; }
 
+            GameManager.TutorialPlayerName = scenario.playerName;   // hero adı display override'ı — ilk Publish/Refresh'ten ÖNCE set edilmeli
+
             // Sabit deste/pasif-rakip yerel oyunu başlat → hazır olunca adımları yürüt.
             GameManager.Instance.StartLocalTutorialGame(
                 scenario.playerHeroId, scenario.playerDeckCardIds,
@@ -109,17 +111,27 @@ namespace ForgeOfMagic.Tutorial
                 _current = step;
                 _advance = false;
 
+                ApplyStepRestriction(step);   // yalnız istenen kart + istenen aksiyon serbest → yanlış hamle akışı bozmasın
+
                 bool tap = step.advance == TutorialAdvance.Tap || step.require == TutorialRequire.None;
                 string speaker = string.IsNullOrEmpty(step.speaker) ? scenario.mentorName : step.speaker;
                 overlay.ShowDialogue(speaker, step.dialogue, step.voice, tap, OnNext);
-                if (step.freeInteraction) { overlay.SetBlocking(false); overlay.SetSpotlight(null); }
-                else { overlay.SetBlocking(true); overlay.SetSpotlight(Resolve(step)); }
+                var target = step.freeInteraction ? null : Resolve(step);
+                // Action adımında spotlight hedefi çözülemezse (namedTargets eksik) BLOKLAMA → gerekli aksiyon/buton kilitli kalmasın.
+                bool spotlighting = !step.freeInteraction && !(!tap && target == null);
+                if (spotlighting) { overlay.SetBlocking(true); overlay.SetSpotlight(target); }
+                else { overlay.SetBlocking(false); overlay.SetSpotlight(null); }
 
                 if (!tap) _baseline = Capture(GameManager.Instance?.CurrentSnapshot);
 
                 // Faz 2 extension point: rakip scriptli hamle burada tetiklenecek (step.opponentScriptNote'a göre).
 
-                yield return new WaitUntil(() => _advance);
+                // Her frame spotlight'ı yeniden hizala → kart çekme/kayma animasyonu sırasında doğru yeri takip etsin (donup kaymasın).
+                while (!_advance)
+                {
+                    if (spotlighting) { var t = Resolve(step); if (t != null) overlay.SetSpotlight(t); }
+                    yield return null;
+                }
                 if (_skipped) break;
 
                 overlay.HideDialogue();
@@ -152,7 +164,7 @@ namespace ForgeOfMagic.Tutorial
                 case TutorialRequire.PlayCardId:  return b.handIds.Contains(cardId) && (hand == null || !hand.Any(c => c.id == cardId));
                 case TutorialRequire.SacrificeAny:return (s.Player?.HasSacrificedThisTurn ?? false) && !b.sacrificed;
                 case TutorialRequire.UseHeroPower:return (s.Player?.Mana ?? 0) < b.mana && handCount == b.handCount && !((s.Player?.HasSacrificedThisTurn ?? false) && !b.sacrificed);
-                case TutorialRequire.AttackAny:   return (s.Opponent?.Health ?? 0) < b.oppHealth || (s.Opponent?.Board?.Count ?? 0) < b.oppBoardCount;
+                case TutorialRequire.AttackAny:   return (OppTotalHp(s)) < b.oppHealth || (s.Opponent?.Board?.Count ?? 0) < b.oppBoardCount;
                 case TutorialRequire.EndTurn:     return s.Turn > b.turn;
                 default: return false;
             }
@@ -168,9 +180,24 @@ namespace ForgeOfMagic.Tutorial
                 sacrificed   = s?.Player?.HasSacrificedThisTurn ?? false,
                 mana         = s?.Player?.Mana ?? 0,
                 turn         = s?.Turn ?? 0,
-                oppHealth    = s?.Opponent?.Health ?? 0,
+                oppHealth    = OppTotalHp(s),   // health+armor: armor'a giden hasar da "saldırı oldu" saysın (hero'da armor varsa Health hemen düşmez)
                 oppBoardCount= s?.Opponent?.Board?.Count ?? 0,
             };
+        }
+
+        // Düşman hero'nun toplam efektif canı (armor + health). AttackAny bunu kullanır → ilk saldırılar armor'u yesede adım ilerler.
+        static int OppTotalHp(GameSnapshot s) => (s?.Opponent?.Health ?? 0) + (s?.Opponent?.Armor ?? 0);
+
+        // Rehberli kart adımlarında el etkileşimini kısıtla: PlayCardId → yalnız o kartı oyna; SacrificeAny → yalnız o kartı feda et;
+        // diğer adımlar (attack/endTurn/tap) el-aksiyonu içermez → play+sacrifice kapalı. Yanlış kart/aksiyon akışı bozmasın.
+        static void ApplyStepRestriction(TutorialStep step)
+        {
+            bool isPlay = step.require == TutorialRequire.PlayCardId;
+            bool isSac  = step.require == TutorialRequire.SacrificeAny;
+            GameManager.TutorialLockCardId     = (isPlay || isSac) ? step.requireCardId : null;
+            GameManager.TutorialAllowPlay      = isPlay;
+            GameManager.TutorialAllowSacrifice = isSac;
+            GameManager.TutorialAllowHeroPower = step.require == TutorialRequire.UseHeroPower;   // sadece hero-power adımında açık
         }
 
         RectTransform Resolve(TutorialStep step)
@@ -194,6 +221,11 @@ namespace ForgeOfMagic.Tutorial
             if (overlay != null) { overlay.OnSkip -= Skip; overlay.HideDialogue(); overlay.SetVisible(false); }
             _current = null;
             GameManager.TutorialMode = false;
+            GameManager.TutorialLockCardId = null;            // rehberli-adım kısıtını temizle (normal oyuna sızmasın)
+            GameManager.TutorialAllowPlay = true;
+            GameManager.TutorialAllowSacrifice = true;
+            GameManager.TutorialAllowHeroPower = true;
+            GameManager.TutorialPlayerName = null;
             if (!string.IsNullOrEmpty(returnScene))
                 UnityEngine.SceneManagement.SceneManager.LoadScene(returnScene);
             // (İleride: ilk-kullanıcı "tutorial tamamlandı" flag'ini işaretle.)

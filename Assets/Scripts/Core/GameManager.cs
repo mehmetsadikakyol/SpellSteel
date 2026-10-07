@@ -50,6 +50,12 @@ namespace ForgeOfMagic.Core
         public static string PendingRace   = null;
         public static string PendingHeroId = null;
         public static bool   TutorialMode  = false;   // TUTORIAL: GameScene tutorial modunda açıldı (Director StartLocalTutorialGame'i çağırır)
+        // TUTORIAL rehberli-adım kısıtı: Director adım başında set eder (ApplyStepRestriction), bitince temizler. Sadece TutorialMode'da uygulanır.
+        public static string TutorialLockCardId     = null;   // null/boş → kısıt yok; set ise YALNIZ bu id'li el kartı seçilebilir
+        public static bool   TutorialAllowPlay       = true;  // seçili kart battlefield'e oynanabilir mi
+        public static bool   TutorialAllowSacrifice  = true;  // seçili kart feda edilebilir mi
+        public static bool   TutorialAllowHeroPower   = true; // hero power kullanılabilir mi (yalnız UseHeroPower adımında açık; yoksa mana harcanıp akış bozulur)
+        public static string TutorialPlayerName       = null; // tutorial'da oyuncu hero'sunun EKRANDA görünecek adı (scenario'dan, ör. "Commander"); null → hero data adı
 
         // ── Config ───────────────────────────────────────
         [Header("Starting Config — Player (Editor fallback)")]
@@ -234,7 +240,14 @@ namespace ForgeOfMagic.Core
                 OnSelectionChanged?.Invoke();
                 return;
             }
-            if (_engine == null || !_engine.CanPlayCard(index)) return;
+            if (_engine == null) return;
+            if (TutorialMode && !string.IsNullOrEmpty(TutorialLockCardId))
+            {
+                // Rehberli adım: yalnız kilitli kart seçilebilir (oynanamaz olsa bile sacrifice için seçilebilsin; aksiyon downstream doğrulanır).
+                var hand = CurrentSnapshot?.Player?.Hand;
+                if (hand == null || index < 0 || index >= hand.Count || hand[index].id != TutorialLockCardId) return;
+            }
+            else if (!_engine.CanPlayCard(index)) return;
             _selectedHandIndex = index.ToString();
             _selectedMinionId  = null;
             OnSelectionChanged?.Invoke();
@@ -277,6 +290,7 @@ namespace ForgeOfMagic.Core
         public void PlaySelectedCard()
         {
             if (_selectedHandIndex == null) return;
+            if (TutorialMode && !TutorialAllowPlay) return;   // rehberli adım oynamaya izin vermiyor (ör. sacrifice adımı)
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
@@ -289,6 +303,7 @@ namespace ForgeOfMagic.Core
         public void PlaySelectedCardWithTarget(string targetId)
         {
             if (_selectedHandIndex == null) return;
+            if (TutorialMode && !TutorialAllowPlay) return;   // rehberli adım oynamaya izin vermiyor
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 if (!CanAffordSelected()) { OnNotEnoughMana?.Invoke(); return; }   // mana yetmez → ses, oynama, kart SEÇİLİ kalır
@@ -319,6 +334,7 @@ namespace ForgeOfMagic.Core
         public void SacrificeSelectedCard()
         {
             if (!CanSacrificeSelected()) return;
+            if (TutorialMode && !TutorialAllowSacrifice) return;   // rehberli adım feda etmeye izin vermiyor (ör. play adımı)
             int idx = int.Parse(_selectedHandIndex);
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
@@ -348,6 +364,7 @@ namespace ForgeOfMagic.Core
 
         public bool CanUseHeroPower()
         {
+            if (TutorialMode && !TutorialAllowHeroPower) return false;   // tutorial: hero power kilitli (yanlışlıkla mana harcanıp akış bozulmasın)
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 var snap = CurrentSnapshot;

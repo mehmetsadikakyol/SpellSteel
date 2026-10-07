@@ -206,6 +206,9 @@ namespace ForgeOfMagic.Board
         // (PlayerActionInFlight = gönderim-penceresi). Sonuncusu KRİTİK: kart-koyma/spell'de local animasyon snapshot
         // gelince başlar; o aralıkta _animLocked henüz false → başka aksiyon tetiklenip yarış yaratabilirdi. Bu onu kapatır.
         public bool IsInputLocked => _animLocked || _turnLocked || (GameManager.Instance != null && GameManager.Instance.PlayerActionInFlight);
+        // Tutorial'da oyuncu hero'sunun ekran adı override'ı (ör. "Commander"); yoksa hero data adı ("War Commander").
+        static string TutorialPlayerNameOr(string heroName)
+            => (GameManager.TutorialMode && !string.IsNullOrEmpty(GameManager.TutorialPlayerName)) ? GameManager.TutorialPlayerName : heroName;
         // Oyun bitti (victory/defeat/league-promotion ekranı) → el kartları hover-lift ETMESİN.
         public bool IsGameOver => _gameOverPanelShown || GameManager.Instance?.CurrentSnapshot?.Status == "finished";
         bool _animLocked = false;
@@ -1364,6 +1367,21 @@ namespace ForgeOfMagic.Board
             _bgSource.loop        = false;
             _bgSource.playOnAwake = false;
 
+            // Tutorial: shuffle yok → her zaman 5. parça (index 4) loop'ta çalar.
+            if (GameManager.TutorialMode)
+            {
+                var entry = backgroundMusic[Mathf.Clamp(4, 0, backgroundMusic.Length - 1)];
+                if (entry.clip != null)
+                {
+                    _bgBaseVolume  = entry.volume;
+                    ApplyBgMusicVolume();
+                    _bgSource.loop = true;
+                    _bgSource.clip = entry.clip;
+                    _bgSource.Play();
+                }
+                return;
+            }
+
             _bgShuffled = Shuffle(backgroundMusic);
             _bgIndex    = 0;
             _bgMusicCoroutine = StartCoroutine(BgMusicLoop());
@@ -2186,7 +2204,7 @@ namespace ForgeOfMagic.Board
                 ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
                     ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
                     : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? snap.Player.Hero?.name))
-                : snap.Player.Hero?.name;
+                : TutorialPlayerNameOr(snap.Player.Hero?.name);
             string opponentName = ForgeOfMagic.Network.NetworkGameManager.IsActive
                 ? ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName
                 : snap.Opponent.Hero?.name;
@@ -2705,7 +2723,7 @@ namespace ForgeOfMagic.Board
                     ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
                         ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
                         : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name))
-                    : spellSnap.Player.Hero?.name;
+                    : TutorialPlayerNameOr(spellSnap.Player.Hero?.name);
                 playerHeroView?.Refresh(spellSnap.Player.Hero, spellSnap.Player.Health, spellSnap.Player.Armor, pName);
                 // Rakip hero HP — player hero ile SİMETRİK: hasar/AoE büyüsü rakip hero'ya vurduysa (ör. Goblin Ambush:
                 // all_enemies_and_hero) badge SONRASI burada uygula. Ana Refresh'te deferOppHp (+_pendingSpellAnimation)

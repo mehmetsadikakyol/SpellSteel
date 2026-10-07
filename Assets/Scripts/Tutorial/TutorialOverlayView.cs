@@ -36,6 +36,9 @@ namespace ForgeOfMagic.Tutorial
 
         void Awake()
         {
+            // Overlay root'ta tam-ekran bir Graphic (Image) varsa raycast'ini KAPAT → spotlight deliği + serbest board gerçekten
+            // tıklanabilir kalsın. Sadece 4 maske raycast-blocker olmalı; aksi halde root image deliği de kapatıp hedefe tıklamayı engeller.
+            if (root != null) { var g = root.GetComponent<Graphic>(); if (g != null) g.raycastTarget = false; }
             if (nextButton) nextButton.onClick.AddListener(() => { var cb = _onNext; _onNext = null; cb?.Invoke(); });
             if (skipButton) skipButton.onClick.AddListener(() => OnSkip?.Invoke());
             SetVisible(false);

@@ -9,6 +9,7 @@ namespace ForgeOfMagic.Tutorial
     {
         [Header("Narrator")]
         public string mentorName = "Aelira";   // speaker'ı boş olan adımlarda gösterilen anlatıcı adı (Keeper of the Codex)
+        public string playerName = "Commander";   // oyuncu hero'sunun ekranda görünecek adı (hero data "War Commander" yerine)
 
         [Header("Steps")]
         public TutorialStep[] steps;
