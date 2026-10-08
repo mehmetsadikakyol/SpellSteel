@@ -40,6 +40,7 @@ namespace ForgeOfMagic.MainMenu
             {
                 if (resp == null || resp.user == null) return;
                 ForgeOfMagic.Core.PlayerSession.Instance?.SetUserId(resp.user.id);   // Paddle için userId backfill
+                ForgeOfMagic.Core.PlayerSession.Instance?.SetGamesPlayed(resp.user.games_played);   // tutorial oto-tetiği için
                 if (goldText)  goldText.text  = resp.user.resources.ToString();     // gold
                 if (scoreText) scoreText.text = resp.user.rank_points.ToString();   // score
             });

@@ -19,6 +19,10 @@ namespace ForgeOfMagic.Core
         public string UserId   { get; private set; }   // Paddle checkout customData'ya geçer
         public bool   IsGuest  { get; private set; }
         public bool   IsLoggedIn => !string.IsNullOrEmpty(Token);
+        // Oynanan maç sayısı (GetMe/auth-me'den; tutorial oto-tetiği için). Known: veri geldi mi (gelmeden tetikleme yapma).
+        public int    GamesPlayed      { get; private set; }
+        public bool   GamesPlayedKnown { get; private set; }
+        public void   SetGamesPlayed(int n) { GamesPlayed = n; GamesPlayedKnown = true; }
         // Bu oturum Steam ile mi açıldı → Steam microtxn (Buy Gold) için gerekli. Kalıcı (PlayerPrefs).
         public bool   SteamAuthed { get; private set; }
         // Bu oturum harici sağlayıcı (Steam/Google Play) ile mi açıldı → hesabın email'i YOK ("Verify Email" anlamsız). Kalıcı.
@@ -50,6 +54,7 @@ namespace ForgeOfMagic.Core
             Username       = user.username;
             UserId         = user.id;
             IsGuest        = false;
+            GamesPlayedKnown = false;   // taze login → değer GetMe'den gelecek (eski kullanıcının sayısı sızmasın)
             SteamAuthed    = viaSteam;
             ExternalAuthed = viaSteam || viaGooglePlay || viaApple;
             PlayerPrefs.SetString(TokenKey,    token);
@@ -109,6 +114,8 @@ namespace ForgeOfMagic.Core
             Username       = "";
             IsGuest        = false;
             UserId         = "";
+            GamesPlayed      = 0;
+            GamesPlayedKnown = false;
             SteamAuthed    = false;
             ExternalAuthed = false;
             PlayerPrefs.DeleteKey(TokenKey);

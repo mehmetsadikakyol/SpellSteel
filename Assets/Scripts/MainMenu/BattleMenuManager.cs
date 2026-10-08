@@ -70,6 +70,12 @@ namespace ForgeOfMagic.MainMenu
 
         void OnEnable()
         {
+            // TUTORIAL oto-tetik: yeni oyuncu (hiç maç oynamamış + bu cihazda tutorial hiç açılmamış) → race select yerine tutorial.
+            if (ForgeOfMagic.Tutorial.TutorialLauncher.ShouldAutoLaunch())
+            {
+                ForgeOfMagic.Tutorial.TutorialLauncher.LaunchTutorial(markSeen: true);
+                return;
+            }
             ShowRaceSelect();
             // Son seçili ırkı geri getir. Menü açılışında ses ÇALMA (playVoice=false) — sadece kullanıcı
             // ırk butonuna basınca çalsın. Böylece görsel seçim ile ses her zaman AYNI ırkta olur.
