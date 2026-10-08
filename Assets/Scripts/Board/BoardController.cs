@@ -350,6 +350,7 @@ namespace ForgeOfMagic.Board
             GameManager.Instance.OnNotEnoughMana    += OnNotEnoughManaHandler;
             endTurnButton.AddClickListener(() =>
             {
+                if (GameManager.TutorialMode && !GameManager.TutorialAllowEndTurn) return;   // tutorial: bu adımda tur bitirilemez (buton+klavye E)
 #if UNITY_EDITOR
                 var _ds = GameManager.Instance?.CurrentSnapshot;
                 Debug.LogWarning($"[EndClick] clicked → canEnd={CanEndTurnNow()} active={_ds?.Active} turn={_ds?.Turn} status={_ds?.Status} " +

@@ -56,6 +56,8 @@ namespace ForgeOfMagic.Core
         public static bool   TutorialAllowSacrifice  = true;  // seçili kart feda edilebilir mi
         public static bool   TutorialAllowHeroPower   = true; // hero power kullanılabilir mi (yalnız UseHeroPower adımında açık; yoksa mana harcanıp akış bozulur)
         public static string TutorialPlayerName       = null; // tutorial'da oyuncu hero'sunun EKRANDA görünecek adı (scenario'dan, ör. "Commander"); null → hero data adı
+        public static bool   TutorialAllowEndTurn     = true; // tur bitirilebilir mi (yalnız EndTurn adımında açık; yoksa yanlış turda bitirilip akış bozulur)
+        public static bool   TutorialAllowAttack      = true; // saldırı yapılabilir mi (yalnız AttackAny adımında açık; yoksa minion atağı erken harcanıp sonraki attack adımı stuck olur)
 
         // ── Config ───────────────────────────────────────
         [Header("Starting Config — Player (Editor fallback)")]
@@ -255,6 +257,7 @@ namespace ForgeOfMagic.Core
 
         public void SelectBoardMinion(string instanceId)
         {
+            if (TutorialMode && !TutorialAllowAttack) return;   // tutorial: saldırı adımı değil → minion SEÇİLEMEZ (buggy "saldır ama hasar yok" olmasın)
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             {
                 if (_selectedHandIndex != null && GetSelectedHandCard()?.CardType == Cards.CardType.Spell) return;
@@ -394,6 +397,7 @@ namespace ForgeOfMagic.Core
 
         public void EndTurn()
         {
+            if (TutorialMode && !TutorialAllowEndTurn) return;   // tutorial: bu adımda tur bitirilemez (yalnız EndTurn adımında açık)
             if (ForgeOfMagic.Network.NetworkGameManager.IsActive)
             { ClearSelection(); ForgeOfMagic.Network.NetworkGameManager.Instance.SendEndTurn(); PlayerActionInFlight = true; return; }
             if (_engine == null) return;

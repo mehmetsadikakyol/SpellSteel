@@ -198,6 +198,8 @@ namespace ForgeOfMagic.Tutorial
             GameManager.TutorialAllowPlay      = isPlay;
             GameManager.TutorialAllowSacrifice = isSac;
             GameManager.TutorialAllowHeroPower = step.require == TutorialRequire.UseHeroPower;   // sadece hero-power adımında açık
+            GameManager.TutorialAllowEndTurn   = step.require == TutorialRequire.EndTurn;        // sadece end-turn adımında açık
+            GameManager.TutorialAllowAttack    = step.require == TutorialRequire.AttackAny;      // sadece attack adımında açık
         }
 
         RectTransform Resolve(TutorialStep step)
@@ -225,6 +227,8 @@ namespace ForgeOfMagic.Tutorial
             GameManager.TutorialAllowPlay = true;
             GameManager.TutorialAllowSacrifice = true;
             GameManager.TutorialAllowHeroPower = true;
+            GameManager.TutorialAllowEndTurn = true;
+            GameManager.TutorialAllowAttack = true;
             GameManager.TutorialPlayerName = null;
             if (!string.IsNullOrEmpty(returnScene))
                 UnityEngine.SceneManagement.SceneManager.LoadScene(returnScene);

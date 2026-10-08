@@ -36,9 +36,18 @@ namespace ForgeOfMagic.Tutorial
 
         void Awake()
         {
-            // Overlay root'ta tam-ekran bir Graphic (Image) varsa raycast'ini KAPAT → spotlight deliği + serbest board gerçekten
-            // tıklanabilir kalsın. Sadece 4 maske raycast-blocker olmalı; aksi halde root image deliği de kapatıp hedefe tıklamayı engeller.
-            if (root != null) { var g = root.GetComponent<Graphic>(); if (g != null) g.raycastTarget = false; }
+            // YALNIZ 4 maske + butonlar raycast alsın; diğer tüm overlay grafiklerinin (root/arka plan/dialog paneli) raycastTarget'ını
+            // KAPAT → spotlight deliği ve freeInteraction board gerçekten tıklanabilir, overlay blocksRaycasts=true KALIR → Skip butonu
+            // HER adımda çalışır (freeInteraction'da da). Böylece ayrıca blocksRaycasts toggle'ına gerek kalmaz.
+            if (root != null)
+                foreach (var g in root.GetComponentsInChildren<Graphic>(true))
+                {
+                    var t = g.transform;
+                    bool keep = t == maskTop || t == maskBottom || t == maskLeft || t == maskRight
+                             || (nextButton != null && t.IsChildOf(nextButton.transform))
+                             || (skipButton != null && t.IsChildOf(skipButton.transform));
+                    if (!keep) g.raycastTarget = false;
+                }
             if (nextButton) nextButton.onClick.AddListener(() => { var cb = _onNext; _onNext = null; cb?.Invoke(); });
             if (skipButton) skipButton.onClick.AddListener(() => OnSkip?.Invoke());
             SetVisible(false);
@@ -116,9 +125,8 @@ namespace ForgeOfMagic.Tutorial
             if (maskBottom) maskBottom.gameObject.SetActive(on);
             if (maskLeft)   maskLeft.gameObject.SetActive(on);
             if (maskRight)  maskRight.gameObject.SetActive(on);
-            // freeInteraction (on=false): overlay GÖRÜNÜR kalır ama raycast'i BIRAKIR → board'a tıklama geçer
-            // (root'ta görünmez tam-ekran raycast-target Image olsa bile kartlar/battlefield tıklanabilir).
-            if (root != null) root.blocksRaycasts = on;
+            // NOT: root.blocksRaycasts'e DOKUNULMAZ (hep true, SetVisible'dan) → Skip butonu her adımda tıklanabilir kalır.
+            // freeInteraction'da board zaten tıklanır çünkü maskeler kapalı + overlay grafikleri raycastTarget=false (bkz Awake).
         }
 
         static void Place(RectTransform panel, Vector2 anchoredPos, Vector2 size)
