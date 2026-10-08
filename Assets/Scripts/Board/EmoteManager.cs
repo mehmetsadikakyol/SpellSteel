@@ -26,6 +26,7 @@ namespace ForgeOfMagic.Board
         [Header("Picker")]
         public GameObject pickerPanel;         // emote seçim paneli (başta KAPALI); toggle butonu açar/kapar
         public Button     pickerToggleButton;  // emote panelini aç/kapa
+        public Button     pickerCloseButton;   // emote panelini KAPAT (emote göndermeden vazgeçince)
 
         [Header("Bubble (hero yanına yerleştir — kendi ve rakip)")]
         public Image playerEmoteBubble;    // kendi hero'nun yanı (başta gizli)
@@ -58,6 +59,7 @@ namespace ForgeOfMagic.Board
                     e.button.onClick.AddListener(() => SendEmote(id));
                 }
             if (pickerToggleButton) pickerToggleButton.onClick.AddListener(TogglePicker);
+            if (pickerCloseButton)  pickerCloseButton.onClick.AddListener(ClosePicker);
             if (muteToggleButton)   muteToggleButton.onClick.AddListener(() => muteOpponent = !muteOpponent);
 
             if (pickerPanel) pickerPanel.SetActive(false);
@@ -77,6 +79,11 @@ namespace ForgeOfMagic.Board
         public void TogglePicker()
         {
             if (pickerPanel) pickerPanel.SetActive(!pickerPanel.activeSelf);
+        }
+
+        public void ClosePicker()
+        {
+            if (pickerPanel) pickerPanel.SetActive(false);
         }
 
         const float EMOTE_COOLDOWN = 3f;    // iki emote arası min süre (spam önleme)
