@@ -51,6 +51,8 @@ namespace ForgeOfMagic.Tutorial
             if (nextButton) nextButton.onClick.AddListener(() => { var cb = _onNext; _onNext = null; cb?.Invoke(); });
             if (skipButton) skipButton.onClick.AddListener(() => OnSkip?.Invoke());
             SetVisible(false);
+            // Normal oyunda (tutorial DEĞİL) overlay'i TAMAMEN kapat → 0 render/batch maliyeti. Awake kurulumu bitti; tutorial modda açık kalır.
+            if (!ForgeOfMagic.Core.GameManager.TutorialMode && root != null) root.gameObject.SetActive(false);
         }
 
         public void SetVisible(bool on)
