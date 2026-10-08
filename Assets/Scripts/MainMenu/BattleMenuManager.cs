@@ -73,6 +73,7 @@ namespace ForgeOfMagic.MainMenu
             // TUTORIAL oto-tetik: yeni oyuncu (hiç maç oynamamış + bu cihazda tutorial hiç açılmamış) → race select yerine tutorial.
             if (ForgeOfMagic.Tutorial.TutorialLauncher.ShouldAutoLaunch())
             {
+                gameObject.SetActive(false);   // play menüsü HİÇ görünmesin → 1-2 frame flash önle (sahne LoadScene frame sonunda takas olur)
                 ForgeOfMagic.Tutorial.TutorialLauncher.LaunchTutorial(markSeen: true);
                 return;
             }
