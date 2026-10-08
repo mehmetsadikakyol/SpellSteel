@@ -230,6 +230,10 @@ namespace ForgeOfMagic.Tutorial
             GameManager.TutorialAllowEndTurn = true;
             GameManager.TutorialAllowAttack = true;
             GameManager.TutorialPlayerName = null;
+            // Yerel tutorial oyununun state'ini (engine + snapshot + seçili kart) temizle — normal oyunun menüye-dönüş
+            // teardown'ıyla AYNI. Aksi halde DontDestroyOnLoad GameManager'da kalıp sonraki PvP maçına sızar (VS panelde
+            // yüzen seçili kart + gerçek snapshot gelene kadar elde tutorial kartları).
+            if (GameManager.Instance != null) GameManager.Instance.ResetState();
             if (!string.IsNullOrEmpty(returnScene))
                 UnityEngine.SceneManagement.SceneManager.LoadScene(returnScene);
             // (İleride: ilk-kullanıcı "tutorial tamamlandı" flag'ini işaretle.)
