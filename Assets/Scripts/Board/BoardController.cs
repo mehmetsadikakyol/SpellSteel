@@ -2861,7 +2861,11 @@ namespace ForgeOfMagic.Board
         // İleride spell-type→prefab lookup table bu helper'ı farklı prefab'larla çağıracak.
         void SpawnVfx(GameObject prefab, RectTransform anchor, float overrideDuration = -1f)
         {
-            if (prefab == null || vfxOverlay == null || anchor == null) return;
+            if (prefab == null || vfxOverlay == null || anchor == null)
+            {
+                Debug.Log($"[SpawnVfx] EARLY-RETURN prefab={(prefab != null)} overlay={(vfxOverlay != null)} anchor={(anchor != null)}");
+                return;
+            }
             var go = Instantiate(prefab, vfxOverlay);
             go.transform.position = anchor.position;
             // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük; ters-ölçekleyip child particle
@@ -2997,9 +3001,11 @@ namespace ForgeOfMagic.Board
         void PlaySummonVfx(GameObject minionGo)
         {
             var mv = minionGo != null ? minionGo.GetComponent<MinionView>() : null;
-            if (mv == null) return;
+            if (mv == null) { Debug.Log($"[SummonVfx] SKIP mv=null go={(minionGo != null ? minionGo.name : "null")}"); return; }
             bool epic = mv.RarityStr == "mythic" || mv.RarityStr == "legendary";
-            SpawnVfx(epic ? summonVfxEpic : summonVfxNormal, mv.VfxAnchor);
+            var prefab = epic ? summonVfxEpic : summonVfxNormal;
+            Debug.Log($"[SummonVfx] id={mv.MinionId} epic={epic} prefab={(prefab != null ? prefab.name : "NULL")} anchor={(mv.VfxAnchor != null ? mv.VfxAnchor.position.ToString("F0") : "NULL")} overlay={(vfxOverlay != null ? "ok" : "NULL")}");
+            SpawnVfx(prefab, mv.VfxAnchor);
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
@@ -3397,6 +3403,7 @@ namespace ForgeOfMagic.Board
             }
 
             // ── 2. Minyon oynama animasyonları ────────────
+            Debug.Log($"[OppMinionLoop] minionEvents={minionEvents.Count} attackEv={attackEvents.Count} prevBoardCnt={prevBoardCount} layout={(opponentBoardLayout != null ? "ok" : "NULL")}");
             if (minionEvents.Count > 0 && opponentBoardLayout != null)
             {
                 // Animasyon boyunca takip ettiğimiz board parçaları (orijinal + placeholder'lar)
@@ -3426,7 +3433,7 @@ namespace ForgeOfMagic.Board
 
                     // MinionCard event'te varsa direkt kullan, yoksa board'dan ara
                     var mCard = minionEvents[i].MinionCard
-                             ?? (minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx]?.Card : null);
+                             ?? (minionBoardIdx < snap.Opponent.Board.Count ? snap.Opponent.Board[minionBoardIdx]?.Card : null);
 
                     // Her iki path da bu değişkenleri kullanır (hand-fly path'te doldurulur)
                     GameObject hiddenCard = null;
@@ -3577,13 +3584,19 @@ namespace ForgeOfMagic.Board
                             AnimDiag($"MinionPlay ELSE-branch (RefreshOpponentBoard → final board'a kurar!) minBoardIdx={minionBoardIdx} preAtkCnt={preAttackBoard.Count} atkEv={attackEvents.Count} prefabNull={(minionPrefab == null)}");
                             RefreshOpponentBoard(snap);
                             RefreshOpponentHand(snap);
-                            string lastId = minionBoardIdx < preAttackBoard.Count ? preAttackBoard[minionBoardIdx].InstanceId : null;
+                            // Summon edilen minyon FINAL board'da (snap.Opponent.Board) — RefreshOpponentBoard onu kurar.
+                            // preAttackBoard (OpponentBoardBeforeAttacks) aynı turda saldırı varsa yeni summon'u İÇERMEZ → idx taşar.
+                            var finalBoard = snap.Opponent.Board;
+                            string lastId = minionBoardIdx < finalBoard.Count ? finalBoard[minionBoardIdx].InstanceId : null;
                             foreach (Transform ch in opponentBoardZone)
                             {
                                 if (!ch.gameObject.activeSelf) continue;
                                 var mv = ch.GetComponent<MinionView>();
                                 if (mv?.MinionId == lastId) { newMinionGO = ch.gameObject; break; }
                             }
+                            var _bids = new System.Text.StringBuilder();
+                            foreach (Transform ch in opponentBoardZone) { var m = ch.GetComponent<MinionView>(); if (ch.gameObject.activeSelf && m != null) _bids.Append(m.MinionId).Append(','); }
+                            Debug.Log($"[OppMinionELSE] minIdx={minionBoardIdx} preAtkCnt={preAttackBoard.Count} lastId={lastId ?? "null"} found={(newMinionGO != null)} preAtkIds=[{string.Join(",", preAttackBoard.ConvertAll(m => m?.InstanceId ?? "?"))}] boardIds=[{_bids}] finalOppCnt={snap.Opponent.Board.Count}");
                             if (newMinionGO != null)
                             {
                                 var nv = newMinionGO.GetComponent<MinionView>();
