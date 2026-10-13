@@ -38,6 +38,12 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("TMP Dropdown (tek). Seçenekler koddan dolar: Fullscreen / Windowed 1920×1080 / 1600×900 / 1280×720.")]
         public TMP_Dropdown displayModeDropdown;
 
+        [Header("Frame Rate (SADECE mobil — iOS/Android; desktop/WebGL'de otomatik gizlenir)")]
+        [Tooltip("Satırın tamamı (label + dropdown). Mobilde gösterilir; desktop/WebGL'de SetActive(false). Çözünürlük satırının mobil karşılığı.")]
+        public GameObject fpsRow;
+        [Tooltip("TMP Dropdown: 30 FPS / 60 FPS. Seçenekler koddan dolar (DisplaySettings.FpsOptions).")]
+        public TMP_Dropdown fpsDropdown;
+
         bool _wiring;   // slider/dropdown'ı koddan set ederken onValueChanged geri-tetiklemesini yok say
 
         void OnEnable()
@@ -61,6 +67,7 @@ namespace ForgeOfMagic.MainMenu
             }
 
             InitDisplayMode();
+            InitFps();
 
             _wiring = false;
             UpdateLabels();
@@ -97,6 +104,35 @@ namespace ForgeOfMagic.MainMenu
         {
             if (_wiring) return;
             DisplaySettings.Selected = index;   // 0 = Fullscreen, 1-3 = windowed çözünürlükler
+        }
+
+        // FPS dropdown — çözünürlüğün TERSİ: SADECE mobilde (iOS/Android) görünür, desktop/WebGL'de gizli
+        // (orada çözünürlük ayarı var). 30 / 60 FPS. Masaüstü çözünürlük ayarının mobil karşılığı.
+        void InitFps()
+        {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (fpsRow != null) fpsRow.SetActive(true);
+            if (fpsDropdown != null)
+            {
+                fpsDropdown.onValueChanged.RemoveListener(OnFpsChanged);
+                fpsDropdown.ClearOptions();
+                var labels = new List<string>();
+                foreach (var f in DisplaySettings.FpsOptions) labels.Add($"{f} FPS");
+                fpsDropdown.AddOptions(labels);
+                fpsDropdown.value = Mathf.Max(0, System.Array.IndexOf(DisplaySettings.FpsOptions, DisplaySettings.TargetFps));
+                fpsDropdown.RefreshShownValue();
+                fpsDropdown.onValueChanged.AddListener(OnFpsChanged);
+            }
+#else
+            if (fpsRow != null) fpsRow.SetActive(false);
+#endif
+        }
+
+        void OnFpsChanged(int index)
+        {
+            if (_wiring) return;
+            if (index >= 0 && index < DisplaySettings.FpsOptions.Length)
+                DisplaySettings.TargetFps = DisplaySettings.FpsOptions[index];
         }
 
         void OnMusicChanged(float v)

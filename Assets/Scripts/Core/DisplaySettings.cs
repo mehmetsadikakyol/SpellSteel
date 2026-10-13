@@ -44,6 +44,32 @@ namespace ForgeOfMagic.Core
         // Seçili mod fullscreen mi? (Exit Game butonu gibi mod-bağımlı UI için.)
         public static bool IsFullscreen => Options[Selected].Fullscreen;
 
+        // ── Mobil FPS tercihi (30/60) — masaüstü çözünürlük ayarının mobil karşılığı. Desktop/WebGL'de ETKİSİZ. ──
+        const string FPS_KEY     = "mobile_fps";
+        const int    DEFAULT_FPS = 60;   // ⚠️ GEÇİCİ varsayılan — Android testinden sonra netleştir (30 vs 60). TEK YERDEN değiştir.
+        public static readonly int[] FpsOptions = { 30, 60 };   // Settings dropdown sırası; etiket "<n> FPS"
+
+        public static int TargetFps
+        {
+            get { int v = PlayerPrefs.GetInt(FPS_KEY, DEFAULT_FPS); return v == 30 ? 30 : 60; }
+            set
+            {
+                PlayerPrefs.SetInt(FPS_KEY, value == 30 ? 30 : 60);
+                PlayerPrefs.Save();
+                ApplyFrameRate();
+            }
+        }
+
+        // Kayıtlı FPS'i uygula (boot + runtime değişiminde). SADECE mobil; desktop/WebGL no-op.
+        static void ApplyFrameRate()
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            // Mobil Unity varsayılanı 30 FPS (pil) — kayıtlı tercihe çek. vSyncCount>0 targetFrameRate'i EZDİĞİ için 0 yap.
+            QualitySettings.vSyncCount  = 0;
+            Application.targetFrameRate = TargetFps;
+#endif
+        }
+
         // Oyun açılışında kayıtlı tercihi uygula (ilk sahne yüklenmeden, bir kez). Hiçbir yere bağlamak gerekmez.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ApplyOnBoot()
@@ -52,6 +78,7 @@ namespace ForgeOfMagic.Core
             // Mobilde oyun sırasında (uzun düşünme turları) ekran uykuya geçip kararmasın.
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 #endif
+            ApplyFrameRate();   // mobilde kayıtlı 30/60 FPS (internally mobil-only); desktop/WebGL no-op
             Apply();
         }
 

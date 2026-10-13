@@ -53,6 +53,7 @@ namespace ForgeOfMagic.MainMenu
         public float minMatchTime = 35f;            // rakip bulunamazsa CPU eşleşme MIN süresi (saniye)
         public float maxMatchTime = 55f;            // CPU eşleşme MAX süresi (gerçek süre bu aralıkta random)
         public int   estimatedDisplaySeconds = 45;  // ekranda gösterilen tahmini süre (sabit); 0'da durur, negatife düşmez
+        public float matchmakingTimeoutSeconds = 75f;  // bu süre içinde maç/CPU gelmezse (ör. VPN/ağ WS'i sessizce bozar) → otomatik iptal + hata mesajı
 
         static readonly Dictionary<string, string> RaceToHero = new()
         {
@@ -240,6 +241,8 @@ namespace ForgeOfMagic.MainMenu
                 if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Finding opponent...");
                 StopCountdown();
                 _countdownCo = StartCoroutine(DisplayCountdown());   // ekranda sabit 45'ten geri sayım (0'da durur)
+                StopTimeout();
+                _timeoutCo = StartCoroutine(MatchmakingTimeout());   // timeout içinde çözülmezse (ör. VPN/ağ) → iptal + hata
             }
             else
             {
@@ -256,6 +259,7 @@ namespace ForgeOfMagic.MainMenu
             if (status == "found")
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopTimeout();
                 StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Opponent found!");
                 if (estimatedTimeText)     estimatedTimeText.text     = "";
@@ -265,6 +269,7 @@ namespace ForgeOfMagic.MainMenu
             else if (status == "error")
             {
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopTimeout();
                 StopCountdown();
                 if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("Connection error.");
             }
@@ -272,6 +277,7 @@ namespace ForgeOfMagic.MainMenu
             {
                 // Yeni sezon publish ediliyor → matchmaking kilitli. Arama durdur, mesaj göster, ırk seçimine dön.
                 if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; }
+                StopTimeout();
                 StopCountdown();
                 if (matchmakingStatusText)
                     matchmakingStatusText.text = nwm != null ? nwm.LastMatchmakingMessage
@@ -301,6 +307,7 @@ namespace ForgeOfMagic.MainMenu
         }
 
         Coroutine _countdownCo;
+        Coroutine _timeoutCo;
 
         // Ekranda tahmini süre: sabit estimatedDisplaySeconds'tan (45) geri say, 0'da DUR (negatife düşme, eşleşene kadar 0 kalır).
         IEnumerator DisplayCountdown()
@@ -318,6 +325,28 @@ namespace ForgeOfMagic.MainMenu
         void StopCountdown()
         {
             if (_countdownCo != null) { StopCoroutine(_countdownCo); _countdownCo = null; }
+        }
+
+        void StopTimeout()
+        {
+            if (_timeoutCo != null) { StopCoroutine(_timeoutCo); _timeoutCo = null; }
+        }
+
+        // matchmakingTimeoutSeconds içinde maç/CPU gelmezse (ör. VPN/ağ WS'i sessizce bozar → sonsuz "Finding opponent...")
+        // otomatik iptal: aramayı durdur + hata mesajı + Start/Back'i geri getir (kullanıcı takılmasın, tekrar denesin).
+        IEnumerator MatchmakingTimeout()
+        {
+            yield return new WaitForSeconds(matchmakingTimeoutSeconds);
+            _timeoutCo = null;
+            var nwm = ForgeOfMagic.Network.NetworkGameManager.Instance;
+            if (nwm != null && nwm.InMatch) yield break;   // son anda maç bulunduysa dokunma (race guard)
+            if (nwm != null) { nwm.OnStatusChanged -= OnNetworkStatus; nwm.OnWaitTick -= OnWaitTick; nwm.Disconnect(); }
+            StopCountdown();
+            if (matchmakingStatusText) matchmakingStatusText.text = ForgeOfMagic.Core.Loc.T("A problem occurred, please try again later.");
+            if (estimatedTimeText)     estimatedTimeText.text     = "";
+            SetRaceButtonsInteractable(true);
+            if (startButton) startButton.gameObject.SetActive(true);
+            if (backButton)  backButton.gameObject.SetActive(true);
         }
 
         // Editor fallback (server yok): gerçek bekleme cpuDelay (random min-max); ekran sabit 45'ten 0'a sayar.
