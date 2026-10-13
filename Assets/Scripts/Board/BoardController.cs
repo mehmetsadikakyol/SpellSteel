@@ -3641,6 +3641,20 @@ namespace ForgeOfMagic.Board
                 // Warcry badge'leri: SADECE bu minyon event'lerinin kendi statChanges'ından (server'dan gelir).
                 // Snapshot diff DEĞİL → aynı turdaki büyü/saldırı ile karışmaz; her hamle kendi badge'ini gösterir.
                 ShowWarcryBadgesFromEvents(minionEvents);
+                // Rakip warcry'si PLAYER hero'ya hasar verdiyse (enemy_hero — ör. Crossbow Marksman / Battlemage): badge
+                // ShowWarcryBadgesFromEvents'te gösterildi → HP stat'ını da uygula (anim-önce-stat). Bu blok player hero
+                // HP'yi hiç güncellemiyordu, snapshot deferPlayerHp ile geldiği için hasar ancak sıra player'a geçince
+                // (sonraki snapshot) görünüyordu. Değer server'dan (snap.Player.Health/Armor, armor-split dahil) — client'ta
+                // hesaplanmaz. Guard: SADECE saldırı/büyü/hero-power yoksa → PvP'de warcry ayrı snapshot (hep doğru);
+                // CPU combined'da o bloklar player HP'yi kendi baseline'ıyla sürer, çift-uygulama/erken-düşme olmasın.
+                bool oppWarcryHitPlayerHero = minionEvents.Exists(e =>
+                    e?.WarcryDamage?.Exists(d => d != null && d.TargetId == "enemy_hero" && d.Damage > 0) ?? false);
+                if (oppWarcryHitPlayerHero && attackEvents.Count == 0 && spellEvents.Count == 0
+                    && heroPowerEvents.Count == 0 && playerHeroView != null)
+                {
+                    yield return new WaitForSeconds(0.5f);
+                    playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+                }
                 // Heal warcry (ör. Elf Druid: buff_health + dost hero) — rakip KENDİ hero'sunu iyileştirdi.
                 // heal_hero hero power'ı gibi: pre-heal'e çek → yeşil saber + heal badge → post-heal.
                 var oHealEv = minionEvents.Find(e => e?.MinionCard?.special_abilities?.Find(a => a.type == "warcry" && a.target == "hero") != null);
