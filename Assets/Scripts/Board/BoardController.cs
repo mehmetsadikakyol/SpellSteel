@@ -126,6 +126,8 @@ namespace ForgeOfMagic.Board
         public RectTransform vfxOverlay;
         [Tooltip("SADECE mesh (SkinnedMesh/MeshRenderer) içeren efektler için: kameradan bu uzaklığa konulur (3B mesh derinliği kamera-arkasına taşıp kesilmesin). Küçült = daha büyük görünür ama clip riski; büyüt = daha küçük ama güvenli. Particle-only efektlere dokunmaz.")]
         public float meshVfxCameraDepth = 4f;
+        [Tooltip("Tüm VFX için global boyut çarpanı (TÜM platform/aspect, tek değer). 1 = 1920×1080 tasarım boyutu. Aspect-bağımsız ölçek zaten uygulanıyor → bu sadece mutlak boyutu ayarlar, oranı her ekranda korur. Free Aspect görünümü için ~1.16.")]
+        [Min(0.1f)] public float vfxSizeScale = 1f;
         [Tooltip("Mythic + Legendary minyon sahaya inince altında oynatılan particle efekti. Prefab Order in Layer'ını 'unit altı' katmana (ör. -5) ayarla ki minyonun ALTINDA çıksın.")]
         public GameObject summonVfxEpic;
         [Tooltip("Diğer tüm rarity'ler için summon particle efekti (minyon altı).")]
@@ -2862,14 +2864,43 @@ namespace ForgeOfMagic.Board
             if (prefab == null || vfxOverlay == null || anchor == null) return;
             var go = Instantiate(prefab, vfxOverlay);
             go.transform.position = anchor.position;
-            // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük (~0.001). Bu ölçek tüm
-            // hiyerarşiye uygulanınca child particle'ların offset'leri EZİLİP üst üste biner. Kökü ters-ölçekleyip
-            // world-scale=1 yap → prefab'daki offset/boyut oyunda AYNEN (1:1) görünür. Scale knob DEĞİL, sabit düzeltme.
+            // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük; ters-ölçekleyip child particle
+            // offset'lerinin EZİLMESİNİ önlüyoruz. AMA sadece `1/lossyScale` world-scale'i SABİT 1 yapar → particle
+            // ortografik kameraya sabitlenir (ekran-boyu ∝ ekranH). Board/minyonlar ise CanvasScaler (Scale With Screen
+            // Size/Expand) ile ölçeklenir (∝ scaleFactor). İkisi sadece geniş-rejimde örtüşür; geniş↔dar aspect arası
+            // kayar (tablette VFX büyük, telefonda görece küçük). DÜZELTME: world-scale'i minyonlarla AYNI otoriteye bağla
+            // → uiScale = scaleFactor·refHeight/ekranH. Ref çözünürlükte (1920×1080) uiScale=1 → mevcut görünüm korunur;
+            // her aspect'te VFX/minyon oranı sabit kalır. Tüm VFX tek `SpawnVfx`'ten geçtiği için hepsi tutarlı olur.
+            // FX'i UNIT (minyon) ile AYNI ölçek-otoritesine bağla. Unit localScale=1'dir; CanvasScaler onu sf ile ölçekler.
+            // FX'in parent'ı (overlay) de aynı canvas child'ı → sf'i ZATEN uyguluyor (unit gibi). Bu yüzden FX'in kendi
+            // scale'ine sf KOYMAYIZ (koysak sf² olur). FX'in dünya-ölçeğini unit'in dünya-ölçeğiyle (overlay.lossyScale)
+            // ORANTILI tutarız → unit sf/çözünürlük/aspect ile nasıl ölçekleniyorsa FX de aynen, oran her ekranda sabit.
+            // taban = refH/(2·orthoSize) = ref-çözünürlükte 1/overlayLossy (prefab'ın world birimini canvas'a çeviren sabit).
+            var scaler    = vfxOverlay.GetComponentInParent<CanvasScaler>();
+            float refH    = scaler != null ? scaler.referenceResolution.y : 1080f;
+            float orthoSz = Camera.main != null ? Camera.main.orthographicSize : 15.176f;
             var pls = vfxOverlay.lossyScale;
+            float uiScale = refH / (2f * orthoSz) * vfxSizeScale * pls.x;   // = taban · knob · overlayLossy (unit'le orantılı)
             go.transform.localScale = new Vector3(
-                pls.x != 0f ? 1f / pls.x : 1f,
-                pls.y != 0f ? 1f / pls.y : 1f,
-                pls.z != 0f ? 1f / pls.z : 1f);
+                pls.x != 0f ? uiScale / pls.x : uiScale,
+                pls.y != 0f ? uiScale / pls.y : uiScale,
+                pls.z != 0f ? uiScale / pls.z : uiScale);
+            // TEMP DEBUG (VFX konum + boyut teşhisi) — MERKEZ vs KENAR kartta karşılaştır, sonra sil.
+            {
+                var cam = Camera.main;
+                float orth = cam != null ? cam.orthographicSize : 15.176f;
+                float pxPerWorld = Screen.height / (2f * orth);          // ortografik: dünya birimi → ekran pixeli
+                var al = anchor.lossyScale; var ar = anchor.rect.size;
+                var uScr = cam != null ? cam.WorldToScreenPoint(anchor.position) : Vector3.zero;             // UNIT merkezi (ekran px)
+                var fScr = cam != null ? cam.WorldToScreenPoint(go.transform.position) : Vector3.zero;       // FX kökü (ekran px)
+                var ps = go.GetComponentInChildren<ParticleSystem>();
+                var eScr = (cam != null && ps != null) ? cam.WorldToScreenPoint(ps.transform.position) : fScr; // EMITTER gerçek konumu
+                float fxPx = ps != null ? MaxOf(ps.main.startSize) * uiScale * pxPerWorld : -1f;             // particle çapı ~ px
+                Debug.Log($"[VFXpos] {prefab.name} root={(go.transform is RectTransform?"Rect":"Tr")} res={Screen.width}x{Screen.height} " +
+                          $"UNIT pxWH=({ar.x*al.x*pxPerWorld:F0}x{ar.y*al.y*pxPerWorld:F0}) scr=({uScr.x:F0},{uScr.y:F0}) | " +
+                          $"FX root scr=({fScr.x:F0},{fScr.y:F0}) emitter scr=({eScr.x:F0},{eScr.y:F0}) pxWH~{fxPx:F0} | " +
+                          $"Δfx-unit=({eScr.x-uScr.x:F0},{eScr.y-uScr.y:F0}) uiScale={uiScale:F3}");
+            }
             // Mesh (SkinnedMesh/MeshRenderer) içeren efektlerde 3B mesh derinliği, canvas kameraya 1 birim ötede
             // olduğundan kamera-arkasına taşıp kesiliyor. Efekti hero'nun EKRAN konumunda ama kameradan daha uzağa koy
             // (mesh kamera-önünde kalır) + mesh renderer'ları particle sorting'ine çek ki UI üstünde görünsünler.
@@ -2898,6 +2929,10 @@ namespace ForgeOfMagic.Board
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
                 var m = ps.main;
+                // Paket prefab'ları Scaling Mode = Local ile geliyor → particle SADECE kendi transform'unu ölçekler,
+                // parent (root counter-scale + overlay) YOK SAYILIR → ölçeğimiz hiç uygulanmaz, particle dünya-biriminde
+                // sabit kalır (∝ekranH, aspect'e göre kayar). Hierarchy'ye çevir → tüm transform zincirini (uiScale) uygular.
+                m.scalingMode = ParticleSystemScalingMode.Hierarchy;
                 float delay = m.startDelay.mode == ParticleSystemCurveMode.Constant ? m.startDelay.constant : m.startDelay.constantMax;
                 // delay + bir tur (duration) + particle ömrü → looping'de bir tur sonra, non-looping'de tam bitince yok olur.
                 life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
