@@ -2861,11 +2861,7 @@ namespace ForgeOfMagic.Board
         // İleride spell-type→prefab lookup table bu helper'ı farklı prefab'larla çağıracak.
         void SpawnVfx(GameObject prefab, RectTransform anchor, float overrideDuration = -1f)
         {
-            if (prefab == null || vfxOverlay == null || anchor == null)
-            {
-                Debug.Log($"[SpawnVfx] EARLY-RETURN prefab={(prefab != null)} overlay={(vfxOverlay != null)} anchor={(anchor != null)}");
-                return;
-            }
+            if (prefab == null || vfxOverlay == null || anchor == null) return;
             var go = Instantiate(prefab, vfxOverlay);
             go.transform.position = anchor.position;
             // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük; ters-ölçekleyip child particle
@@ -2889,22 +2885,6 @@ namespace ForgeOfMagic.Board
                 pls.x != 0f ? uiScale / pls.x : uiScale,
                 pls.y != 0f ? uiScale / pls.y : uiScale,
                 pls.z != 0f ? uiScale / pls.z : uiScale);
-            // TEMP DEBUG (VFX konum + boyut teşhisi) — MERKEZ vs KENAR kartta karşılaştır, sonra sil.
-            {
-                var cam = Camera.main;
-                float orth = cam != null ? cam.orthographicSize : 15.176f;
-                float pxPerWorld = Screen.height / (2f * orth);          // ortografik: dünya birimi → ekran pixeli
-                var al = anchor.lossyScale; var ar = anchor.rect.size;
-                var uScr = cam != null ? cam.WorldToScreenPoint(anchor.position) : Vector3.zero;             // UNIT merkezi (ekran px)
-                var fScr = cam != null ? cam.WorldToScreenPoint(go.transform.position) : Vector3.zero;       // FX kökü (ekran px)
-                var ps = go.GetComponentInChildren<ParticleSystem>();
-                var eScr = (cam != null && ps != null) ? cam.WorldToScreenPoint(ps.transform.position) : fScr; // EMITTER gerçek konumu
-                float fxPx = ps != null ? MaxOf(ps.main.startSize) * uiScale * pxPerWorld : -1f;             // particle çapı ~ px
-                Debug.Log($"[VFXpos] {prefab.name} root={(go.transform is RectTransform?"Rect":"Tr")} res={Screen.width}x{Screen.height} " +
-                          $"UNIT pxWH=({ar.x*al.x*pxPerWorld:F0}x{ar.y*al.y*pxPerWorld:F0}) scr=({uScr.x:F0},{uScr.y:F0}) | " +
-                          $"FX root scr=({fScr.x:F0},{fScr.y:F0}) emitter scr=({eScr.x:F0},{eScr.y:F0}) pxWH~{fxPx:F0} | " +
-                          $"Δfx-unit=({eScr.x-uScr.x:F0},{eScr.y-uScr.y:F0}) uiScale={uiScale:F3}");
-            }
             // Mesh (SkinnedMesh/MeshRenderer) içeren efektlerde 3B mesh derinliği, canvas kameraya 1 birim ötede
             // olduğundan kamera-arkasına taşıp kesiliyor. Efekti hero'nun EKRAN konumunda ama kameradan daha uzağa koy
             // (mesh kamera-önünde kalır) + mesh renderer'ları particle sorting'ine çek ki UI üstünde görünsünler.
@@ -3001,11 +2981,9 @@ namespace ForgeOfMagic.Board
         void PlaySummonVfx(GameObject minionGo)
         {
             var mv = minionGo != null ? minionGo.GetComponent<MinionView>() : null;
-            if (mv == null) { Debug.Log($"[SummonVfx] SKIP mv=null go={(minionGo != null ? minionGo.name : "null")}"); return; }
+            if (mv == null) return;
             bool epic = mv.RarityStr == "mythic" || mv.RarityStr == "legendary";
-            var prefab = epic ? summonVfxEpic : summonVfxNormal;
-            Debug.Log($"[SummonVfx] id={mv.MinionId} epic={epic} prefab={(prefab != null ? prefab.name : "NULL")} anchor={(mv.VfxAnchor != null ? mv.VfxAnchor.position.ToString("F0") : "NULL")} overlay={(vfxOverlay != null ? "ok" : "NULL")}");
-            SpawnVfx(prefab, mv.VfxAnchor);
+            SpawnVfx(epic ? summonVfxEpic : summonVfxNormal, mv.VfxAnchor);
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
@@ -3403,7 +3381,6 @@ namespace ForgeOfMagic.Board
             }
 
             // ── 2. Minyon oynama animasyonları ────────────
-            Debug.Log($"[OppMinionLoop] minionEvents={minionEvents.Count} attackEv={attackEvents.Count} prevBoardCnt={prevBoardCount} layout={(opponentBoardLayout != null ? "ok" : "NULL")}");
             if (minionEvents.Count > 0 && opponentBoardLayout != null)
             {
                 // Animasyon boyunca takip ettiğimiz board parçaları (orijinal + placeholder'lar)
@@ -3594,9 +3571,6 @@ namespace ForgeOfMagic.Board
                                 var mv = ch.GetComponent<MinionView>();
                                 if (mv?.MinionId == lastId) { newMinionGO = ch.gameObject; break; }
                             }
-                            var _bids = new System.Text.StringBuilder();
-                            foreach (Transform ch in opponentBoardZone) { var m = ch.GetComponent<MinionView>(); if (ch.gameObject.activeSelf && m != null) _bids.Append(m.MinionId).Append(','); }
-                            Debug.Log($"[OppMinionELSE] minIdx={minionBoardIdx} preAtkCnt={preAttackBoard.Count} lastId={lastId ?? "null"} found={(newMinionGO != null)} preAtkIds=[{string.Join(",", preAttackBoard.ConvertAll(m => m?.InstanceId ?? "?"))}] boardIds=[{_bids}] finalOppCnt={snap.Opponent.Board.Count}");
                             if (newMinionGO != null)
                             {
                                 var nv = newMinionGO.GetComponent<MinionView>();
