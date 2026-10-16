@@ -92,12 +92,24 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI renameCostText;   // "100"
         public RenamePanelView renamePanel;      // tıklayınca açılan input popup'ı
 
+        [Header("Başka oyuncu profili (leaderboard'dan — opsiyonel; SADECE target kopyasında bağla)")]
+        [Tooltip("Target modda başlıkta oyuncunun adı yazar. Kendi panelinde boş bırak (PROFILE grafiği kullanılır).")]
+        public TextMeshProUGUI titleText;
+        [Tooltip("Target overlay kökü (backdrop + panel). Close/backdrop basınca bu kapanır. Kendi panelinde boş.")]
+        public GameObject      overlayRoot;
+        [Tooltip("Sağ üst köşe close düğmesi (target modda). Kendi panelinde boş.")]
+        public Button          closeButton;
+        [Tooltip("Tam-ekran backdrop Button'u; profil dışına basınca overlay'i kapatır. Kendi panelinde boş.")]
+        public Button          overlayBackdrop;
+
         const int FREE_RENAMES = 3;
         const int RENAME_COST  = 100;
         int _renameCount, _gold;
 
         string Token => PlayerSession.Instance?.Token;
         bool _busy;
+        string _targetUserId;                                 // dolu → başka oyuncunun profili (GET /profile/:userId); boş → kendi profilin
+        bool IsTarget => !string.IsNullOrEmpty(_targetUserId);
         BadgeItemView _selectedBadge;
         Vector3       _selectedOrigScale = Vector3.one;
         readonly Dictionary<Transform, Coroutine> _scaleCos = new();
@@ -108,8 +120,31 @@ namespace ForgeOfMagic.MainMenu
             if (contentRoot) contentRoot.SetActive(false);
             CloseBadge();
             if (badgeBackdrop) { badgeBackdrop.onClick.RemoveListener(CloseBadge); badgeBackdrop.onClick.AddListener(CloseBadge); }
-            if (renameButton)  { renameButton.onClick.RemoveListener(OpenRename);   renameButton.onClick.AddListener(OpenRename); }
+
+            // Başka oyuncunun profilinde rename yok; close + backdrop ile kapanır.
+            if (renameButton) renameButton.gameObject.SetActive(!IsTarget);
+            if (renameButton && !IsTarget) { renameButton.onClick.RemoveListener(OpenRename); renameButton.onClick.AddListener(OpenRename); }
+            if (closeButton)     { closeButton.onClick.RemoveListener(CloseOverlay);     closeButton.onClick.AddListener(CloseOverlay); }
+            if (overlayBackdrop) { overlayBackdrop.onClick.RemoveListener(CloseOverlay); overlayBackdrop.onClick.AddListener(CloseOverlay); }
+
             Fetch();
+        }
+
+        // Leaderboard'dan: başka oyuncunun profilini aç. Başlık = oyuncu adı; rename gizli; close/backdrop ile kapanır.
+        public void OpenForUser(string userId, string username)
+        {
+            _targetUserId = userId;
+            if (titleText) titleText.text = username ?? "";
+            if (overlayRoot) overlayRoot.SetActive(true);
+            gameObject.SetActive(true);   // inaktifken OnEnable → Fetch; zaten aktifse (no-op) alttaki Fetch devreye girer (_busy çift-çağrıyı yutar)
+            Fetch();
+        }
+
+        // Target overlay'i kapat (close düğmesi + backdrop). overlayRoot varsa onu kapat, yoksa kendi panelini.
+        void CloseOverlay()
+        {
+            if (overlayRoot) overlayRoot.SetActive(false);
+            else gameObject.SetActive(false);
         }
 
         void Fetch()
@@ -118,15 +153,16 @@ namespace ForgeOfMagic.MainMenu
             var token = Token;
             if (string.IsNullOrEmpty(token)) return;   // guest — profil yok
             _busy = true;
-            ApiClient.Instance?.GetProfile(token,
-                profile =>
-                {
-                    _busy = false;
-                    Populate(profile);
-                    if (loadingRoot) loadingRoot.SetActive(false);
-                    if (contentRoot) contentRoot.SetActive(true);
-                },
-                _ => { _busy = false; });
+            void OnOk(ProfileResponse profile)
+            {
+                _busy = false;
+                Populate(profile);
+                if (loadingRoot) loadingRoot.SetActive(false);
+                if (contentRoot) contentRoot.SetActive(true);
+            }
+            void OnFail(string _) => _busy = false;
+            if (IsTarget) ApiClient.Instance?.GetProfileFor(token, _targetUserId, OnOk, OnFail);
+            else          ApiClient.Instance?.GetProfile(token, OnOk, OnFail);
         }
 
         void Populate(ProfileResponse p)
@@ -134,9 +170,12 @@ namespace ForgeOfMagic.MainMenu
             if (p == null) return;
             if (usernameText) usernameText.text = p.username ?? "";
 
-            _renameCount = p.renameCount;
-            _gold        = p.gold;
-            UpdateRenameButton();
+            if (!IsTarget)
+            {
+                _renameCount = p.renameCount;
+                _gold        = p.gold;
+                UpdateRenameButton();
+            }
 
             SetLeague(currentSeason,  p.current);
             SetLeague(previousSeason, p.previous);

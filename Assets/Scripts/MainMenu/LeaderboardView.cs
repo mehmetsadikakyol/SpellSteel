@@ -28,6 +28,9 @@ namespace ForgeOfMagic.MainMenu
         public TextMeshProUGUI myPositionText;      // "You: #123 · 1234"
         public GameObject      loadingIndicator;    // opsiyonel
 
+        [Header("Player profile (satıra tıkla → o oyuncunun profili)")]
+        public ProfilePanelView targetProfile;      // başka oyuncu profili overlay'i (profil panelinin target kopyası)
+
         readonly List<LeaderboardRowView> _rows = new();
         string Token => PlayerSession.Instance?.Token;
 
@@ -59,6 +62,13 @@ namespace ForgeOfMagic.MainMenu
             if (panel) panel.SetActive(false);
         }
 
+        // Leaderboard satırına tıklanınca o oyuncunun profilini overlay olarak aç (backdrop + close ile kapanır).
+        void OpenProfile(string userId, string username)
+        {
+            if (targetProfile == null || string.IsNullOrEmpty(userId)) return;
+            targetProfile.OpenForUser(userId, username);
+        }
+
         // rankPoints → lig rozeti sprite'ı. Index = rankPoints/500, [0..6] clamp (server leagueOf ile aynı; Legend=3000+).
         Sprite LeagueSpriteFor(int rankPoints, Sprite[] arr)
         {
@@ -79,8 +89,8 @@ namespace ForgeOfMagic.MainMenu
                 foreach (var e in lb.top)
                 {
                     var row = Instantiate(rowPrefab, rowContainer);
-                    row.Setup(e.position, e.username, e.rankPoints, e.position == myPos,
-                        LeagueSpriteFor(e.rankPoints, leagueSprites), LeagueSpriteFor(e.rankPoints, leagueGlowSprites));
+                    row.Setup(e.position, e.userId, e.username, e.rankPoints, e.position == myPos,
+                        LeagueSpriteFor(e.rankPoints, leagueSprites), LeagueSpriteFor(e.rankPoints, leagueGlowSprites), OpenProfile);
                     _rows.Add(row);
                 }
 

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -13,6 +14,10 @@ namespace ForgeOfMagic.MainMenu
         public GameObject      highlight;      // opsiyonel — kendi satırın vurgusu
         public Image           leagueIcon;     // opsiyonel — o oyuncunun lig rozeti (ÜST/icon katmanı)
         public Image           leagueGlow;     // opsiyonel — lig rozeti ALT/glow katmanı (icon'un arkasına koy)
+        public Button          button;         // opsiyonel — satıra (veya isme) basınca o oyuncunun profilini aç
+
+        string _userId, _username;
+        Action<string, string> _onClick;
 
         void Awake()
         {
@@ -29,8 +34,8 @@ namespace ForgeOfMagic.MainMenu
             }
         }
 
-        public void Setup(int position, string username, int rankPoints, bool isMe,
-                          Sprite leagueSprite = null, Sprite leagueGlowSprite = null)
+        public void Setup(int position, string userId, string username, int rankPoints, bool isMe,
+                          Sprite leagueSprite = null, Sprite leagueGlowSprite = null, Action<string, string> onClick = null)
         {
             if (positionText) positionText.text = "#" + position;
             if (usernameText) usernameText.text = username;
@@ -39,6 +44,17 @@ namespace ForgeOfMagic.MainMenu
             // Lig rozeti: sprite verildiyse göster, yoksa gizle (prefab'da Image bağlı değilse no-op).
             if (leagueIcon) { if (leagueSprite     != null) leagueIcon.sprite = leagueSprite; leagueIcon.enabled = leagueSprite != null; }
             if (leagueGlow) { if (leagueGlowSprite != null) leagueGlow.sprite = leagueGlowSprite; leagueGlow.enabled = leagueGlowSprite != null; }
+
+            _userId   = userId;
+            _username = username;
+            _onClick  = onClick;
+            if (button)
+            {
+                button.onClick.RemoveAllListeners();
+                bool clickable = onClick != null && !string.IsNullOrEmpty(userId);
+                button.interactable = clickable;
+                if (clickable) button.onClick.AddListener(() => _onClick(_userId, _username));
+            }
         }
     }
 }
