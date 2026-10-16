@@ -35,6 +35,8 @@ namespace ForgeOfMagic.MainMenu
         public Button deck1Button;
         public Button deck2Button;
         public Button deck3Button;
+        [Tooltip("<20 kartlık (savaşa hazır olmayan) deste seçilmeye çalışılınca gösterilen uyarı (race-select panelinde). Opsiyonel.")]
+        public TextMeshProUGUI deckWarningText;
 
         [Header("Selected Race Hero (opsiyonel)")]
         public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
@@ -69,6 +71,12 @@ namespace ForgeOfMagic.MainMenu
         static string _selectedRace = "human";
         int _selectedDeckSlot = 1;   // battle'da her açılışta varsayılan slot 1 (kullanıcı istеrse 2/3 seçer)
 
+        // race → slot(1-3) → savaşa-hazır mı (server valid = 20-30 kart). Eksik (guest/destesiz/henüz yüklenmedi) → hazır say.
+        readonly Dictionary<string, Dictionary<int, bool>> _slotReady = new();
+        // Slot butonu tint'i: hazır beyaz, <20 kırmızı (deck builder ile aynı). Mevcut alpha korunur.
+        static readonly Color SlotReadyTint    = Color.white;
+        static readonly Color SlotNotReadyTint = new Color(0.88f, 0.26f, 0.26f);
+
         void OnEnable()
         {
             // TUTORIAL oto-tetik: yeni oyuncu (hiç maç oynamamış + bu cihazda tutorial hiç açılmamış) → race select yerine tutorial.
@@ -79,10 +87,11 @@ namespace ForgeOfMagic.MainMenu
                 return;
             }
             ShowRaceSelect();
+            LoadDeckValidity();   // /decks çek → slot kırmızı-tint + <20 seçim engeli için (async; gelince tint güncellenir)
             // Son seçili ırkı geri getir. Menü açılışında ses ÇALMA (playVoice=false) — sadece kullanıcı
             // ırk butonuna basınca çalsın. Böylece görsel seçim ile ses her zaman AYNI ırkta olur.
             SelectRace(_selectedRace, false);
-            SelectDeckSlot(1);   // varsayılan: 1. deste seçili gelir
+            SelectDeckSlot(1, userInitiated: false);   // varsayılan: 1. deste seçili gelir (geçersizse Start'ta engellenir)
         }
 
         void OnDisable()
@@ -99,6 +108,8 @@ namespace ForgeOfMagic.MainMenu
             SetRaceButtonsInteractable(true);                          // butonları tekrar aktif et
             if (startButton) startButton.gameObject.SetActive(true);   // Start'ı geri göster
             if (backButton)  backButton.gameObject.SetActive(true);    // back to main menu'yü geri göster
+            ClearDeckWarning();
+            RefreshSlotTints();                                        // iptal/geri dönüşte seçili ırkın slot tint'lerini geri getir
         }
 
         // Race butonlarını aç/kapa — Start'ta disabled (deck builder gibi; disabled sprite Transition'dan gelir).
@@ -137,12 +148,16 @@ namespace ForgeOfMagic.MainMenu
         public void OnDeck2Clicked()   => SelectDeckSlot(2);
         public void OnDeck3Clicked()   => SelectDeckSlot(3);
 
-        void SelectDeckSlot(int slot)
+        void SelectDeckSlot(int slot, bool userInitiated = true)
         {
-            _selectedDeckSlot = (slot >= 1 && slot <= 3) ? slot : 1;
+            int s = (slot >= 1 && slot <= 3) ? slot : 1;
+            // <20 kartlık (savaşa hazır olmayan) desteyi seçtirme → uyarı göster, seçimi değiştirme.
+            if (userInitiated && !IsSlotReady(_selectedRace, s)) { ShowDeckWarning(); return; }
+            _selectedDeckSlot = s;
             SetButtonSaber(deck1Button, _selectedDeckSlot == 1);
             SetButtonSaber(deck2Button, _selectedDeckSlot == 2);
             SetButtonSaber(deck3Button, _selectedDeckSlot == 3);
+            ClearDeckWarning();
         }
 
         void SelectRace(string race, bool playVoice = true)
@@ -151,6 +166,8 @@ namespace ForgeOfMagic.MainMenu
             UpdateRaceSabers();
             ShowHero(race);
             if (deckSlotView) deckSlotView.SetActive(true);   // ırk seçilince slot butonları görünür
+            RefreshSlotTints();                                // bu ırkın slotları için kırmızı/beyaz tint
+            ClearDeckWarning();
             if (playVoice) PlayRaceVoice(race);
         }
 
@@ -216,10 +233,62 @@ namespace ForgeOfMagic.MainMenu
             if (saber) saber.SetActive(selected);
         }
 
+        // ── Deste geçerliliği (savaşa-hazır = 20-30 kart) ─────────────────
+        // /decks çek → race/slot bazında valid'i sakla. Guest/destesiz/hata → map boş → hep hazır say (server starter verir).
+        void LoadDeckValidity()
+        {
+            var token = ForgeOfMagic.Core.PlayerSession.Instance?.Token;
+            var api   = ForgeOfMagic.Network.ApiClient.Instance;
+            if (string.IsNullOrEmpty(token) || api == null) return;
+            api.GetDecks(token, decks =>
+            {
+                _slotReady.Clear();
+                foreach (var d in decks)
+                {
+                    if (!_slotReady.TryGetValue(d.race, out var m)) { m = new(); _slotReady[d.race] = m; }
+                    m[d.slot] = d.valid;   // server: valid = 20-30 kart
+                }
+                RefreshSlotTints();   // veri gelince mevcut ırkın tint'lerini güncelle
+            }, _ => { });   // hata → map boş → engelleme yok
+        }
+
+        // Veri yoksa veya hazırsa true; SADECE açıkça valid=false (o ırk/slot <20) ise false.
+        bool IsSlotReady(string race, int slot)
+            => !(_slotReady.TryGetValue(race, out var m) && m.TryGetValue(slot, out var ok) && !ok);
+
+        void RefreshSlotTints()
+        {
+            ApplySlotTint(deck1Button, IsSlotReady(_selectedRace, 1));
+            ApplySlotTint(deck2Button, IsSlotReady(_selectedRace, 2));
+            ApplySlotTint(deck3Button, IsSlotReady(_selectedRace, 3));
+        }
+
+        // Slot butonu RGB tint'i (hazır beyaz, <20 kırmızı). Mevcut alpha (enable/disable) korunur.
+        static void ApplySlotTint(Button b, bool ready)
+        {
+            if (b == null || b.image == null) return;
+            var c = ready ? SlotReadyTint : SlotNotReadyTint;
+            c.a = b.image.color.a;
+            b.image.color = c;
+        }
+
+        void ShowDeckWarning()
+        {
+            if (deckWarningText) deckWarningText.text = ForgeOfMagic.Core.Loc.T("This deck doesn't have enough cards to battle.");
+        }
+
+        void ClearDeckWarning()
+        {
+            if (deckWarningText) deckWarningText.text = "";
+        }
+
         // ── Start Battle ──────────────────────────────────
 
         public void OnStartClicked()
         {
+            // Seçili deste savaşa hazır değilse (varsayılan slot 1 <20 ya da bir şekilde geçersiz seçildiyse) → başlatma.
+            if (!IsSlotReady(_selectedRace, _selectedDeckSlot)) { ShowDeckWarning(); return; }
+            ClearDeckWarning();
             // Irk seçimi + hero KAYBOLMASIN — race butonları disabled (deck builder gibi), sadece Start gizlensin.
             SetRaceButtonsInteractable(false);
             if (startButton) startButton.gameObject.SetActive(false);

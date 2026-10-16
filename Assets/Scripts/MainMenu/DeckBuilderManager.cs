@@ -46,6 +46,7 @@ namespace ForgeOfMagic.MainMenu
         public Transform  deckContainer;         // destedeki kartlar grid parent'ı
         public GameObject cardPrefab;            // DeckCardView'lı prefab
         public Button     backToListButton;      // editör → deste listesi
+        public Button     clearDeckButton;       // destedeki tüm kartları çıkar (sıfırdan kurmak için)
         public Image      heroPreviewImage;      // ırk seçilince o ırkın hero portresi (local sprite) — battle menü gibi
         public Image      heroFrameImage;        // portrenin frame'i — portreyle birlikte görünür/gizlenir
         public AudioSource voiceSource;          // ırk sesi + hata sesleri (yoksa otomatik oluşturulur)
@@ -64,7 +65,10 @@ namespace ForgeOfMagic.MainMenu
         public Button     previewBackdrop;
 
         const int DECK_SIZE = 30;
-        const int MIN_DECK  = 20;   // bu sayının altına kart çıkarılamaz (server ile aynı)
+        const int MIN_DECK  = 20;   // savaşa-hazır eşiği (server ile aynı): altındaki deste slot butonunda kırmızı tint + maça giremez
+        // Slot butonu tint'i: savaşa-hazır (≥20) beyaz, değilse kırmızı. Mevcut alpha (enable/disable) korunur.
+        static readonly Color SlotReadyTint    = Color.white;
+        static readonly Color SlotNotReadyTint = new Color(0.88f, 0.26f, 0.26f);
         // Kart buton etiketi. "Add"/"Remove" istersen bu ikisini değiştir yeter.
         const string ADD_LABEL    = "Add";   // koleksiyon → ekle
         const string REMOVE_LABEL = "Remove";   // deste → çıkar
@@ -84,6 +88,7 @@ namespace ForgeOfMagic.MainMenu
         void OnEnable()
         {
             WireButton(backToListButton, ShowDeckList);
+            WireButton(clearDeckButton, OnClearDeckClicked);
             WireButton(closeButton, CloseToMenu);
             WireButton(previewCloseButton, HidePreview);
             WireButton(previewBackdrop, HidePreview);   // kart dışına (backdrop) tıklayınca kapat
@@ -219,6 +224,7 @@ namespace ForgeOfMagic.MainMenu
                 if (deck != null)
                 {
                     SetSlotButtonEnabled(btn, true);
+                    SetSlotTint(btn, deck.card_count >= MIN_DECK);   // <20 → kırmızı (savaşa hazır değil)
                     if (lbl) lbl.text = $"{deck.card_count}/30";
                     var captured = deck;
                     btn.onClick.AddListener(() =>
@@ -233,6 +239,7 @@ namespace ForgeOfMagic.MainMenu
                 else
                 {
                     SetSlotButtonEnabled(btn, false);
+                    SetSlotTint(btn, true);   // boş slot → beyaz (başka ırktan kalma kırmızıyı sıfırla)
                     if (lbl) lbl.text = "-";
                 }
             }
@@ -253,6 +260,15 @@ namespace ForgeOfMagic.MainMenu
             if (b == null) return;
             b.interactable = on;
             if (b.image != null) { var c = b.image.color; c.a = on ? 1f : 128f / 255f; b.image.color = c; }
+        }
+
+        // Slot butonu RGB tint'i (savaşa-hazır beyaz, değilse kırmızı). Mevcut alpha korunur → enable/disable'dan bağımsız.
+        static void SetSlotTint(Button b, bool ready)
+        {
+            if (b == null || b.image == null) return;
+            var c = ready ? SlotReadyTint : SlotNotReadyTint;
+            c.a = b.image.color.a;
+            b.image.color = c;
         }
 
         // Seçili slot → saber açık, diğerleri kapalı (0 → hepsi kapalı). Race saberiyle aynı desen.
@@ -426,10 +442,21 @@ namespace ForgeOfMagic.MainMenu
             UpdateTitle();
         }
 
+        // Başlık "X/30" + düzenlenen slotun tint'i (ikisi de canlı count'u yansıtır) — her mutasyon (add/remove/clear) buradan geçer.
         void UpdateTitle()
         {
             if (titleText)
                 titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}";
+            RefreshSelectedSlotTint();
+        }
+
+        // Düzenlenen desteye ait slot butonunu anlık tint'le: 20 altı kırmızı, 20+ beyaz (geri gitmeye gerek kalmadan).
+        void RefreshSelectedSlotTint()
+        {
+            if (_selected == null || deckSlotButtons == null) return;
+            int idx = _selected.slot - 1;
+            if (idx < 0 || idx >= deckSlotButtons.Length) return;
+            SetSlotTint(deckSlotButtons[idx], DeckTotal() >= MIN_DECK);
         }
 
         // Ekle: LOCAL doğrula + güncelle + SADECE o kartı çiz + click sesi; sunucu arka planda; hata→geri al.
@@ -456,12 +483,24 @@ namespace ForgeOfMagic.MainMenu
             SetError("");
             UISoundManager.Instance?.PlayClick();   // her tıklamada ses
             if (InDeckCount(card.id) <= 0) return;
-            if (DeckTotal() <= MIN_DECK) { SetError($"Deck minimum is {MIN_DECK}"); PlaySfx(ForgeOfMagic.Core.HeroSpriteLibrary.CantRemoveVoiceForRace(_selected?.race)); return; }
+            // Alt-taban YOK: 20'nin altına inmeye/boşaltmaya izin ver (sıfırdan kurma). Savaşa-hazırlık battle menüde denetlenir.
             LocalRemove(card.id);
             ApplyCardChange(card.id);
             ApiClient.Instance.RemoveCardFromDeck(Token, _deck.id, card.id,
                 _   => { },
                 err => { LocalAdd(card); ApplyCardChange(card.id); SetError(ParseError(err)); });
+        }
+
+        // Clear Deck: destedeki tüm kartları çıkar (optimistic + tam render). Hata → tekrar yükle (kaynak-of-truth).
+        void OnClearDeckClicked()
+        {
+            SetError("");
+            if (_deck?.cards == null || _deck.cards.Count == 0 || string.IsNullOrEmpty(Token)) return;
+            _deck.cards.Clear();
+            RenderEditor();   // deste boş + koleksiyon rozetleri 0/limit
+            ApiClient.Instance.ClearDeck(Token, _deck.id,
+                _   => { },
+                err => { SetError(ParseError(err)); LoadEditorData(); });
         }
 
         // ── Local deste mutasyonu (optimistic; sunucu doğrulaması yine kaynak-of-truth) ──
