@@ -110,6 +110,7 @@ namespace ForgeOfMagic.MainMenu
         bool _busy;
         string _targetUserId;                                 // dolu → başka oyuncunun profili (GET /profile/:userId); boş → kendi profilin
         bool IsTarget => !string.IsNullOrEmpty(_targetUserId);
+        ProfileResponse _prefetched;                          // başka oyuncu: panel AÇILMADAN önce çekilen veri (stale flash olmasın)
         BadgeItemView _selectedBadge;
         Vector3       _selectedOrigScale = Vector3.one;
         readonly Dictionary<Transform, Coroutine> _scaleCos = new();
@@ -127,17 +128,39 @@ namespace ForgeOfMagic.MainMenu
             if (closeButton)     { closeButton.onClick.RemoveListener(CloseOverlay);     closeButton.onClick.AddListener(CloseOverlay); }
             if (overlayBackdrop) { overlayBackdrop.onClick.RemoveListener(CloseOverlay); overlayBackdrop.onClick.AddListener(CloseOverlay); }
 
-            Fetch();
+            if (_prefetched != null) ShowPrefetched();   // başka oyuncu: veri açılıştan önce geldi → direkt göster (network yok)
+            else                     Fetch();            // kendi profilin: enable'da çek
         }
 
-        // Leaderboard'dan: başka oyuncunun profilini aç. Başlık = oyuncu adı; rename gizli; close/backdrop ile kapanır.
+        // Leaderboard'dan: başka oyuncunun profilini aç. Panel SADECE veri geldikten sonra açılır (önceki oyuncunun bilgisi flash etmesin).
+        // Başlık = oyuncu adı; rename gizli; close/backdrop ile kapanır.
         public void OpenForUser(string userId, string username)
         {
+            if (_busy) return;
+            var token = Token;
+            if (string.IsNullOrEmpty(token)) return;
             _targetUserId = userId;
-            if (titleText) titleText.text = username ?? "";
-            if (overlayRoot) overlayRoot.SetActive(true);
-            gameObject.SetActive(true);   // inaktifken OnEnable → Fetch; zaten aktifse (no-op) alttaki Fetch devreye girer (_busy çift-çağrıyı yutar)
-            Fetch();
+            _busy = true;
+            ApiClient.Instance?.GetProfileFor(token, userId, profile =>
+            {
+                _busy = false;
+                _prefetched = profile;
+                if (titleText) titleText.text = username ?? "";
+                if (overlayRoot) overlayRoot.SetActive(true);
+                gameObject.SetActive(true);   // inaktifken OnEnable → ShowPrefetched; zaten aktifse (no-op) alttaki çağrı tüketir
+                ShowPrefetched();
+            }, _ => { _busy = false; });
+        }
+
+        // Önceden çekilmiş profili göster (başka oyuncu akışı). Idempotent: tüketince _prefetched temizlenir.
+        void ShowPrefetched()
+        {
+            if (_prefetched == null) return;
+            var p = _prefetched;
+            _prefetched = null;
+            Populate(p);
+            if (loadingRoot) loadingRoot.SetActive(false);
+            if (contentRoot) contentRoot.SetActive(true);
         }
 
         // Target overlay'i kapat (close düğmesi + backdrop). overlayRoot varsa onu kapat, yoksa kendi panelini.
@@ -147,22 +170,22 @@ namespace ForgeOfMagic.MainMenu
             else gameObject.SetActive(false);
         }
 
+        // Kendi profilin: enable'da GET /profile. (Başka oyuncu akışı OpenForUser → prefetch → ShowPrefetched kullanır.)
         void Fetch()
         {
             if (_busy) return;
             var token = Token;
             if (string.IsNullOrEmpty(token)) return;   // guest — profil yok
             _busy = true;
-            void OnOk(ProfileResponse profile)
-            {
-                _busy = false;
-                Populate(profile);
-                if (loadingRoot) loadingRoot.SetActive(false);
-                if (contentRoot) contentRoot.SetActive(true);
-            }
-            void OnFail(string _) => _busy = false;
-            if (IsTarget) ApiClient.Instance?.GetProfileFor(token, _targetUserId, OnOk, OnFail);
-            else          ApiClient.Instance?.GetProfile(token, OnOk, OnFail);
+            ApiClient.Instance?.GetProfile(token,
+                profile =>
+                {
+                    _busy = false;
+                    Populate(profile);
+                    if (loadingRoot) loadingRoot.SetActive(false);
+                    if (contentRoot) contentRoot.SetActive(true);
+                },
+                _ => { _busy = false; });
         }
 
         void Populate(ProfileResponse p)
