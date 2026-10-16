@@ -38,7 +38,7 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("Satın alma başarılı olup success paneli açılınca çalınacak altın sesi. Inspector'dan bağla.")]
         public AudioClip       goldSuccessSound;    // success panel açılınca çalar (SFX kanalı)
 
-        [Header("Package slots — 3 (sırayla 500/1000/2500)")]
+        [Header("Package slots — 4 (sırayla 500/1000/2500/5000)")]
         public PackageSlot[] slots;
 
         bool _wired;
