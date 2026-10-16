@@ -53,7 +53,8 @@ namespace ForgeOfMagic.MainMenu
                 button.onClick.RemoveAllListeners();
                 bool clickable = onClick != null && !string.IsNullOrEmpty(userId);
                 button.interactable = clickable;
-                if (clickable) button.onClick.AddListener(() => _onClick(_userId, _username));
+                // Satır runtime'da Instantiate → UISoundManager Start oto-hook'una yakalanmaz, click sesini elle çal.
+                if (clickable) button.onClick.AddListener(() => { UISoundManager.Instance?.PlayClick(); _onClick(_userId, _username); });
             }
         }
     }
