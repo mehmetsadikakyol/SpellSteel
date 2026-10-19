@@ -1693,6 +1693,9 @@ namespace ForgeOfMagic.Board
         {
             if (_gameOverPanelShown) return;
             _gameOverPanelShown = true;
+            // Hero video (atanmışsa): kazanan victory, kaybeden defeat oynatır — panel gelmeden hero'da görünür.
+            playerHeroView?.PlayResult(isVictory);
+            opponentHeroView?.PlayResult(!isVictory);
             // Oyun bitti → tüm oyun input'unu kilitle, end-turn'ü kapat, timer'ı gizle.
             // Bu aşamada sadece victory/defeat panelindeki return-to-menu düğmesi basılabilmeli.
             endTurnButton?.SetInteractable(false);

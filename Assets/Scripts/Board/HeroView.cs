@@ -140,6 +140,13 @@ namespace ForgeOfMagic.Board
             healBadge.StartCoroutine(healBadge.ShowHeal(amount));
         }
 
+        // Maç sonu: kazanan victory, kaybeden defeat videosu oynatır (heroVideo atanmışsa; statik modda no-op).
+        public void PlayResult(bool won)
+        {
+            if (won) heroVideo?.PlayVictory();
+            else     heroVideo?.PlayDefeat();
+        }
+
         public void SetAttackTarget(bool isTarget)
         {
             if (heroButton)
