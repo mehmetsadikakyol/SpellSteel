@@ -41,6 +41,7 @@ namespace ForgeOfMagic.MainMenu
         [Header("Selected Race Hero (opsiyonel)")]
         public Image heroPreviewImage;   // ırk seçilince o ırkın hero portresini (local sprite) gösterir
         public Image heroFrameImage;     // portrenin frame'i — portreyle birlikte görünür/gizlenir
+        public HeroVideoController heroVideo;   // atanmışsa portre (statik/video) buna devredilir; frame ayrı kalır
 
         [Header("Race Voice (ırk seçilince kısa hero sesi)")]
         public AudioSource voiceSource;   // yoksa otomatik oluşturulur
@@ -172,8 +173,15 @@ namespace ForgeOfMagic.MainMenu
         }
 
         // Irkın hero portresini + frame'ini göster (sprite varsa ikisi görünür, yoksa ikisi gizli).
+        // heroVideo atanmışsa portre (statik/video) ona devredilir — frame hep açık kalır (6 ırkın hepsinde var).
         void ShowHero(string race)
         {
+            if (heroVideo != null)
+            {
+                heroVideo.ApplyRace(race);
+                if (heroFrameImage != null) heroFrameImage.enabled = true;
+                return;
+            }
             var s = ForgeOfMagic.Core.HeroSpriteLibrary.ForRace(race);
             bool has = s != null;
             if (heroPreviewImage != null) { if (has) heroPreviewImage.sprite = s; heroPreviewImage.enabled = has; }

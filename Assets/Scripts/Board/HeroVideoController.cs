@@ -45,8 +45,13 @@ namespace ForgeOfMagic.Board
         Mode          _mode;
         int           _lastIdle = -1;
 
-        void Awake()
+        void Awake() => EnsureVideoPlayer();
+
+        // VideoPlayer kurulumu idempotent: normalde Awake'te kurulur, ama battle menu'de ApplyRace parent'ın
+        // OnEnable'ından (bu objenin Awake'inden ÖNCE) çağrılabiliyor → orada da garantiye al, yoksa _vp null → NRE.
+        void EnsureVideoPlayer()
         {
+            if (_vp != null) return;
             _vp = GetComponent<VideoPlayer>();
             _vp.playOnAwake       = false;
             _vp.isLooping         = false;   // bitişte loopPointReached → Idle'da sıradaki random; victory/defeat'te durur
@@ -71,6 +76,7 @@ namespace ForgeOfMagic.Board
 
         public void ApplyRace(string race)
         {
+            EnsureVideoPlayer();   // parent OnEnable, bu objenin Awake'inden önce çağırabilir
             _current = EntryFor(race);
             _mode    = Mode.Idle;
 
