@@ -62,6 +62,7 @@ namespace ForgeOfMagic.Board
         public Sprite  tooltipBackground;
         public float   abilityIconSpacing = 2f;
         public Vector2 abilityIconOffset  = new Vector2(-2f, -2f);
+        public float   abilityIconTapPadding = 14f;   // sadece mobil: dokunma alanını her yönde bu kadar px büyütür (görsel aynı kalır)
 
         BoardMinion           _minion;
         bool                  _isOpponent;
@@ -660,6 +661,11 @@ namespace ForgeOfMagic.Board
                 img.sprite         = sprite;
                 img.preserveAspect = true;
                 img.raycastTarget  = true;
+                if (Application.isMobilePlatform && abilityIconTapPadding > 0f)
+                {
+                    float p = -abilityIconTapPadding;   // negatif = raycast alanını büyüt (sol, alt, sağ, üst)
+                    img.raycastPadding = new Vector4(p, p, p, p);
+                }
 
                 var iconShadow             = go.AddComponent<Shadow>();
                 iconShadow.effectDistance  = new Vector2(5f, -5f);
