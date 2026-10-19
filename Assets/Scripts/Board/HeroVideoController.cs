@@ -54,10 +54,12 @@ namespace ForgeOfMagic.Board
             _vp.renderMode        = VideoRenderMode.RenderTexture;
             _vp.audioOutputMode   = VideoAudioOutputMode.None;
             _vp.loopPointReached += OnClipEnded;
+            Debug.Log($"[HVC] Awake on '{name}' useVideo={useVideo} previewRace='{previewRace}' races={(races?.Length ?? 0)}");
         }
 
         void Start()
         {
+            Debug.Log($"[HVC] Start on '{name}' previewRace='{previewRace}'");
             if (!string.IsNullOrEmpty(previewRace)) ApplyRace(previewRace);
         }
 
@@ -73,6 +75,8 @@ namespace ForgeOfMagic.Board
         {
             _current = EntryFor(race);
             _mode    = Mode.Idle;
+
+            Debug.Log($"[HVC] ApplyRace race='{race}' entryFound={_current != null} useVideo={useVideo} idleCount={(_current?.idleClips?.Length ?? 0)} staticImg={(staticImage!=null)} videoImg={(videoImage!=null)}");
 
             if (useVideo && _current != null && _current.idleClips != null && _current.idleClips.Length > 0)
                 ShowVideoIdle();
@@ -121,6 +125,7 @@ namespace ForgeOfMagic.Board
             _lastIdle = i;
             _vp.clip = clips[i];
             _vp.Play();
+            Debug.Log($"[HVC] PlayNextIdle i={i} clip={(clips[i]!=null?clips[i].name:"NULL")} rt={(_rt!=null)} videoActive={(videoImage!=null && videoImage.gameObject.activeSelf)}");
         }
 
         void OnClipEnded(VideoPlayer vp)
@@ -132,6 +137,7 @@ namespace ForgeOfMagic.Board
         void EnsureRenderTexture()
         {
             var clip = FirstClip();
+            Debug.Log($"[HVC] EnsureRT firstClip={(clip!=null?clip.name:"NULL")} size={(clip!=null?clip.width+"x"+clip.height:"-")}");
             if (clip == null) return;
             int w = (int)clip.width, h = (int)clip.height;
             if (_rt != null && (_rt.width != w || _rt.height != h)) { _rt.Release(); _rt = null; }

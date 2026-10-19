@@ -15,6 +15,7 @@ namespace ForgeOfMagic.Board
         public TextMeshProUGUI       armorText;
         public Image                 portrait;       // mask container
         public Image                 portraitImage;  // gerçek görsel (Portrait'in child'ı)
+        public HeroVideoController   heroVideo;      // atanmışsa portre (statik/video) buna devredilir
         public Button                heroButton;
         public DamageBadgeController damageBadge;
         public DamageBadgeController healBadge;
@@ -37,6 +38,7 @@ namespace ForgeOfMagic.Board
 
         string                _lastImageUrl;
         string                _lastHeroId;
+        string                _lastVideoHeroId;
         SaberGlowController   _saberGlow;
         SaberSimpleController _saberSimple;
         float                 _nameTextOriginalSize;
@@ -86,21 +88,32 @@ namespace ForgeOfMagic.Board
                 if (sprite != null) heroPowerButtonImage.sprite = sprite;
             }
 
-            // Portre — ÖNCE local sprite (bundle), yoksa network URL'e düş (eski davranış).
-            var targetImage = portraitImage != null ? portraitImage : portrait;
-            if (targetImage != null && hero != null)
+            // Portre — controller atanmışsa ona devret (statik/video); yoksa eski davranış (local sprite → network).
+            if (heroVideo != null)
             {
-                var localSprite = ForgeOfMagic.Core.HeroSpriteLibrary.ForHeroId(hero.id);
-                if (localSprite != null)
+                if (hero != null && hero.id != _lastVideoHeroId)
                 {
-                    if (targetImage.sprite != localSprite) targetImage.sprite = localSprite;
-                    _lastImageUrl = hero.image_url;   // network yüklemeyi atla
+                    _lastVideoHeroId = hero.id;
+                    heroVideo.ApplyHeroId(hero.id);
                 }
-                else if (hero.image_url != _lastImageUrl)   // local yoksa network fallback
+            }
+            else
+            {
+                var targetImage = portraitImage != null ? portraitImage : portrait;
+                if (targetImage != null && hero != null)
                 {
-                    _lastImageUrl = hero.image_url;
-                    if (!string.IsNullOrEmpty(hero.image_url))
-                        ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
+                    var localSprite = ForgeOfMagic.Core.HeroSpriteLibrary.ForHeroId(hero.id);
+                    if (localSprite != null)
+                    {
+                        if (targetImage.sprite != localSprite) targetImage.sprite = localSprite;
+                        _lastImageUrl = hero.image_url;   // network yüklemeyi atla
+                    }
+                    else if (hero.image_url != _lastImageUrl)   // local yoksa network fallback
+                    {
+                        _lastImageUrl = hero.image_url;
+                        if (!string.IsNullOrEmpty(hero.image_url))
+                            ImageLoader.Instance?.LoadImage(hero.image_url, targetImage);
+                    }
                 }
             }
         }
