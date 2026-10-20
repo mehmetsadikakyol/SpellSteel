@@ -20,12 +20,14 @@ namespace ForgeOfMagic.Board
         [System.Serializable]
         public class RaceVisuals
         {
-            public string    race;               // human | undead | tower | chaos | nature | inferno
-            public Sprite    staticSprite;        // video kapalıyken; boşsa HeroSpriteLibrary.ForRace(race)
-            public VideoClip  idleClip;           // tek idle (loop; variety klip-içinde gömülü)
-            public VideoClip  lowResolutionIdle;  // Android'de bu oynar (düşük çöz.; şimdilik idle ile aynı — ileriye guard)
+            public string    race;                  // human | undead | tower | chaos | nature | inferno
+            public Sprite    staticSprite;          // video kapalıyken; boşsa HeroSpriteLibrary.ForRace(race)
+            public VideoClip  idleClip;             // tek idle (loop; variety klip-içinde gömülü)
+            public VideoClip  lowResolutionIdle;    // Android'de bu oynar (boşsa idleClip)
             public VideoClip  victoryClip;
+            public VideoClip  lowResolutionVictory; // Android'de bu oynar (boşsa victoryClip)
             public VideoClip  defeatClip;
+            public VideoClip  lowResolutionDefeat;  // Android'de bu oynar (boşsa defeatClip)
         }
 
         [Header("Mod")]
@@ -102,8 +104,8 @@ namespace ForgeOfMagic.Board
                 ShowStatic(race);
         }
 
-        public void PlayVictory() => PlayOneShot(Mode.Victory, _current?.victoryClip);
-        public void PlayDefeat()  => PlayOneShot(Mode.Defeat,  _current?.defeatClip);
+        public void PlayVictory() => PlayOneShot(Mode.Victory, _current == null ? null : PlatformClip(_current.victoryClip, _current.lowResolutionVictory));
+        public void PlayDefeat()  => PlayOneShot(Mode.Defeat,  _current == null ? null : PlatformClip(_current.defeatClip,  _current.lowResolutionDefeat));
 
         void PlayOneShot(Mode mode, VideoClip clip)
         {
@@ -129,13 +131,11 @@ namespace ForgeOfMagic.Board
             StartPrepared(clip);
         }
 
-        // Platforma göre idle klip: Android'de lowResolutionIdle (varsa), diğer platformlarda idleClip.
-        VideoClip PlatformIdle()
-        {
-            if (_current == null) return null;
-            return Application.platform == RuntimePlatform.Android && _current.lowResolutionIdle != null
-                ? _current.lowResolutionIdle : _current.idleClip;
-        }
+        VideoClip PlatformIdle() => _current == null ? null : PlatformClip(_current.idleClip, _current.lowResolutionIdle);
+
+        // Android'de düşük-çöz. varyant (varsa), diğer platformlarda (desktop/iOS) normal klip.
+        static VideoClip PlatformClip(VideoClip normal, VideoClip lowRes)
+            => Application.platform == RuntimePlatform.Android && lowRes != null ? lowRes : normal;
 
         // Klibi hazırla (Stop → aynı klipte bile prepareCompleted yeniden tetiklensin), hazır olunca OnPrepared seek+Play yapar.
         void StartPrepared(VideoClip clip)
@@ -194,15 +194,14 @@ namespace ForgeOfMagic.Board
         VideoClip AnyClip()
         {
             if (races == null) return null;
-            bool android = Application.platform == RuntimePlatform.Android;
+            foreach (var r in races)
+                if (r != null) { var c = PlatformClip(r.idleClip, r.lowResolutionIdle); if (c != null) return c; }
             foreach (var r in races)
                 if (r != null)
                 {
-                    var c = android && r.lowResolutionIdle != null ? r.lowResolutionIdle : r.idleClip;
-                    if (c != null) return c;
+                    var v = PlatformClip(r.victoryClip, r.lowResolutionVictory); if (v != null) return v;
+                    var d = PlatformClip(r.defeatClip,  r.lowResolutionDefeat);  if (d != null) return d;
                 }
-            foreach (var r in races)
-                if (r != null) { if (r.victoryClip != null) return r.victoryClip; if (r.defeatClip != null) return r.defeatClip; }
             return null;
         }
 
