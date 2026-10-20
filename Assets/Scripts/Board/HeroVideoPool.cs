@@ -82,6 +82,18 @@ namespace ForgeOfMagic.Board
                 if (s.owner == owner) ResetSlot(s);
         }
 
+        // Havuzu YARATMADAN boşalt (controller OnDestroy / uygulama kapanışı için — Instance getter'ı tetikleyip
+        // kapanırken yeni GameObject yaratmasın).
+        public static void ReleaseOwner(object owner)
+        {
+            if (_instance != null) _instance.Release(owner);
+        }
+
+        void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+        }
+
         static void ResetSlot(Slot s)
         {
             if (s.vp != null)

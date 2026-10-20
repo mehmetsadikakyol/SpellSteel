@@ -6,24 +6,26 @@ using ForgeOfMagic.Core;
 
 namespace ForgeOfMagic.Board
 {
-    // Board/menü hero görseli. useVideo açıksa ırka göre video oynatır (rastgele idle playlist + victory/defeat),
-    // kapalıysa sabit sprite. Irkı maçtan ApplyHeroId(hero.id) ile alır (per-side doğru kaynak).
+    // Board/menü hero görseli. useVideo açıksa ırka göre tek idle videosunu LOOP eder (+ victory/defeat), kapalıysa sabit sprite.
+    // Irkı maçtan ApplyHeroId(hero.id) ile alır (per-side doğru kaynak).
     //
-    // VideoPlayer kendi objesinde DEĞİL: oyun boyunca sabit 2 VideoPlayer'lık HeroVideoPool'dan kiralanır (round-robin) →
-    // en fazla 2 HW decoder yaşar, create/destroy churn'ü yok (Android decoder sızıntısı/siyah-ekran kök çözümü).
-    // Kiralama video oynarken yapılır, statik'e geçince / gizlenince / yok olunca geri bırakılır.
+    // VideoPlayer bu objede DEĞİL: HeroVideoPool'dan BİR KEZ kiralanır (havuzda sabit 2 VideoPlayer → en fazla 2 HW decoder,
+    // create/destroy churn'ü yok → Android decoder sızıntısı/siyah-ekran kök çözümü). Idle tek klip + isLooping=true →
+    // klip değişmez → re-prepare/donma yok. Başlangıçta rastgele 0–5sn seek offset → aynı ırktan 2 hero senkron oynamaz.
+    // Android'de (decoder darboğazı) idle yerine lowResolutionIdle oynar. Düşük cihazda (<1GB) video kapalı → statik.
     //
-    // Güvenlik ağı: decoder yine de hata verirse (errorReceived) ya da ~2.5s'de ilk kare gelmezse statik sprite'a düşer.
+    // Güvenlik ağı: decoder hata verirse (errorReceived) ya da ~2.5s'de ilk kare gelmezse statik sprite'a düşer.
     public class HeroVideoController : MonoBehaviour
     {
         [System.Serializable]
         public class RaceVisuals
         {
-            public string      race;          // human | undead | tower | chaos | nature | inferno
-            public Sprite      staticSprite;  // video kapalıyken; boşsa HeroSpriteLibrary.ForRace(race)
-            public VideoClip[] idleClips;     // rastgele idle playlist (hepsi aynı çözünürlük)
-            public VideoClip   victoryClip;
-            public VideoClip   defeatClip;
+            public string    race;               // human | undead | tower | chaos | nature | inferno
+            public Sprite    staticSprite;        // video kapalıyken; boşsa HeroSpriteLibrary.ForRace(race)
+            public VideoClip  idleClip;           // tek idle (loop; variety klip-içinde gömülü)
+            public VideoClip  lowResolutionIdle;  // Android'de bu oynar (düşük çöz.; şimdilik idle ile aynı — ileriye guard)
+            public VideoClip  victoryClip;
+            public VideoClip  defeatClip;
         }
 
         [Header("Mod")]
@@ -41,11 +43,11 @@ namespace ForgeOfMagic.Board
 
         enum Mode { Idle, Victory, Defeat }
 
-        VideoPlayer   _vp;         // havuzdan kiralanan VideoPlayer (kirada değilken null)
-        RenderTexture _rt;         // controller'a ait; kiralanan VP buraya çizer
+        VideoPlayer   _vp;         // havuzdan kiralanan VideoPlayer (null = kiralanmadı/low)
+        RenderTexture _rt;         // controller'a ait; kiralanan VP buna çizer
         RaceVisuals   _current;
         Mode          _mode;
-        int           _lastIdle = -1;
+        double        _seekOffset;   // idle başlangıç seek offset'i (prepareCompleted'ta uygulanır)
         Coroutine     _frameWatch;
 
         // Low cihazda (Android, <1GB) video zorla kapalı → sadece statik sprite (decoder + RT belleği yok).
@@ -53,23 +55,31 @@ namespace ForgeOfMagic.Board
 
         void Awake()
         {
-            // Eski [RequireComponent(VideoPlayer)]'dan kalma VideoPlayer varsa kaldır — artık havuzdan kiralıyoruz,
-            // bu objede VP OLMAMALI (kalırsa kendi başına decoder tutup "max 2" garantisini bozabilir).
+            // Eski [RequireComponent(VideoPlayer)]'dan kalma VideoPlayer varsa kaldır (artık havuzdan kiralıyoruz).
             var leftover = GetComponent<VideoPlayer>();
             if (leftover != null) Destroy(leftover);
+            EnsureVideoPlayer();
+        }
+
+        // Havuzdan VideoPlayer kirala + RT'yi kur/bağla. Idempotent: battle menu'de parent'ın OnEnable'ı bu objenin
+        // Awake'inden ÖNCE ApplyRace çağırabiliyor → orada da garantiye alınır, yoksa _vp null kalıp statik'e düşerdi.
+        void EnsureVideoPlayer()
+        {
+            if (_vp != null || !UseVideoActive) return;
+            _vp = HeroVideoPool.Instance.Acquire(this, null, OnVideoError);   // idle loop → clip-ended switch yok
+            _vp.prepareCompleted += OnPrepared;                              // seek offset uygula + Play
+            var sizer = AnyClip();
+            if (sizer != null)
+            {
+                _rt = new RenderTexture((int)sizer.width, (int)sizer.height, 0);
+                _vp.targetTexture = _rt;
+                if (videoImage) videoImage.texture = _rt;
+            }
         }
 
         void Start()
         {
             if (!string.IsNullOrEmpty(previewRace)) ApplyRace(previewRace);
-        }
-
-        void OnEnable()
-        {
-            // disable→enable sonrası (ör. battle menu paneli yeniden açılınca) idle video modundaysak kiralayıp devam et.
-            if (_mode == Mode.Idle && UseVideoActive && _current != null
-                && _current.idleClips != null && _current.idleClips.Length > 0)
-                ShowVideoIdle();
         }
 
         // "hero_undead_001" → "undead" → ApplyRace
@@ -82,10 +92,11 @@ namespace ForgeOfMagic.Board
 
         public void ApplyRace(string race)
         {
+            EnsureVideoPlayer();   // menü açılışında da garanti (parent OnEnable → child Awake'inden önce)
             _current = EntryFor(race);
             _mode    = Mode.Idle;
 
-            if (UseVideoActive && _current != null && _current.idleClips != null && _current.idleClips.Length > 0)
+            if (_vp != null && PlatformIdle() != null)
                 ShowVideoIdle();
             else
                 ShowStatic(race);
@@ -96,48 +107,55 @@ namespace ForgeOfMagic.Board
 
         void PlayOneShot(Mode mode, VideoClip clip)
         {
-            if (!UseVideoActive || clip == null) return;   // sabit modda, low cihazda veya klip yoksa dokunma
+            if (_vp == null || clip == null) return;   // sabit mod / low / klip yok
             _mode = mode;
-            AcquireVideoPlayer();
-            EnsureRenderTexture(clip);
             if (staticImage) staticImage.gameObject.SetActive(false);
             if (videoImage)  videoImage.gameObject.SetActive(true);
-            _vp.clip = clip;
-            _vp.Play();
-            StartFrameWatch();
+            _vp.isLooping = false;   // victory/defeat bir kez oynar, son karede durur
+            _seekOffset = 0;         // baştan oyna
+            StartPrepared(clip);
         }
 
         void ShowVideoIdle()
         {
             if (staticImage) staticImage.gameObject.SetActive(false);
-            AcquireVideoPlayer();
-            EnsureRenderTexture(FirstClip());
-            if (videoImage) videoImage.gameObject.SetActive(true);
-            _lastIdle = -1;
-            PlayNextIdle();
+            if (videoImage)  videoImage.gameObject.SetActive(true);
+
+            var clip = PlatformIdle();
+            // Rastgele 0–5sn seek offset → aynı ırktan 2 hero bağımsız loop fazında olur, birebir aynı oynamaz.
+            // (isLooping'te faz korunur: ikisi aynı anda 0'a dönmez, offset her döngüde sürer.)
+            _seekOffset = Random.Range(0f, Mathf.Min(5f, (float)clip.length));
+            _vp.isLooping = true;
+            StartPrepared(clip);
+        }
+
+        // Platforma göre idle klip: Android'de lowResolutionIdle (varsa), diğer platformlarda idleClip.
+        VideoClip PlatformIdle()
+        {
+            if (_current == null) return null;
+            return Application.platform == RuntimePlatform.Android && _current.lowResolutionIdle != null
+                ? _current.lowResolutionIdle : _current.idleClip;
+        }
+
+        // Klibi hazırla (Stop → aynı klipte bile prepareCompleted yeniden tetiklensin), hazır olunca OnPrepared seek+Play yapar.
+        void StartPrepared(VideoClip clip)
+        {
+            _vp.Stop();
+            _vp.clip = clip;
+            _vp.Prepare();
+        }
+
+        void OnPrepared(VideoPlayer vp)
+        {
+            if (_seekOffset > 0.0) vp.time = _seekOffset;
+            vp.Play();
             StartFrameWatch();
-        }
-
-        void PlayNextIdle()
-        {
-            if (_vp == null) return;
-            var clips = _current.idleClips;
-            int i;
-            if (clips.Length == 1 || _lastIdle < 0) i = Random.Range(0, clips.Length);
-            else { i = Random.Range(0, clips.Length - 1); if (i >= _lastIdle) i++; }   // arka arkaya aynısı gelmesin
-            _lastIdle = i;
-            _vp.clip = clips[i];
-            _vp.Play();
-        }
-
-        void OnClipEnded(VideoPlayer vp)
-        {
-            if (_mode == Mode.Idle && _vp != null) PlayNextIdle();   // victory/defeat: son karede durur
         }
 
         void ShowStatic(string race)
         {
-            ReleaseVideoPlayer();
+            if (_vp != null && _vp.isPlaying) _vp.Stop();   // VP'yi bırakma, sadece durdur
+            if (_frameWatch != null) { StopCoroutine(_frameWatch); _frameWatch = null; }
             if (videoImage) videoImage.gameObject.SetActive(false);
             if (staticImage)
             {
@@ -145,18 +163,6 @@ namespace ForgeOfMagic.Board
                 if (sprite != null) staticImage.sprite = sprite;
                 staticImage.gameObject.SetActive(true);
             }
-        }
-
-        // ── Havuz kiralama ─────────────────────────────────
-        void AcquireVideoPlayer()
-        {
-            if (_vp == null) _vp = HeroVideoPool.Instance.Acquire(this, OnClipEnded, OnVideoError);
-        }
-
-        void ReleaseVideoPlayer()
-        {
-            if (_frameWatch != null) { StopCoroutine(_frameWatch); _frameWatch = null; }
-            if (_vp != null) { HeroVideoPool.Instance.Release(this); _vp = null; }
         }
 
         // ── Fallback (güvenlik ağı) ────────────────────────
@@ -184,23 +190,20 @@ namespace ForgeOfMagic.Board
 
         void FallbackToStatic() => ShowStatic(_current != null ? _current.race : null);
 
-        // ── RenderTexture (controller'a ait; kiralanan VP buraya çizer) ──
-        void EnsureRenderTexture(VideoClip clip)
+        // RT boyutunu kurmak için platforma uygun ilk idle klibi (tüm ırklar aynı çözünürlük varsayımı).
+        VideoClip AnyClip()
         {
-            if (clip == null || _vp == null) return;
-            int w = (int)clip.width, h = (int)clip.height;
-            if (_rt != null && (_rt.width != w || _rt.height != h)) { _rt.Release(); _rt = null; }
-            if (_rt == null) _rt = new RenderTexture(w, h, 0);
-            if (videoImage) videoImage.texture = _rt;
-            _vp.targetTexture = _rt;
-        }
-
-        VideoClip FirstClip()
-        {
-            if (_current == null) return null;
-            if (_current.idleClips != null && _current.idleClips.Length > 0 && _current.idleClips[0] != null)
-                return _current.idleClips[0];
-            return _current.victoryClip != null ? _current.victoryClip : _current.defeatClip;
+            if (races == null) return null;
+            bool android = Application.platform == RuntimePlatform.Android;
+            foreach (var r in races)
+                if (r != null)
+                {
+                    var c = android && r.lowResolutionIdle != null ? r.lowResolutionIdle : r.idleClip;
+                    if (c != null) return c;
+                }
+            foreach (var r in races)
+                if (r != null) { if (r.victoryClip != null) return r.victoryClip; if (r.defeatClip != null) return r.defeatClip; }
+            return null;
         }
 
         RaceVisuals EntryFor(string race)
@@ -210,14 +213,9 @@ namespace ForgeOfMagic.Board
             return null;
         }
 
-        void OnDisable()
-        {
-            ReleaseVideoPlayer();   // controller gizlenince decoder'ı bırak (OnEnable video modunda yeniden kiralar)
-        }
-
         void OnDestroy()
         {
-            ReleaseVideoPlayer();
+            if (_vp != null) { _vp.prepareCompleted -= OnPrepared; HeroVideoPool.ReleaseOwner(this); _vp = null; }
             if (_rt) { _rt.Release(); _rt = null; }
         }
     }
