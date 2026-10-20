@@ -31,7 +31,8 @@ namespace ForgeOfMagic.Board
         }
 
         [Header("Mod")]
-        public bool useVideo;                 // açık: video; kapalı: sabit sprite
+        public bool useVideo;                    // açık: video; kapalı: sabit sprite
+        public bool idleVideoRandomSeek = true;  // idle başında rastgele 0–5sn seek → aynı ırktan 2 hero senkron oynamaz. Battle menu'de tek hero var → kapat (seek atlaması orada görünür).
 
         [Header("Hedefler")]
         public Image    staticImage;          // video kapalıyken görünür
@@ -51,6 +52,7 @@ namespace ForgeOfMagic.Board
         Mode          _mode;
         double        _seekOffset;   // idle başlangıç seek offset'i (prepareCompleted'ta uygulanır)
         Coroutine     _frameWatch;
+        bool          _rtPrimed;     // RT'ye en az bir kare çizildi mi? false iken video görünür yapılmaz (siyah flaş önlenir)
 
         // Low cihazda (Android, <1GB) video zorla kapalı → sadece statik sprite (decoder + RT belleği yok).
         bool UseVideoActive => useVideo && !ForgeOfMagic.Core.DeviceProfile.IsLowEnd;
@@ -111,23 +113,29 @@ namespace ForgeOfMagic.Board
         {
             if (_vp == null || clip == null) return;   // sabit mod / low / klip yok
             _mode = mode;
-            if (staticImage) staticImage.gameObject.SetActive(false);
-            if (videoImage)  videoImage.gameObject.SetActive(true);
             _vp.isLooping = false;   // victory/defeat bir kez oynar, son karede durur
             _seekOffset = 0;         // baştan oyna
-            StartPrepared(clip);
+            BeginVideo(clip);
         }
 
         void ShowVideoIdle()
         {
-            if (staticImage) staticImage.gameObject.SetActive(false);
-            if (videoImage)  videoImage.gameObject.SetActive(true);
-
             var clip = PlatformIdle();
             // Rastgele 0–5sn seek offset → aynı ırktan 2 hero bağımsız loop fazında olur, birebir aynı oynamaz.
-            // (isLooping'te faz korunur: ikisi aynı anda 0'a dönmez, offset her döngüde sürer.)
-            _seekOffset = Random.Range(0f, Mathf.Min(5f, (float)clip.length));
+            // (isLooping'te faz korunur: ikisi aynı anda 0'a dönmez, offset her döngüde sürer.) Battle menu'de kapalı → 0'dan oynar, atlama yok.
+            _seekOffset = idleVideoRandomSeek ? Random.Range(0f, Mathf.Min(5f, (float)clip.length)) : 0;
             _vp.isLooping = true;
+            BeginVideo(clip);
+        }
+
+        // Oynatmayı başlat + görünürlüğü zamanla. RT hiç render edilmediyse (ilk-ever oynatış: maç açılışı / battle menu
+        // açılışı) videoyu HEMEN gösterme — boş/siyah RT 1-2 kare görünürdü; statik sprite'ı tut, ilk kare RT'ye düşünce
+        // (FirstFrameWatchdog) RevealVideo ile geç. RT primed'se (sonraki ırk/victory/defeat geçişleri) anında göster:
+        // RT eski kareyi koruduğu için siyah flaş olmaz.
+        void BeginVideo(VideoClip clip)
+        {
+            if (_rtPrimed) RevealVideo();
+            else           ShowStaticSprite(_current != null ? _current.race : null);
             StartPrepared(clip);
         }
 
@@ -152,10 +160,17 @@ namespace ForgeOfMagic.Board
             StartFrameWatch();
         }
 
+        // Fallback / video-yok: video'yu durdur, frame-watch'ı kes, statik sprite'a sabitle.
         void ShowStatic(string race)
         {
             if (_vp != null && _vp.isPlaying) _vp.Stop();   // VP'yi bırakma, sadece durdur
             if (_frameWatch != null) { StopCoroutine(_frameWatch); _frameWatch = null; }
+            ShowStaticSprite(race);
+        }
+
+        // Yalnız görünürlük: statik sprite'ı göster, video'yu gizle (VP'ye dokunmaz — deferred reveal "tut" aşamasında kullanılır).
+        void ShowStaticSprite(string race)
+        {
             if (videoImage) videoImage.gameObject.SetActive(false);
             if (staticImage)
             {
@@ -163,6 +178,13 @@ namespace ForgeOfMagic.Board
                 if (sprite != null) staticImage.sprite = sprite;
                 staticImage.gameObject.SetActive(true);
             }
+        }
+
+        // RT'de kare hazır olunca: video'yu göster, statik'i gizle.
+        void RevealVideo()
+        {
+            if (staticImage) staticImage.gameObject.SetActive(false);
+            if (videoImage)  videoImage.gameObject.SetActive(true);
         }
 
         // ── Fallback (güvenlik ağı) ────────────────────────
@@ -178,7 +200,13 @@ namespace ForgeOfMagic.Board
             float t = 0f;
             while (t < 2.5f)
             {
-                if (_vp != null && _vp.isPlaying && _vp.frame > 1) { _frameWatch = null; yield break; }   // kare akıyor → sağlıklı
+                if (_vp != null && _vp.isPlaying && _vp.frame > 1)   // kare akıyor → RT dolu, sağlıklı
+                {
+                    _rtPrimed = true;
+                    RevealVideo();   // ilk-ever oynatışta statik → video geçişi tam burada; RT artık siyah değil
+                    _frameWatch = null;
+                    yield break;
+                }
                 t += Time.unscaledDeltaTime;
                 yield return null;
             }
