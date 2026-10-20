@@ -162,7 +162,7 @@ namespace ForgeOfMagic.Board
             ApplyShadowTint(minion.Shadow);
 
             if (!hiddenByShadow && artImage != null && !string.IsNullOrEmpty(minion.Card.image_url))
-                ImageLoader.Instance?.LoadImage(minion.Card.image_url, artImage);
+                ImageLoader.Instance?.LoadImage(DeviceProfile.CardArtUrl(minion.Card.image_url, minion.Card.thumb_image_url), artImage);
 
             ApplyArtOffset();   // art'ı Card.art_offset_x kadar yatay kaydır (crop odağı)
 
@@ -525,7 +525,7 @@ namespace ForgeOfMagic.Board
             if (divineShieldGlow) divineShieldGlow.gameObject.SetActive(_minion.DivineShield);
             if (tauntBorder)      tauntBorder.gameObject.SetActive(_minion.Taunt);
             if (artImage != null && !string.IsNullOrEmpty(_minion.Card.image_url))
-                ImageLoader.Instance?.LoadImage(_minion.Card.image_url, artImage);
+                ImageLoader.Instance?.LoadImage(DeviceProfile.CardArtUrl(_minion.Card.image_url, _minion.Card.thumb_image_url), artImage);
             ApplyArtOffset();
             RefreshAbilityIcons(false);
         }

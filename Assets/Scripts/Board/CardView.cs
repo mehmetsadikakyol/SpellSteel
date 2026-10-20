@@ -103,7 +103,7 @@ namespace ForgeOfMagic.Board
             ApplyStat(healthText, card.health, card.base_health);
 
             if (artImage != null && !string.IsNullOrEmpty(card.image_url))
-                ImageLoader.Instance?.LoadImage(card.image_url, artImage);
+                ImageLoader.Instance?.LoadImage(DeviceProfile.CardArtUrl(card.image_url, card.thumb_image_url), artImage);
 
             ApplyCardFrame(card.CardType);
             ApplyRarityGem(card.Rarity);

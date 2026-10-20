@@ -45,6 +45,9 @@ namespace ForgeOfMagic.Board
         Mode          _mode;
         int           _lastIdle = -1;
 
+        // Low cihazda (Android, <1GB) video zorla kapalı → sadece statik sprite (decoder + RT belleği yok).
+        bool UseVideoActive => useVideo && !ForgeOfMagic.Core.DeviceProfile.IsLowEnd;
+
         void Awake() => EnsureVideoPlayer();
 
         // VideoPlayer kurulumu idempotent: normalde Awake'te kurulur, ama battle menu'de ApplyRace parent'ın
@@ -80,7 +83,7 @@ namespace ForgeOfMagic.Board
             _current = EntryFor(race);
             _mode    = Mode.Idle;
 
-            if (useVideo && _current != null && _current.idleClips != null && _current.idleClips.Length > 0)
+            if (UseVideoActive && _current != null && _current.idleClips != null && _current.idleClips.Length > 0)
                 ShowVideoIdle();
             else
                 ShowStatic(race);
@@ -91,7 +94,7 @@ namespace ForgeOfMagic.Board
 
         void PlayOneShot(Mode mode, VideoClip clip)
         {
-            if (!useVideo || clip == null) return;   // sabit modda veya klip yoksa dokunma
+            if (!UseVideoActive || clip == null) return;   // sabit modda, low cihazda veya klip yoksa dokunma
             _mode = mode;
             _vp.clip = clip;
             _vp.Play();

@@ -51,7 +51,8 @@ namespace ForgeOfMagic.Core
 
         public static int TargetFps
         {
-            get { int v = PlayerPrefs.GetInt(FPS_KEY, DEFAULT_FPS); return v == 30 ? 30 : 60; }
+            // Low cihazda (Android, <1GB kullanılabilir) default 30; kullanıcı açıkça seçtiyse (pref var) ona saygı.
+            get { int def = DeviceProfile.IsLowEnd ? 30 : DEFAULT_FPS; int v = PlayerPrefs.GetInt(FPS_KEY, def); return v == 30 ? 30 : 60; }
             set
             {
                 PlayerPrefs.SetInt(FPS_KEY, value == 30 ? 30 : 60);

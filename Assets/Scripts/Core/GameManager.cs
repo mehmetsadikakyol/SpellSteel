@@ -157,7 +157,7 @@ namespace ForgeOfMagic.Core
                 if (hero?.image_url != null) urls.Add(hero.image_url);
                 var sourceList = allCards ?? deck;
                 foreach (var c in sourceList)
-                    if (c?.image_url != null) urls.Add(c.image_url);
+                    if (c?.image_url != null) urls.Add(DeviceProfile.CardArtUrl(c.image_url, c.thumb_image_url));
                 imageLoader.Preload(urls);
             }
 

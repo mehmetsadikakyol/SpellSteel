@@ -1770,6 +1770,8 @@ namespace ForgeOfMagic.Board
             // Önceki maçın state'ini temizle — yeni GameScene'de bayat snapshot render edilmesin
             GameManager.Instance?.ResetState();
             ForgeOfMagic.Network.NetworkGameManager.Instance?.Disconnect();
+            // Maçın kart/hero görsel cache'ini boşalt → farklı ırk rakiplerin full-size texture'ları birikip OOM yapmasın.
+            ForgeOfMagic.Network.ImageLoader.Instance?.ClearCache();
             UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenuScene");
         }
 
