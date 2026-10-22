@@ -139,6 +139,8 @@ namespace ForgeOfMagic.Board
         public GameObject mythicAuraVfx;
         [Tooltip("Aura, minyon board'da ilk belirdikten bu kadar saniye SONRA emisyona başlar → güçlü yere-koyma (summon) VFX'i bitince devreye girer. Prefab süresine göre ayarla.")]
         [Min(0f)] public float auraStartDelay = 1f;
+        [Tooltip("Aura particle'larının Order in Layer'ı — minyonun ARKASINDA kalsın diye negatif (summon VFX ile aynı konvansiyon). Prefab'ın kendi order'ını spawn'da ezer → her aura prefab'ı otomatik minyon altında.")]
+        public int auraSortingOrder = -5;
 
         [System.Serializable]
         public struct SpellVfxEntry
@@ -3078,6 +3080,9 @@ namespace ForgeOfMagic.Board
             if (prefab == null || vfxOverlay == null || anchor == null) return null;
             var go = Instantiate(prefab, vfxOverlay);
             ConfigureVfxTransform(go, anchor);
+            // Aura minyonun ARKASINDA kalsın → particle renderer'larını negatif order'a çek (prefab'ın order'ı ne olursa olsun).
+            foreach (var psr in go.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                psr.sortingOrder = auraSortingOrder;
             go.AddComponent<VfxAuraFollow>().Init(anchor, startDelay);   // anchor'ı takip et + startDelay sonra emisyona başla
             return go;
         }
