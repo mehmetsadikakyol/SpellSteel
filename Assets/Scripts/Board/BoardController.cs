@@ -133,6 +133,13 @@ namespace ForgeOfMagic.Board
         [Tooltip("Diğer tüm rarity'ler için summon particle efekti (minyon altı).")]
         public GameObject summonVfxNormal;
 
+        [Tooltip("Legendary minyon board'dayken SÜREKLI oynayan aura efekti (loop'lu particle prefab). Minyonu takip eder, minyon ölünce/ayrılınca söner.")]
+        public GameObject legendaryAuraVfx;
+        [Tooltip("Mythic minyon board'dayken SÜREKLI oynayan aura efekti (loop'lu particle prefab).")]
+        public GameObject mythicAuraVfx;
+        [Tooltip("Aura, minyon board'da ilk belirdikten bu kadar saniye SONRA emisyona başlar → güçlü yere-koyma (summon) VFX'i bitince devreye girer. Prefab süresine göre ayarla.")]
+        [Min(0f)] public float auraStartDelay = 1f;
+
         [System.Serializable]
         public struct SpellVfxEntry
         {
@@ -2880,6 +2887,28 @@ namespace ForgeOfMagic.Board
         {
             if (prefab == null || vfxOverlay == null || anchor == null) return;
             var go = Instantiate(prefab, vfxOverlay);
+            ConfigureVfxTransform(go, anchor);
+
+            float life = 0f;
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+            {
+                var m = ps.main;
+                float delay = m.startDelay.mode == ParticleSystemCurveMode.Constant ? m.startDelay.constant : m.startDelay.constantMax;
+                // delay + bir tur (duration) + particle ömrü → looping'de bir tur sonra, non-looping'de tam bitince yok olur.
+                life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
+                ps.Play();
+            }
+            // overrideDuration > 0 → elle girilen süre: son 0.5sn fade-out + yok et. Aksi halde otomatik hesap + 5sn test tavanı.
+            if (overrideDuration > 0f)
+                StartCoroutine(FadeAndDestroy(go, overrideDuration, 0.5f));
+            else
+                Destroy(go, Mathf.Min(life > 0f ? life : 5f, 5f));
+        }
+
+        // VFX GameObject'ini anchor'ın GERÇEK konumuna yerleştir + ölçek/mesh-derinlik/scalingMode'u kur. Play ETMEZ, yok ETMEZ.
+        // SpawnVfx (one-shot) ve SpawnPersistentAura (kalıcı aura) ORTAK kullanır → ölçek otoritesi tek yerde, tüm VFX tutarlı.
+        void ConfigureVfxTransform(GameObject go, RectTransform anchor)
+        {
             go.transform.position = anchor.position;
             // Overlay bir Screen Space - Camera Canvas child'ı → lossyScale'i çok küçük; ters-ölçekleyip child particle
             // offset'lerinin EZİLMESİNİ önlüyoruz. AMA sadece `1/lossyScale` world-scale'i SABİT 1 yapar → particle
@@ -2887,7 +2916,7 @@ namespace ForgeOfMagic.Board
             // Size/Expand) ile ölçeklenir (∝ scaleFactor). İkisi sadece geniş-rejimde örtüşür; geniş↔dar aspect arası
             // kayar (tablette VFX büyük, telefonda görece küçük). DÜZELTME: world-scale'i minyonlarla AYNI otoriteye bağla
             // → uiScale = scaleFactor·refHeight/ekranH. Ref çözünürlükte (1920×1080) uiScale=1 → mevcut görünüm korunur;
-            // her aspect'te VFX/minyon oranı sabit kalır. Tüm VFX tek `SpawnVfx`'ten geçtiği için hepsi tutarlı olur.
+            // her aspect'te VFX/minyon oranı sabit kalır. Tüm VFX tek `ConfigureVfxTransform`'dan geçtiği için tutarlı.
             // FX'i UNIT (minyon) ile AYNI ölçek-otoritesine bağla. Unit localScale=1'dir; CanvasScaler onu sf ile ölçekler.
             // FX'in parent'ı (overlay) de aynı canvas child'ı → sf'i ZATEN uyguluyor (unit gibi). Bu yüzden FX'in kendi
             // scale'ine sf KOYMAYIZ (koysak sf² olur). FX'in dünya-ölçeğini unit'in dünya-ölçeğiyle (overlay.lossyScale)
@@ -2926,24 +2955,14 @@ namespace ForgeOfMagic.Board
                     r.sortingOrder   = Mathf.Max(r.sortingOrder, refOrder);
                 }
             }
-            float life = 0f;
+            // Paket prefab'ları Scaling Mode = Local ile geliyor → particle SADECE kendi transform'unu ölçekler,
+            // parent (root counter-scale + overlay) YOK SAYILIR → ölçeğimiz hiç uygulanmaz, particle dünya-biriminde
+            // sabit kalır (∝ekranH, aspect'e göre kayar). Hierarchy'ye çevir → tüm transform zincirini (uiScale) uygular.
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
                 var m = ps.main;
-                // Paket prefab'ları Scaling Mode = Local ile geliyor → particle SADECE kendi transform'unu ölçekler,
-                // parent (root counter-scale + overlay) YOK SAYILIR → ölçeğimiz hiç uygulanmaz, particle dünya-biriminde
-                // sabit kalır (∝ekranH, aspect'e göre kayar). Hierarchy'ye çevir → tüm transform zincirini (uiScale) uygular.
                 m.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                float delay = m.startDelay.mode == ParticleSystemCurveMode.Constant ? m.startDelay.constant : m.startDelay.constantMax;
-                // delay + bir tur (duration) + particle ömrü → looping'de bir tur sonra, non-looping'de tam bitince yok olur.
-                life = Mathf.Max(life, delay + m.duration + MaxOf(m.startLifetime));
-                ps.Play();
             }
-            // overrideDuration > 0 → elle girilen süre: son 0.5sn fade-out + yok et. Aksi halde otomatik hesap + 5sn test tavanı.
-            if (overrideDuration > 0f)
-                StartCoroutine(FadeAndDestroy(go, overrideDuration, 0.5f));
-            else
-                Destroy(go, Mathf.Min(life > 0f ? life : 5f, 5f));
         }
 
         // Manuel süreli efektin SON `fade` saniyesinde particle'ları yumuşakça söndür (emission durdur + alive particle
@@ -3001,6 +3020,76 @@ namespace ForgeOfMagic.Board
             if (mv == null) return;
             bool epic = mv.RarityStr == "mythic" || mv.RarityStr == "legendary";
             SpawnVfx(epic ? summonVfxEpic : summonVfxNormal, mv.VfxAnchor);
+        }
+
+        // ── Kalıcı rarity aura'ları ────────────────────────────────────────────────
+        // Legendary/mythic minyonun ALTINDA sürekli oynayan aura. Board her aksiyonda hard-refresh'te (RefreshXBoard)
+        // yıkılıp yeniden kurulduğu için aura'yı minyon GO'suna child YAPAMAYIZ (her refresh'te yok olup titrer).
+        // Çözüm: aura overlay'de yaşar, minyonun InstanceId'sine göre anahtarlanır, refresh'ler arası KORUNUR; her
+        // reconcile'da o anki MinionView anchor'ına yeniden yönlendirilir, minyon board'dan ayrılınca söner.
+        readonly Dictionary<string, GameObject> _auras   = new();
+        readonly HashSet<string>                _auraSeen = new();
+        readonly List<string>                   _auraGone = new();
+
+        GameObject AuraPrefabFor(string rarity) =>
+            rarity == "mythic"     ? mythicAuraVfx :
+            rarity == "legendary"  ? legendaryAuraVfx : null;
+
+        // Board (re)kurulduktan sonra çağrılır (RefreshPlayerBoard/RefreshOpponentBoard sonu). İki board'ı tarar:
+        // yeni legendary/mythic'e aura yaratır, mevcut aura'yı yeni GO anchor'ına yönlendirir, ayrılmış minyonunkini söndürür.
+        void ReconcileAuras()
+        {
+            if (legendaryAuraVfx == null && mythicAuraVfx == null) return;   // özellik bağlı değil → no-op
+            _auraSeen.Clear();
+            ScanZoneForAuras(playerBoardZone);
+            ScanZoneForAuras(opponentBoardZone);
+
+            _auraGone.Clear();
+            foreach (var kv in _auras)
+                if (!_auraSeen.Contains(kv.Key)) _auraGone.Add(kv.Key);
+            foreach (var id in _auraGone) DespawnAura(id);
+        }
+
+        void ScanZoneForAuras(Transform zone)
+        {
+            if (zone == null) return;
+            foreach (Transform child in zone)
+            {
+                var mv = child.GetComponent<MinionView>();
+                if (mv == null || mv.IsOpponentShadow) continue;   // kapalı (face-down) minyon → rarity gizli, aura yok
+                var prefab = AuraPrefabFor(mv.RarityStr);
+                if (prefab == null) continue;                      // common/rare/epic → aura yok
+                var id = mv.MinionId;
+                if (string.IsNullOrEmpty(id)) continue;
+
+                _auraSeen.Add(id);
+                if (_auras.TryGetValue(id, out var existing) && existing != null)
+                    existing.GetComponent<VfxAuraFollow>()?.Retarget(mv.VfxAnchor);   // yeni GO'ya yönlendir (titreme yok)
+                else
+                {
+                    var aura = SpawnPersistentAura(prefab, mv.VfxAnchor, auraStartDelay);
+                    if (aura != null) _auras[id] = aura;            // ilk belirme → summon VFX'i bitsin diye gecikmeli
+                }
+            }
+        }
+
+        GameObject SpawnPersistentAura(GameObject prefab, RectTransform anchor, float startDelay)
+        {
+            if (prefab == null || vfxOverlay == null || anchor == null) return null;
+            var go = Instantiate(prefab, vfxOverlay);
+            ConfigureVfxTransform(go, anchor);
+            go.AddComponent<VfxAuraFollow>().Init(anchor, startDelay);   // anchor'ı takip et + startDelay sonra emisyona başla
+            return go;
+        }
+
+        void DespawnAura(string id)
+        {
+            if (!_auras.TryGetValue(id, out var go)) return;
+            _auras.Remove(id);
+            if (go == null) return;
+            var follow = go.GetComponent<VfxAuraFollow>();
+            if (follow != null) follow.Despawn(2f);   // emisyonu kes, mevcut particle'lar sönene kadar yaşat
+            else Destroy(go);
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
@@ -4897,6 +4986,7 @@ namespace ForgeOfMagic.Board
                 gos.Add(go);
             }
             playerBoardLayout?.ArrangeCards(gos);
+            ReconcileAuras();
         }
 
         // Badge animasyon süresi: scaleUp(0.07) + settle(0.04) + wait(1.2) + scaleDown(0.07) = 1.38s
@@ -4962,6 +5052,7 @@ namespace ForgeOfMagic.Board
                 if (mv == null || !keepShadow.ContainsKey(mv.MinionId ?? ""))
                 {
                     AnimDiag($"  RefreshOpponentBoard DESTROY id={mv?.MinionId ?? "noMV"} (keepShadow={(mv != null && keepShadow.ContainsKey(mv.MinionId ?? ""))})");
+                    ch.SetParent(null);   // hemen ayır (ClearChildren gibi) → reconcile/iteratörler yok-edilecek child'ı görmesin
                     Destroy(ch.gameObject);
                 }
             }
@@ -4986,6 +5077,7 @@ namespace ForgeOfMagic.Board
                 }
             }
             opponentBoardLayout?.ArrangeCards(gos);
+            ReconcileAuras();
         }
 
         // Mevcut MinionView'ları silmeden sadece stat göstergelerini günceller.
