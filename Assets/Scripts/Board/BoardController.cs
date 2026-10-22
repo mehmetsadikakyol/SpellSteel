@@ -1471,7 +1471,19 @@ namespace ForgeOfMagic.Board
         {
             if (card == null || string.IsNullOrEmpty(card.play_sound) || audioSource == null) return;
             var cardClip = Resources.Load<AudioClip>($"Sounds/Cards/{card.play_sound}");
-            if (cardClip != null) audioSource.PlayOneShot(cardClip);
+            if (cardClip == null) return;
+
+            // Legendary/mythic'te güçlü "yere koyma" sesi (cardPlayEpicClip) çalıyor; unit sesi onu bastırmasın diye
+            // 1 sn geciktir. Diğer rarity'ler anında çalar (etkilenmez).
+            bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
+            if (isEpic) StartCoroutine(PlayClipDelayed(cardClip, 1f));
+            else        audioSource.PlayOneShot(cardClip);
+        }
+
+        IEnumerator PlayClipDelayed(AudioClip clip, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (audioSource != null) audioSource.PlayOneShot(clip);
         }
 
         // Tur süresi dolunca timer'ın OnTimeout event'i çağırır. Gong'u KALICI audioSource'tan
