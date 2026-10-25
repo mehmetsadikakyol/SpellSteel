@@ -1045,7 +1045,12 @@ namespace ForgeOfMagic.Board
         {
             if (go == null) yield break;
             var _mvDiag = go.GetComponent<MinionView>();
-            if (_mvDiag != null) AnimDiag($"ScaleDownDestroy id={_mvDiag.MinionId ?? "nullId"} parent={(go.transform.parent == opponentBoardZone ? "OPP" : go.transform.parent == playerBoardZone ? "PLR" : "?")}");
+            if (_mvDiag != null)
+            {
+                AnimDiag($"ScaleDownDestroy id={_mvDiag.MinionId ?? "nullId"} parent={(go.transform.parent == opponentBoardZone ? "OPP" : go.transform.parent == playerBoardZone ? "PLR" : "?")}");
+                // Ölüm animasyonu başlar başlamaz aura'yı anında kaldır — refresh sonrası reconcile'ı (fade bitişini) bekleme.
+                if (!string.IsNullOrEmpty(_mvDiag.MinionId)) DespawnAura(_mvDiag.MinionId);
+            }
             if (go.GetComponent<MinionView>() != null && audioSource != null && minionDeathClip != null)
                 audioSource.PlayOneShot(minionDeathClip);
             var rt = go.GetComponent<RectTransform>();
