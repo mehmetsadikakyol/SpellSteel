@@ -45,14 +45,5 @@ namespace ForgeOfMagic.Board
                 }
             }
         }
-
-        // Emisyonu kes, mevcut particle'lar sönene kadar yaşat, sonra yok et.
-        public void Despawn(float lifetime)
-        {
-            enabled = false;   // takibi/Play'i durdur
-            foreach (var ps in _systems)
-                if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            Destroy(gameObject, lifetime);
-        }
     }
 }

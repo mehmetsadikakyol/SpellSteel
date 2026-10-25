@@ -3091,10 +3091,7 @@ namespace ForgeOfMagic.Board
         {
             if (!_auras.TryGetValue(id, out var go)) return;
             _auras.Remove(id);
-            if (go == null) return;
-            var follow = go.GetComponent<VfxAuraFollow>();
-            if (follow != null) follow.Despawn(2f);   // emisyonu kes, mevcut particle'lar sönene kadar yaşat
-            else Destroy(go);
+            if (go != null) Destroy(go);   // minyon ayrılır ayrılmaz anında yok et (fade yok)
         }
 
         // Hasar büyüsü kart-id'sine karşılık gelen efekt prefab'ı (spellVfxTable). Tabloda yoksa null → efekt oynamaz.
