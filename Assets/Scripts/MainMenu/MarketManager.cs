@@ -37,6 +37,12 @@ namespace ForgeOfMagic.MainMenu
         [Header("Reward reveal (opsiyonel — kart satın alınca 'piyango' animasyonu)")]
         public MarketRewardView rewardView;
 
+        [Header("Luck chest (6. slot — ırk-temelli)")]
+        [Tooltip("Düz 2D slot. luckChest null ise (eski server) gizlenir.")]
+        public ChestSlotView chestSlot;
+        [Tooltip("Tam-ekran açılış sekansı (tap → 3D burst → kart reveal).")]
+        public ChestOpenView chestOpenView;
+
         long _nextRefreshMs;
         MarketResponse _market;
         string Token => PlayerSession.Instance?.Token;
@@ -46,6 +52,7 @@ namespace ForgeOfMagic.MainMenu
         static bool _awaitingActivation;
         Coroutine   _activationPoll;
         bool        _rerolling;   // reroll isteği uçarken TRUE → çift tık = çift harcama engellenir
+        bool        _opening;     // chest açma isteği uçarken TRUE → çift tık = çift harcama engellenir
 
         void OnEnable()
         {
@@ -137,6 +144,7 @@ namespace ForgeOfMagic.MainMenu
             // Veri gelene kadar tüm slotları GİZLE — boş/placeholder prefab görünmesin (RenderSlots kart gelince açar).
             if (slotViews != null)
                 foreach (var v in slotViews) if (v != null) v.gameObject.SetActive(false);
+            if (chestSlot != null) chestSlot.gameObject.SetActive(false);   // veri gelene kadar gizle (eski server'da hiç açılmaz)
             // Verify butonunu da veri gelene kadar GİZLE → doğrulanmış kullanıcı butonu HİÇ görmesin (flash yok).
             // GetMarket cevabında SADECE doğrulanmamış + pending-değil ise geri açılır.
             if (verifyEmailButton) verifyEmailButton.gameObject.SetActive(false);
@@ -156,6 +164,7 @@ namespace ForgeOfMagic.MainMenu
                 // Verify'a basmıştık ve bu arada doğrulanmış (ör. market kapalıyken link'e tıklandı, şimdi açıldı) → dialog
                 if (_awaitingActivation && m.is_email_verified) OnActivationDetected(m.gold);
                 RenderSlots();
+                RenderChest();
             }, err => SetError("Failed to load market: " + err));
         }
 
@@ -175,6 +184,41 @@ namespace ForgeOfMagic.MainMenu
                 }
                 else view.gameObject.SetActive(false);   // o slot bugün boş (çok nadir edge)
             }
+        }
+
+        // ── Luck chest (6. slot) ──────────────────────
+        // luckChest null VEYA race boş ise (eski server / özellik kapalı) slot gizlenir → eski-server koruması.
+        // (JsonUtility bilinmeyen alanı null bırakabilir ya da boş instance verebilir; iki durumu da yakalar.)
+        void RenderChest()
+        {
+            if (chestSlot == null) return;
+            if (_market?.luckChest == null || string.IsNullOrEmpty(_market.luckChest.race))
+            {
+                chestSlot.gameObject.SetActive(false);
+                return;
+            }
+            chestSlot.gameObject.SetActive(true);
+            chestSlot.Setup(_market.luckChest, OnOpenChest);
+        }
+
+        // Satın al = aç: server tap sırası + final yıldız + kartı belirler; başarılı → gold tazele + slot claimed +
+        // tam-ekran açılış sekansı (ChestOpenView). _opening guard çift-harcamayı engeller.
+        void OnOpenChest(LuckChest chest)
+        {
+            SetError("");
+            UISoundManager.Instance?.PlayClick();
+            if (chest == null || chest.opened || _opening) return;
+            var token = Token;
+            if (string.IsNullOrEmpty(token)) return;
+            _opening = true;
+            ApiClient.Instance.OpenChest(token, res =>
+            {
+                _opening = false;
+                if (res == null || !res.ok) { SetError(res?.error ?? "Chest open failed"); return; }
+                if (goldText) goldText.text = res.gold.ToString();
+                chestSlot?.MarkOpened();
+                chestOpenView?.Play(res);
+            }, err => { _opening = false; SetError(ParseError(err)); });
         }
 
         // ── Satın al ──────────────────────────────────
