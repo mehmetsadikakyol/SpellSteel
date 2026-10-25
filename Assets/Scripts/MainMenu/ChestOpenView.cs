@@ -235,7 +235,7 @@ namespace ForgeOfMagic.MainMenu
                 _chest.transform.localPosition = Vector3.zero;
                 _chest.transform.localRotation = Quaternion.identity;
                 SetLayerRecursively(_chest, chestAnchor.gameObject.layer);
-                chestCamera.enabled = true;
+                chestCamera.gameObject.SetActive(true);
                 chestRender.gameObject.SetActive(true);
 
                 float t = 0f;
@@ -307,7 +307,7 @@ namespace ForgeOfMagic.MainMenu
 
         void HideRender()
         {
-            if (chestCamera != null) chestCamera.enabled = false;
+            if (chestCamera != null) chestCamera.gameObject.SetActive(false);
             if (chestRender != null) chestRender.gameObject.SetActive(false);
         }
 
