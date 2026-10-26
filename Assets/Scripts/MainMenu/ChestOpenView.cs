@@ -62,13 +62,17 @@ namespace ForgeOfMagic.MainMenu
         [Header("Open fazı — 3D chest (RenderTexture)")]
         public RawImage  chestRender;    // chestCamera'nın RenderTexture'ını gösterir
         public Camera    chestCamera;    // perspektif; sadece chestAnchor Layer'ını culler; GameObject'i kod aç/kapatır (idle+açılışta açık)
-        public Transform chestAnchor;    // prefab'ın spawn edileceği nokta (kameranın önü, dedicated Layer)
-        [Tooltip("Chest'in Y rotasyonu (derece) — öne baksın diye spawn'da kök transform'a uygulanır (animasyon bunu ezmez). ChestAnchor rotation'ını 0 bırak.")]
-        public float     chestYRotation = 180f;
+        public Transform chestAnchor;    // prefab'ın spawn edileceği nokta (dedicated Layer). Öne bakış ChestCamera'nın konumuyla ayarlanır (chest döndürülmez).
         [Tooltip("Idle loop penceresi (Timeline saniye; 6 chest aynı Lootbox_Chest timeline'ı). Spawn→Idle oynar, idle burada döner; son tap'te Open'a geçer.")]
         public float     idleLoopStart = 2.2f;
         public float     idleLoopEnd   = 3.6f;
         public float     openDuration  = 3.5f;   // idleLoopEnd'ten Timeline sonuna kadar açılış süresi (Open ~5.9'da biter)
+
+        [Header("Arka plan (ChestCamera içinde → RT opak → şeffaf-RT additive partikül artefaktı biter)")]
+        [Tooltip("Sadece sprite bağla. Kod bir SpriteRenderer kurar (built-in sprite materyali → pembe olmaz, material yok). Tek/standalone sprite.")]
+        public Sprite    backgroundSprite;
+        [Tooltip("Arka planın kameradan uzaklığı — kamera↔chest mesafesinden DAHA UZAK olmalı, yoksa chest arkada kalır.")]
+        public float     backgroundDistance = 8f;
 
         [Header("Open fazı — 3D chest prefab (ırka göre)")]
         public GameObject humanChestPrefab;
@@ -303,6 +307,7 @@ namespace ForgeOfMagic.MainMenu
         // ── 3D chest instance yönetimi ────────────────
         GameObject       _chest;
         PlayableDirector _director;
+        GameObject       _bg;
 
         // Irkın 3D prefab'ını chestAnchor'a spawn eder, Timeline'ı baştan oynatır (Spawn→Idle), kamera+RawImage'ı açar.
         // Idle, IdleLoop() ile idleLoopStart..idleLoopEnd arasında döner; OpenPhase idleLoopEnd'e atlayıp Open'a geçer.
@@ -314,12 +319,13 @@ namespace ForgeOfMagic.MainMenu
             ClearChest();
             _chest = Instantiate(prefab, chestAnchor);
             _chest.transform.localPosition = Vector3.zero;
-            _chest.transform.localRotation = Quaternion.Euler(0f, chestYRotation, 0f);   // öne baksın (anchor'a değil koda bağlı → deterministik)
+            _chest.transform.localRotation = Quaternion.identity;   // doğal yön; öne bakış ChestCamera konumuyla ayarlanır (chest döndürülmez → render bozulmaz)
             SetLayerRecursively(_chest, chestAnchor.gameObject.layer);
             _director = _chest.GetComponentInChildren<PlayableDirector>(true);
             if (_director != null) { _director.enabled = true; _director.time = 0; _director.Play(); }
             chestCamera.gameObject.SetActive(true);
             chestRender.gameObject.SetActive(true);
+            SetupBackground();
             return true;
         }
 
@@ -337,6 +343,30 @@ namespace ForgeOfMagic.MainMenu
         {
             _director = null;
             if (_chest != null) { Destroy(_chest); _chest = null; }
+        }
+
+        // ChestCamera'nın önüne kadrajı dolduran bir SpriteRenderer kurar (backgroundSprite). Built-in sprite materyali kullanır
+        // → Shader.Find YOK, pembe olmaz, material gerekmez. RT opak → additive partikül artefaktı yok. Chest ÖNDE kalır
+        // (backgroundDistance > kamera↔chest mesafesi; sortingOrder çok düşük → tüm partiküllerin arkasında).
+        void SetupBackground()
+        {
+            if (backgroundSprite == null || chestCamera == null) return;
+            SpriteRenderer sr;
+            if (_bg == null)
+            {
+                _bg = new GameObject("ChestBackground(auto)");
+                _bg.transform.SetParent(chestCamera.transform, false);
+                _bg.layer = (chestAnchor != null ? chestAnchor : chestCamera.transform).gameObject.layer;
+                sr = _bg.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = -100;   // chest + partiküllerin arkasında
+            }
+            else sr = _bg.GetComponent<SpriteRenderer>();
+            sr.sprite = backgroundSprite;
+            _bg.transform.localPosition = new Vector3(0f, 0f, backgroundDistance);
+            _bg.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);   // kameraya dönük (ayna değil)
+            var b = backgroundSprite.bounds.size;
+            float h = 2f * backgroundDistance * Mathf.Tan(chestCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            if (b.x > 0f && b.y > 0f) _bg.transform.localScale = new Vector3((h * chestCamera.aspect) / b.x, h / b.y, 1f);
         }
 
         void HideRender()
