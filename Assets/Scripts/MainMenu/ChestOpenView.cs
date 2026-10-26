@@ -113,6 +113,8 @@ namespace ForgeOfMagic.MainMenu
         public AudioClip tapUpgrade;     // tap → yıldız yükseldi
         public AudioClip tapNoUpgrade;   // tap → yükselmedi
         public AudioClip chestOpenSound; // 3D burst anı
+        [Tooltip("Kart görünürken (CardHolder açılıp pop'larken) çalan ek ses — rarity reveal sesinden ayrı.")]
+        public AudioClip cardRevealSound;
         public AudioClip revealCommon;
         public AudioClip revealRare;
         public AudioClip revealEpic;
@@ -383,6 +385,7 @@ namespace ForgeOfMagic.MainMenu
         IEnumerator RevealPhase()
         {
             if (cardHolder != null) cardHolder.gameObject.SetActive(true);   // kartı şimdi göster (pop-in)
+            PlaySound(cardRevealSound);   // kart görünürken ek ses (rarity sesinden ayrı)
             if (cardView != null && _result.card != null)
             {
                 cardView.Setup(_result.card, 0);   // art'ı kendi kanonik yolundan yükler (DeviceProfile.CardArtUrl)
