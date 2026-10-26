@@ -50,6 +50,23 @@ namespace ForgeOfMagic.MainMenu
         public Sprite  starFilled;
         public Sprite  starEmpty;
         public float   starPopDuration = 0.3f;
+        [Tooltip("Upgrade hit: yıldız scale up/down tepe değeri (1 → tepe → 1 punch).")]
+        public float   starHitScale    = 1.5f;
+        [Tooltip("Tap → hit gecikmesi (sn). Hit hemen başlamaz; sesin patlama noktasına denk gelsin diye bekler.")]
+        public float   starHitDelay    = 1f;
+        [Tooltip("Tap başına minimum TOPLAM süre (sn) — bir sonraki tap bu kadar sonra mümkün. Hit bu sürenin içinde olur, kalanı beklenir.")]
+        public float   tapCooldown     = 2f;
+
+        [Header("Tap göstergeleri (CR-tarzı — kaç tap kaldı; alta bağla)")]
+        [Tooltip("Soldan sağa ? yuvarlakları (en çok 5). Gerekli sayı kadarı gösterilir; sırası geçen 'used' olur, sıradaki zıplar.")]
+        public Image[] tapIndicators;
+        public Sprite  tapAvailableSprite;   // ? (basılabilir)
+        public Sprite  tapUsedSprite;        // boş/koyu yuvarlak (sırası geçti)
+        public float   tapSpacing      = 150f;   // ? göstergeleri arası yatay mesafe; gösterilen sayıya göre x=0'da merkezlenir
+        public float   tapBounceHeight = 12f;
+        public float   tapBounceSpeed  = 6f;
+        [Tooltip("Açılış tap'i için 'Tap to open' metni (CR-tarzı). Tüm star-roll'lar bitince görünür, star-roll sırasında gizli. İçine localize TMP koy.")]
+        public GameObject openPrompt;
 
         [Header("Chest 2D ikonu (ırka göre)")]
         public Sprite humanChest;
@@ -89,6 +106,9 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("Ses")]
         public AudioSource audioSource;
+        [Tooltip("Chest ekranı BG müziği CLIP'i (loop). Kod kendi AudioSource'unu kurar (ayrıca eklemene gerek yok). Girişte menü müziği pause, çıkışta resume.")]
+        public AudioClip bgMusic;
+        [Range(0f, 1f)] public float bgMusicVolume = 0.5f;   // BG müzik baz ses (× Music seviyesi)
         [Range(0f, 1f)] public float volume = 1f;
         public AudioClip tapUpgrade;     // tap → yıldız yükseldi
         public AudioClip tapNoUpgrade;   // tap → yükselmedi
@@ -108,6 +128,9 @@ namespace ForgeOfMagic.MainMenu
         System.Action _onDismiss;
         Vector3       _cardBaseScale = Vector3.one;
         Vector2       _chestBasePos;
+        int           _tapTotal;
+        Vector2[]     _tapBase;
+        AudioSource   _bgMusicSource;
 
         void Awake()
         {
@@ -117,6 +140,12 @@ namespace ForgeOfMagic.MainMenu
             if (cardHolder != null)  _cardBaseScale = cardHolder.localScale;
             if (chestShake == null) chestShake = chestRender != null ? chestRender.rectTransform : (chestIcon != null ? chestIcon.rectTransform : null);
             if (chestShake != null)  _chestBasePos = chestShake.anchoredPosition;
+            if (tapIndicators != null)
+            {
+                _tapBase = new Vector2[tapIndicators.Length];
+                for (int i = 0; i < tapIndicators.Length; i++)
+                    if (tapIndicators[i] != null) _tapBase[i] = tapIndicators[i].rectTransform.anchoredPosition;
+            }
             if (audioSource != null)
             {
                 audioSource.spatialBlend = 0f;
@@ -129,7 +158,7 @@ namespace ForgeOfMagic.MainMenu
         }
 
         void OnEnable()  { SetVisible(false); _phase = Phase.Hidden; HideRender(); }
-        void OnDisable() { if (_co != null) { StopCoroutine(_co); _co = null; } ClearChest(); }
+        void OnDisable() { if (_co != null) { StopCoroutine(_co); _co = null; } ClearChest(); ExitAudio(); }
 
         // Satın al = aç: server ChestOpenResult döndü → sekansı başlat. onDismiss = kapanınca (market gold/claimed tazele).
         public void Play(ChestOpenResult result, System.Action onDismiss = null)
@@ -137,8 +166,32 @@ namespace ForgeOfMagic.MainMenu
             if (result == null || !result.ok || !isActiveAndEnabled) return;
             _result    = result;
             _onDismiss = onDismiss;
+            EnterAudio();   // menü müziğini pause + chest BG müziğini çal
             if (_co != null) StopCoroutine(_co);
             _co = StartCoroutine(TapPhase());
+        }
+
+        // Girişte: menü müziğini pause + chest ekranı BG müziğini (loop) çal (Music seviyesine saygılı).
+        void EnterAudio()
+        {
+            FindFirstObjectByType<MainMenuManager>()?.PauseMusic();
+            if (bgMusic == null) return;
+            if (_bgMusicSource == null)
+            {
+                _bgMusicSource = gameObject.AddComponent<AudioSource>();
+                _bgMusicSource.clip        = bgMusic;
+                _bgMusicSource.loop        = true;
+                _bgMusicSource.playOnAwake = false;
+            }
+            _bgMusicSource.volume = bgMusicVolume * ForgeOfMagic.Core.AudioSettings.Music;
+            if (!_bgMusicSource.isPlaying) _bgMusicSource.Play();
+        }
+
+        // Çıkışta: chest BG müziğini durdur + menü müziğini resume.
+        void ExitAudio()
+        {
+            if (_bgMusicSource != null && _bgMusicSource.isPlaying) _bgMusicSource.Stop();
+            FindFirstObjectByType<MainMenuManager>()?.ResumeMusic();
         }
 
         // ── Faz 1: TAP ────────────────────────────────
@@ -146,6 +199,7 @@ namespace ForgeOfMagic.MainMenu
         {
             _tapIndex    = 0;
             _tapBusy     = false;
+            _tapTotal    = _result.tapResults.Length + 1;   // star-roll tap'leri + 1 ekstra açılış tap'i
             _currentStar = Mathf.Clamp(_result.startStar, 0, StarCount);
 
             // 3D chest spawn → Timeline oynar (Spawn→Idle); Idle penceresi loop'lanır. 3D rig yoksa 2D ikon fallback.
@@ -155,14 +209,18 @@ namespace ForgeOfMagic.MainMenu
                 if (has3D) chestIcon.enabled = false;
                 else { chestIcon.sprite = IconFor(_result.race); chestIcon.enabled = chestIcon.sprite != null; }
             }
-            if (tapButton != null) tapButton.gameObject.SetActive(true);   // tap fazı başında aç (open/reveal'da kapanır)
+            if (tapButton != null)     tapButton.gameObject.SetActive(true);       // tap fazında aç
+            if (dismissButton != null) dismissButton.gameObject.SetActive(false);  // dismiss açılış animasyonu bitene kadar kapalı
             if (chestShake != null) chestShake.anchoredPosition = _chestBasePos;
             ApplyStars(_currentStar);
+            SetupTapIndicators();
+            if (openPrompt != null) openPrompt.SetActive(false);
 
             ResetRevealVisuals();
             SetVisible(true);
             _phase = Phase.Tapping;
             if (has3D) StartCoroutine(IdleLoop());   // phase set edildikten SONRA başlat
+            StartCoroutine(TapBounceLoop());
 
             // Overlay fade-in + chest pop-in; sonrası oyuncunun tap'ini bekler.
             float t = 0f, dur = Mathf.Max(0.05f, popDuration);
@@ -179,28 +237,36 @@ namespace ForgeOfMagic.MainMenu
         void OnTap()
         {
             if (_phase != Phase.Tapping || _tapBusy || _result?.tapResults == null) return;
-            if (_tapIndex >= _result.tapResults.Length) return;
-            bool upgraded = _result.tapResults[_tapIndex];
+            if (_tapIndex >= _tapTotal) return;
+            bool isOpenTap = _tapIndex >= _result.tapResults.Length;   // star-roll'lardan sonraki tap = açılış
+            bool upgraded  = !isOpenTap && _result.tapResults[_tapIndex];
+            if (!isOpenTap) MarkTapUsed(_tapIndex);   // açılış tap'inin göstergesi yok
             _tapIndex++;
-            StartCoroutine(TapRoutine(upgraded, _tapIndex >= _result.tapResults.Length));
+            StartCoroutine(TapRoutine(upgraded, isOpenTap));
         }
 
-        IEnumerator TapRoutine(bool upgraded, bool isFinal)
+        IEnumerator TapRoutine(bool upgraded, bool isOpenTap)
         {
-            _tapBusy = true;
-            yield return Shake();
+            _tapBusy = true;   // cooldown: animasyon bitene kadar yeni tap yok
+            float started = Time.unscaledTime;
 
-            if (upgraded && _currentStar < StarCount)
+            if (!isOpenTap)
             {
-                int idx = _currentStar;   // dolacak yıldız
-                _currentStar++;
-                PlaySound(tapUpgrade);
-                yield return StarPop(idx);
+                bool doUpgrade = upgraded && _currentStar < StarCount;
+                int idx = _currentStar;   // dolacak yıldız (varsa)
+                if (doUpgrade) _currentStar++;
+                PlaySound(doUpgrade ? tapUpgrade : tapNoUpgrade);   // ses tap anında (patlamaya build-up)
+                yield return Shake();
+                float wait = Mathf.Max(0f, starHitDelay - shakeDuration), t = 0f;   // hit'i sesin patlamasına denk getir
+                while (t < wait) { t += Time.unscaledDeltaTime; yield return null; }
+                if (doUpgrade) yield return StarHit(idx);   // scale up/down hit — sesin patlamasında
+                while (Time.unscaledTime - started < tapCooldown) yield return null;   // tap başına min toplam süre → kalanı bekle
             }
-            else PlaySound(tapNoUpgrade);
+            else yield return Shake();   // açılış tap'i — sadece sarsıntı
 
             _tapBusy = false;
-            if (isFinal) _co = StartCoroutine(OpenPhase());   // son tap → tam açılış
+            if (!isOpenTap && _tapIndex >= _result.tapResults.Length) HideTapIndicators();   // son star-roll bitti → ? ve circle'lar kaybolsun ("Tap to open" gelir)
+            if (isOpenTap) _co = StartCoroutine(OpenPhase());   // ekstra açılış tap'i → tam açılış
         }
 
         IEnumerator Shake()
@@ -218,7 +284,7 @@ namespace ForgeOfMagic.MainMenu
             chestShake.anchoredPosition = _chestBasePos;
         }
 
-        IEnumerator StarPop(int idx)
+        IEnumerator StarHit(int idx)
         {
             if (starIcons == null || idx < 0 || idx >= starIcons.Length || starIcons[idx] == null) yield break;
             var img = starIcons[idx];
@@ -228,10 +294,68 @@ namespace ForgeOfMagic.MainMenu
             while (t < dur)
             {
                 t += Time.unscaledDeltaTime;
-                rt.localScale = Vector3.one * Mathf.LerpUnclamped(0.3f, 1f, OutBack(Mathf.Clamp01(t / dur)));
+                float s = 1f + (starHitScale - 1f) * Mathf.Sin(Mathf.Clamp01(t / dur) * Mathf.PI);   // 1 → tepe → 1 (hit punch)
+                rt.localScale = Vector3.one * s;
                 yield return null;
             }
             rt.localScale = Vector3.one;
+        }
+
+        // ── Tap göstergeleri (CR-tarzı) ───────────────
+        void SetupTapIndicators()
+        {
+            if (tapIndicators == null) return;
+            int count = _result.tapResults.Length;   // açılış tap'i (son) göstergesiz → sadece star-roll'lar kadar ?
+            for (int i = 0; i < tapIndicators.Length; i++)
+            {
+                if (tapIndicators[i] == null) continue;
+                bool show = i < count;
+                tapIndicators[i].gameObject.SetActive(show);
+                if (show)
+                {
+                    tapIndicators[i].sprite = tapAvailableSprite;
+                    // Sayıya göre x=0'da merkezle: 3 tap → -150/0/150, 5 tap → -300/-150/0/150/300. Y Inspector'daki gibi korunur.
+                    float y = (_tapBase != null && i < _tapBase.Length) ? _tapBase[i].y : tapIndicators[i].rectTransform.anchoredPosition.y;
+                    Vector2 pos = new Vector2((i - (count - 1) * 0.5f) * tapSpacing, y);
+                    tapIndicators[i].rectTransform.anchoredPosition = pos;
+                    if (_tapBase != null && i < _tapBase.Length) _tapBase[i] = pos;   // bounce bu merkezlenmiş konuma dönsün
+                }
+            }
+        }
+
+        void HideTapIndicators()
+        {
+            if (tapIndicators == null) return;
+            foreach (var t in tapIndicators) if (t != null) t.gameObject.SetActive(false);
+        }
+
+        void MarkTapUsed(int i)
+        {
+            if (tapIndicators == null || i < 0 || i >= tapIndicators.Length || tapIndicators[i] == null) return;
+            tapIndicators[i].sprite = tapUsedSprite;
+            if (_tapBase != null && i < _tapBase.Length) tapIndicators[i].rectTransform.anchoredPosition = _tapBase[i];   // bounce offset temizle
+        }
+
+        // Sıradaki göstergeyi tap beklenirken zıplatır (busy'ken base'de durur). Tap fazı bitince hepsi base'e döner.
+        IEnumerator TapBounceLoop()
+        {
+            while (_phase == Phase.Tapping)
+            {
+                int c = _tapIndex;
+                bool openReady = c >= _result.tapResults.Length;   // star-roll'lar bitti → açılış tap'i sırası
+                if (openPrompt != null) openPrompt.SetActive(openReady && !_tapBusy);   // "Tap to open" (animasyon yokken)
+                if (!openReady && tapIndicators != null && c < tapIndicators.Length
+                    && tapIndicators[c] != null && _tapBase != null && c < _tapBase.Length)
+                {
+                    float off = _tapBusy ? 0f : Mathf.Abs(Mathf.Sin(Time.unscaledTime * tapBounceSpeed)) * tapBounceHeight;
+                    tapIndicators[c].rectTransform.anchoredPosition = _tapBase[c] + new Vector2(0f, off);
+                }
+                yield return null;
+            }
+            if (openPrompt != null) openPrompt.SetActive(false);
+            if (tapIndicators != null && _tapBase != null)
+                for (int i = 0; i < tapIndicators.Length && i < _tapBase.Length; i++)
+                    if (tapIndicators[i] != null) tapIndicators[i].rectTransform.anchoredPosition = _tapBase[i];
         }
 
         // ── Faz 2: OPEN (Timeline açılışı) ────────────
@@ -279,6 +403,7 @@ namespace ForgeOfMagic.MainMenu
                 cardHolder.localScale = _cardBaseScale;
             }
             _phase = Phase.Revealed;
+            if (dismissButton != null) dismissButton.gameObject.SetActive(true);   // açılış+reveal bitti → dismiss aktif (tam ekran)
             _co = null;
         }
 
@@ -289,6 +414,7 @@ namespace ForgeOfMagic.MainMenu
             if (_co != null) { StopCoroutine(_co); _co = null; }
             HideRender();
             ClearChest();
+            ExitAudio();   // chest BG müziğini durdur + menü müziğini resume
             StartCoroutine(DismissRoutine());
         }
 

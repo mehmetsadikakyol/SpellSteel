@@ -228,6 +228,10 @@ namespace ForgeOfMagic.MainMenu
             if (_musicSource != null) _musicSource.volume = menuMusicVolume * ForgeOfMagic.Core.AudioSettings.Music;
         }
 
+        // Geçici ekranlar (ör. chest açılışı) kendi BG müziğini çalarken menü müziğini durdurabilsin diye.
+        public void PauseMusic()  { if (_musicSource != null && _musicSource.isPlaying) _musicSource.Pause(); }
+        public void ResumeMusic() { if (_musicSource != null) _musicSource.UnPause(); }
+
         void OnDestroy()
         {
             ForgeOfMagic.Core.AudioSettings.Changed -= ApplyMenuMusicVolume;   // sahne yıkılınca aboneliği bırak
