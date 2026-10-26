@@ -32,6 +32,15 @@ namespace ForgeOfMagic.MainMenu
         public Sprite natureChest;
         public Sprite infernoChest;
 
+        [Header("Race badge (opsiyonel — chest'in ırkını gösterir; market kartlarıyla aynı sprite'lar)")]
+        public Image  raceBadge;
+        public Sprite towerRace;
+        public Sprite undeadRace;
+        public Sprite infernoRace;
+        public Sprite chaosRace;
+        public Sprite natureRace;
+        public Sprite humanRace;
+
         LuckChest _chest;
         public LuckChest Chest => _chest;
 
@@ -45,6 +54,7 @@ namespace ForgeOfMagic.MainMenu
             }
             if (priceText) priceText.text = chest.price.ToString();
             ApplyStars(chest.startStar);
+            ApplyRace(chest.race);
             ApplyClaimed(chest.opened);
 
             if (openButton)
@@ -68,6 +78,24 @@ namespace ForgeOfMagic.MainMenu
             if (chestIcon != null && grayscaleMaterial != null)
                 chestIcon.material = opened ? grayscaleMaterial : null;
             if (claimedOverlay) claimedOverlay.SetActive(opened);
+        }
+
+        // Irk badge: chest'in ırkına göre sprite. Bilinmeyen / 'none' ırk → badge gizli. (MarketCardView ile aynı.)
+        void ApplyRace(string race)
+        {
+            if (raceBadge == null) return;
+            var sprite = (race ?? "").ToLowerInvariant() switch
+            {
+                "tower"   => towerRace,
+                "undead"  => undeadRace,
+                "inferno" => infernoRace,
+                "chaos"   => chaosRace,
+                "nature"  => natureRace,
+                "human"   => humanRace,
+                _         => null,
+            };
+            raceBadge.sprite  = sprite;
+            raceBadge.enabled = sprite != null;
         }
 
         void ApplyStars(int star)
