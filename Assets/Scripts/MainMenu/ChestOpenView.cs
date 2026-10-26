@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Playables;
 using ForgeOfMagic.Cards;
 using ForgeOfMagic.Board;    // CardView
 using ForgeOfMagic.Network;  // ChestOpenResult
@@ -10,11 +11,12 @@ namespace ForgeOfMagic.MainMenu
 {
     // Tam-ekran luck-chest açılış sekansı. Server açılışı ÖNCEDEN karar verir (ChestOpenResult: tapResults + finalStar + card);
     // bu view sadece oynatır. 3 faz:
-    //   1) TAP   — büyük 2D chest ikonu + yıldız sırası (startStar dolu). Oyuncu chest'e tap atar (hak = tapResults.Length).
-    //              Her tap tapResults[i]'yi uygular: true → yıldız +1 (pop + upgrade sesi), false → "olmadı" sesi. Sonuç belli,
-    //              heyecan oynatımda. (2D ikon kullanılır → prefab'ın playOnAwake-burst doğasına takılmadan kapalı chest gösterilir.)
-    //   2) OPEN  — ırkın 3D prefab'ı chestAnchor'a spawn edilir → playOnAwake patlaması oynar. Ayrı perspektif kamera
-    //              (chestCamera) prefab'ı RenderTexture'a çizer, chestRender RawImage'ta büyük gösterilir. openDuration sonra temizlenir.
+    //   1) TAP   — ırkın 3D prefab'ı spawn edilip IDLE'da gösterilir (PlayableDirector Timeline'ı 0'da duraklatılır → kapak
+    //              kapalı, Explosion timeline-gated kapalı; Loot/Activation ambient partikülleri döner = idle). Ayrı perspektif
+    //              kamera (chestCamera) prefab'ı RenderTexture'a çizer, chestRender RawImage'ta gösterilir. Oyuncu chest'e tap atar
+    //              (hak = tapResults.Length): true → yıldız +1 (pop+ses), false → "olmadı" sesi. Sonuç belli, heyecan oynatımda.
+    //              (3D rig bağlı değilse büyük 2D ikon fallback gösterilir.)
+    //   2) OPEN  — son tap'te director.Play() → Timeline açılışı (kapak + Explosion patlaması). Chest reveal boyunca açık kalır.
     //   3) REVEAL — kart overshoot pop-in (CardView) + rarity'ye göre ödül sesi. Boşluğa tıkla → kapat (onDismiss → market tazele).
     //
     // GÖRÜNÜRLÜK: MarketRewardView ile aynı — SetActive DEĞİL, CanvasGroup (GameObject hep aktif → coroutine sorunsuz).
@@ -35,10 +37,11 @@ namespace ForgeOfMagic.MainMenu
         public CanvasGroup canvasGroup;
         public Button       dismissButton;   // reveal sonrası tıkla-kapat (tam-ekran şeffaf buton önerilir)
 
-        [Header("Tap fazı — 2D chest + yıldız")]
+        [Header("Tap fazı — chest + yıldız")]
         public Button          tapButton;     // chest'in üstündeki buton; tap fazında yıldızı yükseltir
-        public Image           chestIcon;     // büyük 2D chest görseli (ırka göre)
-        public RectTransform   chestShake;    // tap'te sarsılan kök (boşsa chestIcon.rectTransform)
+        [Tooltip("Sadece FALLBACK — 3D rig (prefab+kamera) bağlıysa kullanılmaz; 3D yoksa büyük 2D ikon gösterilir.")]
+        public Image           chestIcon;     // 2D chest görseli (ırka göre) — 3D rig yoksa fallback
+        public RectTransform   chestShake;    // tap'te sarsılan kök (boşsa chestRender → yoksa chestIcon rect'i)
         public float           shakeDuration = 0.22f;
         public float           shakeMagnitude = 14f;
 
@@ -58,9 +61,14 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("Open fazı — 3D chest (RenderTexture)")]
         public RawImage  chestRender;    // chestCamera'nın RenderTexture'ını gösterir
-        public Camera    chestCamera;    // perspektif; sadece chestAnchor Layer'ını culler; başta enabled kapalı
+        public Camera    chestCamera;    // perspektif; sadece chestAnchor Layer'ını culler; GameObject'i kod aç/kapatır (idle+açılışta açık)
         public Transform chestAnchor;    // prefab'ın spawn edileceği nokta (kameranın önü, dedicated Layer)
-        public float     openDuration = 2.2f;
+        [Tooltip("Chest'in Y rotasyonu (derece) — öne baksın diye spawn'da kök transform'a uygulanır (animasyon bunu ezmez). ChestAnchor rotation'ını 0 bırak.")]
+        public float     chestYRotation = 180f;
+        [Tooltip("Idle loop penceresi (Timeline saniye; 6 chest aynı Lootbox_Chest timeline'ı). Spawn→Idle oynar, idle burada döner; son tap'te Open'a geçer.")]
+        public float     idleLoopStart = 2.2f;
+        public float     idleLoopEnd   = 3.6f;
+        public float     openDuration  = 3.5f;   // idleLoopEnd'ten Timeline sonuna kadar açılış süresi (Open ~5.9'da biter)
 
         [Header("Open fazı — 3D chest prefab (ırka göre)")]
         public GameObject humanChestPrefab;
@@ -103,7 +111,7 @@ namespace ForgeOfMagic.MainMenu
             if (dismissButton != null) dismissButton.onClick.AddListener(Dismiss);
             if (tapButton != null)     tapButton.onClick.AddListener(OnTap);
             if (cardHolder != null)  _cardBaseScale = cardHolder.localScale;
-            if (chestShake == null && chestIcon != null) chestShake = chestIcon.rectTransform;
+            if (chestShake == null) chestShake = chestRender != null ? chestRender.rectTransform : (chestIcon != null ? chestIcon.rectTransform : null);
             if (chestShake != null)  _chestBasePos = chestShake.anchoredPosition;
             if (audioSource != null)
             {
@@ -136,10 +144,12 @@ namespace ForgeOfMagic.MainMenu
             _tapBusy     = false;
             _currentStar = Mathf.Clamp(_result.startStar, 0, StarCount);
 
+            // 3D chest spawn → Timeline oynar (Spawn→Idle); Idle penceresi loop'lanır. 3D rig yoksa 2D ikon fallback.
+            bool has3D = SpawnChest();
             if (chestIcon != null)
             {
-                chestIcon.sprite  = IconFor(_result.race);
-                chestIcon.enabled = chestIcon.sprite != null;
+                if (has3D) chestIcon.enabled = false;
+                else { chestIcon.sprite = IconFor(_result.race); chestIcon.enabled = chestIcon.sprite != null; }
             }
             if (tapButton != null) tapButton.gameObject.SetActive(true);   // tap fazı başında aç (open/reveal'da kapanır)
             if (chestShake != null) chestShake.anchoredPosition = _chestBasePos;
@@ -148,6 +158,7 @@ namespace ForgeOfMagic.MainMenu
             ResetRevealVisuals();
             SetVisible(true);
             _phase = Phase.Tapping;
+            if (has3D) StartCoroutine(IdleLoop());   // phase set edildikten SONRA başlat
 
             // Overlay fade-in + chest pop-in; sonrası oyuncunun tap'ini bekler.
             float t = 0f, dur = Mathf.Max(0.05f, popDuration);
@@ -165,11 +176,12 @@ namespace ForgeOfMagic.MainMenu
         {
             if (_phase != Phase.Tapping || _tapBusy || _result?.tapResults == null) return;
             if (_tapIndex >= _result.tapResults.Length) return;
-            StartCoroutine(TapRoutine(_result.tapResults[_tapIndex]));
+            bool upgraded = _result.tapResults[_tapIndex];
             _tapIndex++;
+            StartCoroutine(TapRoutine(upgraded, _tapIndex >= _result.tapResults.Length));
         }
 
-        IEnumerator TapRoutine(bool upgraded)
+        IEnumerator TapRoutine(bool upgraded, bool isFinal)
         {
             _tapBusy = true;
             yield return Shake();
@@ -184,8 +196,7 @@ namespace ForgeOfMagic.MainMenu
             else PlaySound(tapNoUpgrade);
 
             _tapBusy = false;
-            if (_tapIndex >= _result.tapResults.Length)   // son tap → aç
-                _co = StartCoroutine(OpenPhase());
+            if (isFinal) _co = StartCoroutine(OpenPhase());   // son tap → tam açılış
         }
 
         IEnumerator Shake()
@@ -219,31 +230,23 @@ namespace ForgeOfMagic.MainMenu
             rt.localScale = Vector3.one;
         }
 
-        // ── Faz 2: OPEN (3D burst) ────────────────────
+        // ── Faz 2: OPEN (Timeline açılışı) ────────────
+        // Tap fazında spawn edilmiş chest'in Timeline'ını baştan oynatır → kapak + patlama. Chest reveal boyunca
+        // açık kalır (temizlenmez; kart onun önünde pop'lar). Dismiss'te temizlenir.
         IEnumerator OpenPhase()
         {
             _phase = Phase.Opening;
             PlaySound(chestOpenSound);
-            if (chestIcon != null) chestIcon.enabled = false;              // tap fazı 2D görselini kapat
             if (tapButton != null) tapButton.gameObject.SetActive(false);  // reveal'da dismiss'i engellemesin
 
-            var prefab = PrefabFor(_result.race);
-            if (prefab != null && chestCamera != null && chestRender != null && chestAnchor != null)
+            // Idle'dan Open'a atla: director zaten oynuyor → idleLoopEnd'ten ileri Open çalar (kapak açılır + Explosion + loot).
+            if (_director != null)
             {
-                ClearChest();
-                _chest = Instantiate(prefab, chestAnchor);
-                _chest.transform.localPosition = Vector3.zero;
-                _chest.transform.localRotation = Quaternion.identity;
-                SetLayerRecursively(_chest, chestAnchor.gameObject.layer);
-                chestCamera.gameObject.SetActive(true);
-                chestRender.gameObject.SetActive(true);
-
+                _director.time = idleLoopEnd;
                 float t = 0f;
                 while (t < openDuration) { t += Time.unscaledDeltaTime; yield return null; }
-
-                HideRender();
-                ClearChest();
             }
+            else if (chestIcon != null) chestIcon.enabled = false;   // 2D fallback: ikonu kapat
 
             _co = StartCoroutine(RevealPhase());
         }
@@ -298,10 +301,41 @@ namespace ForgeOfMagic.MainMenu
         }
 
         // ── 3D chest instance yönetimi ────────────────
-        GameObject _chest;
+        GameObject       _chest;
+        PlayableDirector _director;
+
+        // Irkın 3D prefab'ını chestAnchor'a spawn eder, Timeline'ı baştan oynatır (Spawn→Idle), kamera+RawImage'ı açar.
+        // Idle, IdleLoop() ile idleLoopStart..idleLoopEnd arasında döner; OpenPhase idleLoopEnd'e atlayıp Open'a geçer.
+        // Tek instance → respawn yok (director oynadığı için 2-mesh/2-chest oluşmaz). 3D rig eksikse false (2D ikon fallback).
+        bool SpawnChest()
+        {
+            var prefab = PrefabFor(_result.race);
+            if (prefab == null || chestCamera == null || chestRender == null || chestAnchor == null) return false;
+            ClearChest();
+            _chest = Instantiate(prefab, chestAnchor);
+            _chest.transform.localPosition = Vector3.zero;
+            _chest.transform.localRotation = Quaternion.Euler(0f, chestYRotation, 0f);   // öne baksın (anchor'a değil koda bağlı → deterministik)
+            SetLayerRecursively(_chest, chestAnchor.gameObject.layer);
+            _director = _chest.GetComponentInChildren<PlayableDirector>(true);
+            if (_director != null) { _director.enabled = true; _director.time = 0; _director.Play(); }
+            chestCamera.gameObject.SetActive(true);
+            chestRender.gameObject.SetActive(true);
+            return true;
+        }
+
+        // Idle animasyonunu loop'la: director idleLoopEnd'i geçince idleLoopStart'a sar (tap fazı boyunca).
+        IEnumerator IdleLoop()
+        {
+            while (_phase == Phase.Tapping)
+            {
+                if (_director != null && _director.time >= idleLoopEnd) _director.time = idleLoopStart;
+                yield return null;
+            }
+        }
 
         void ClearChest()
         {
+            _director = null;
             if (_chest != null) { Destroy(_chest); _chest = null; }
         }
 
