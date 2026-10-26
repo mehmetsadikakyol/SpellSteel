@@ -258,6 +258,7 @@ namespace ForgeOfMagic.MainMenu
         // ── Faz 3: REVEAL (kart) ──────────────────────
         IEnumerator RevealPhase()
         {
+            if (cardHolder != null) cardHolder.gameObject.SetActive(true);   // kartı şimdi göster (pop-in)
             if (cardView != null && _result.card != null)
             {
                 cardView.Setup(_result.card, 0);   // art'ı kendi kanonik yolundan yükler (DeviceProfile.CardArtUrl)
@@ -378,7 +379,7 @@ namespace ForgeOfMagic.MainMenu
         // Reveal kartını (küçük) ve yıldız ölçeklerini sıfır-durumdan başlat (stale görsel/ölçek kalmasın).
         void ResetRevealVisuals()
         {
-            if (cardHolder != null) cardHolder.localScale = _cardBaseScale * 0.3f;
+            if (cardHolder != null) { cardHolder.localScale = _cardBaseScale * 0.3f; cardHolder.gameObject.SetActive(false); }   // kart reveal'a kadar gizli
             if (starIcons != null)
                 foreach (var s in starIcons) if (s != null) s.rectTransform.localScale = Vector3.one;
         }
