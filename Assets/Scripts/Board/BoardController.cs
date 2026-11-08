@@ -978,6 +978,11 @@ namespace ForgeOfMagic.Board
             }
             if (ordered.Count == 0) yield break;
 
+            // Render (z) sırası ArrangeCards ile AYNI kuraldan gelsin (layout.reverseZOrder): slide sadece
+            // pozisyonu kaydırır, overlap sırası (board=soldaki üstte) bozulmasın diye burada da uygula.
+            for (int i = 0; i < ordered.Count; i++)
+                ordered[i].SetSiblingIndex(layout.SiblingIndexFor(i, ordered.Count));
+
             Vector2[] targets = layout.CalculatePositions(ordered.Count);
             var fromPos = ordered.ConvertAll(rt => rt != null ? rt.anchoredPosition : Vector2.zero);
 

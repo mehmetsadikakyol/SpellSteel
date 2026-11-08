@@ -21,6 +21,11 @@ namespace ForgeOfMagic.Board
         [Header("Card scale")]
         public bool scaleCards = false;      // el kartları için TRUE (board/opponent için false → klasik davranış)
 
+        // Overlap'te hangi kart üstte çizilir. El = FALSE → sağdaki üstte (mana sol-üstte okunur kalır).
+        // Board = TRUE → soldaki üstte (her birimin SAĞ tarafı: HP + durum ikonları overlap'te görünür kalır).
+        [Header("Z-order")]
+        public bool reverseZOrder = false;
+
         // Mobil override: useMobileLayout=TRUE ise iOS/Android'de Awake'te yukarıdaki 4 değer bunlarla değiştirilir
         // (üstteki Layout değerleri = editor/desktop). Değiştirmek yerine üstüne yazdığımız için tüm okuyucular
         // (spacing, CardScaleFor, uçuşlar) otomatik mobil değeri kullanır.
@@ -36,6 +41,9 @@ namespace ForgeOfMagic.Board
         // Uçuş animasyonları için taban ölçek: kartın kendi native genişliğine göre (sizeDelta'ya dokunmadan).
         public float CardScaleFor(RectTransform rt)
             => (scaleCards && rt != null && rt.rect.width > 0f) ? cardWidth / rt.rect.width : 1f;
+
+        // Overlap z-order kuralı tek yer: i = soldan-sağa pozisyon indexi, n = toplam. Yüksek sibling index üstte.
+        public int SiblingIndexFor(int i, int n) => reverseZOrder ? n - 1 - i : i;
 
         void Awake()
         {
@@ -94,8 +102,8 @@ namespace ForgeOfMagic.Board
 
                 rt.anchoredPosition = new Vector2(startX + i * (cardWidth + spacing), -cardHeight / 2f + yOffset);
 
-                // Sağdaki kart üstte olsun (mana sol üstte okunabilir kalsın)
-                cards[i].transform.SetSiblingIndex(i);
+                // Overlap z-order: reverseZOrder'a göre (el=sağdaki üstte, board=soldaki üstte).
+                cards[i].transform.SetSiblingIndex(SiblingIndexFor(i, n));
             }
         }
 
