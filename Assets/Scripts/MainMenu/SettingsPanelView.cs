@@ -5,6 +5,7 @@ using TMPro;
 // UnityEngine.AudioSettings ile çakışmayı önlemek için alias (ikisi de 'AudioSettings' adında).
 using AudioSettings = ForgeOfMagic.Core.AudioSettings;
 using DisplaySettings = ForgeOfMagic.Core.DisplaySettings;
+using GameplaySettings = ForgeOfMagic.Core.GameplaySettings;
 
 namespace ForgeOfMagic.MainMenu
 {
@@ -44,6 +45,10 @@ namespace ForgeOfMagic.MainMenu
         [Tooltip("TMP Dropdown: 30 FPS / 60 FPS. Seçenekler koddan dolar (DisplaySettings.FpsOptions).")]
         public TMP_Dropdown fpsDropdown;
 
+        [Header("Auto End Turn (hamle kalmayınca turu otomatik bitir — checkbox, varsayılan KAPALI)")]
+        [Tooltip("UI Toggle. Açıkken: oynanacak hamle kalmayınca 3-2-1 geri sayımıyla tur otomatik biter. Kapalıyken: oyuncu turu elle bitirir.")]
+        public Toggle autoEndTurnToggle;
+
         bool _wiring;   // slider/dropdown'ı koddan set ederken onValueChanged geri-tetiklemesini yok say
 
         void OnEnable()
@@ -68,6 +73,13 @@ namespace ForgeOfMagic.MainMenu
 
             InitDisplayMode();
             InitFps();
+
+            if (autoEndTurnToggle != null)
+            {
+                autoEndTurnToggle.onValueChanged.RemoveListener(OnAutoEndTurnChanged);
+                autoEndTurnToggle.isOn = GameplaySettings.AutoEndTurn;
+                autoEndTurnToggle.onValueChanged.AddListener(OnAutoEndTurnChanged);
+            }
 
             _wiring = false;
             UpdateLabels();
@@ -133,6 +145,12 @@ namespace ForgeOfMagic.MainMenu
             if (_wiring) return;
             if (index >= 0 && index < DisplaySettings.FpsOptions.Length)
                 DisplaySettings.TargetFps = DisplaySettings.FpsOptions[index];
+        }
+
+        void OnAutoEndTurnChanged(bool on)
+        {
+            if (_wiring) return;
+            GameplaySettings.AutoEndTurn = on;
         }
 
         void OnMusicChanged(float v)

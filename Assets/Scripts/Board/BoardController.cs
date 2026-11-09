@@ -2005,8 +2005,9 @@ namespace ForgeOfMagic.Board
             if (autoTurn != _autoEndTurn) { _autoEndTurn = autoTurn; _movedThisTurn = false; _autoEndArmed = false; CancelAutoEndTurn(); }
             else if (!autoPlayerTurn) CancelAutoEndTurn();
             // Kur: hamle yapıldı + hamle kalmadı + henüz kurulmadı → tek-seferlik geri sayım.
+            // Ayar kapalıysa (varsayılan) hiç kurulmaz: oyuncu turu elle bitirir, geri sayım/oto-geçiş yok.
             // Tutorial'da KURMA: turu kullanıcı elle bitirir (senaryo adımı), idle sayaç araya girmemeli.
-            if (nothingLeftToPlay && _movedThisTurn && !_autoEndArmed && !_gameOverPanelShown && !GameManager.TutorialMode)
+            if (GameplaySettings.AutoEndTurn && nothingLeftToPlay && _movedThisTurn && !_autoEndArmed && !_gameOverPanelShown && !GameManager.TutorialMode)
             {
                 _autoEndArmed = true;
                 _autoEndCo = StartCoroutine(AutoEndTurnCountdown());
