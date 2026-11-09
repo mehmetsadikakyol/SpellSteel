@@ -90,6 +90,9 @@ namespace ForgeOfMagic.MainMenu
         public Button          renameButton;     // username altına koyulan düğme
         public GameObject      renameCostGroup;  // gold ikon + tutar — SADECE ücretli durumda göster (ücretsiz hak bitince)
         public TextMeshProUGUI renameCostText;   // "100"
+
+        [Header("Logout (ana menüden taşındı — sadece kendi profilinde)")]
+        public Button          logoutButton;     // giriş yapan kullanıcıyı çıkışa götürür (MainMenuManager.OnLogoutClicked)
         public RenamePanelView renamePanel;      // tıklayınca açılan input popup'ı
 
         [Header("Başka oyuncu profili (leaderboard'dan — opsiyonel; SADECE target kopyasında bağla)")]
@@ -125,6 +128,9 @@ namespace ForgeOfMagic.MainMenu
             // Başka oyuncunun profilinde rename yok; close + backdrop ile kapanır.
             if (renameButton) renameButton.gameObject.SetActive(!IsTarget);
             if (renameButton && !IsTarget) { renameButton.onClick.RemoveListener(OpenRename); renameButton.onClick.AddListener(OpenRename); }
+            // Logout sadece kendi profilinde (başka oyuncunun profilinde anlamsız).
+            if (logoutButton) logoutButton.gameObject.SetActive(!IsTarget);
+            if (logoutButton && !IsTarget) { logoutButton.onClick.RemoveListener(OnLogout); logoutButton.onClick.AddListener(OnLogout); }
             if (closeButton)     { closeButton.onClick.RemoveListener(CloseOverlay);     closeButton.onClick.AddListener(CloseOverlay); }
             if (overlayBackdrop) { overlayBackdrop.onClick.RemoveListener(CloseOverlay); overlayBackdrop.onClick.AddListener(CloseOverlay); }
 
@@ -169,6 +175,9 @@ namespace ForgeOfMagic.MainMenu
             if (overlayRoot) overlayRoot.SetActive(false);
             else gameObject.SetActive(false);
         }
+
+        // Logout: mevcut, test edilmiş akış (PlayerSession.Logout + auth ekranı). ShowAuthPanel profil panelini de kapatır.
+        void OnLogout() => FindFirstObjectByType<MainMenuManager>()?.OnLogoutClicked();
 
         // Kendi profilin: enable'da GET /profile. (Başka oyuncu akışı OpenForUser → prefetch → ShowPrefetched kullanır.)
         void Fetch()

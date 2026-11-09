@@ -2,6 +2,7 @@ using System.Collections;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 using ForgeOfMagic.Core;
 using ForgeOfMagic.Network;
@@ -29,7 +30,8 @@ namespace ForgeOfMagic.MainMenu
 
         [Header("UI")]
         public TMPro.TextMeshProUGUI usernameText;
-        public TMPro.TextMeshProUGUI logoutButtonText;   // giriş yapıldıysa "Logout", guest ise "Login" yazar
+        [FormerlySerializedAs("logoutButtonText")]
+        public TMPro.TextMeshProUGUI authSlotText;   // ana menü auth/profile slotu: giriş yapıldıysa "Profile", guest ise "Login" yazar
 
         [Header("Hesap gerektiren butonlar (guest ise pasif)")]
         public Button decksButton;    // guest'in destesi/koleksiyonu yok
@@ -120,6 +122,7 @@ namespace ForgeOfMagic.MainMenu
             loadingPanel?.SetActive(false);
             authPanel?.SetActive(true);
             mainMenuPanel?.SetActive(false);
+            profilePanel?.SetActive(false);   // profilden logout → panel auth'un üstünde kalmasın
             if (PlayerInfoBar.Instance) PlayerInfoBar.Instance.gameObject.SetActive(false);   // login ekranında bar gizli
             ScheduleMenuReady();   // ilk gerçek ekran (auth) → sayfa loading-screen'i kalkabilir
             PlayMenuMusic();       // ilk açılış login/register'da da müzik başlasın; menüye geçince zaten çalıyorsa restart YOK
@@ -138,20 +141,20 @@ namespace ForgeOfMagic.MainMenu
                 FitOneLine(usernameText);   // uzun isim 2. satıra düşmesin, otomatik küçülsün
             }
 
-            // Buton etiketi: giriş yapan kullanıcı → "Logout"; misafir (token yok) → "Login".
-            var btnText = logoutButtonText;
+            // Slot etiketi: giriş yapan kullanıcı → "Profile" (profili açar; Logout içeride); misafir (token yok) → "Login".
+            var btnText = authSlotText;
             if (btnText == null && mainMenuPanel != null)
             {
-                // Inspector'da wire edilmemişse otomatik bul: mainMenuPanel içinde metni "Logout"/"Login" olan TMP.
+                // Inspector'da wire edilmemişse otomatik bul: mainMenuPanel içinde metni "Profile"/"Login" olan TMP.
                 foreach (var t in mainMenuPanel.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
                 {
                     var s = t.text.Trim();
-                    if (s == "Logout" || s == "Login" || s == ForgeOfMagic.Core.Loc.T("Logout") || s == ForgeOfMagic.Core.Loc.T("Login")) { btnText = t; break; }
+                    if (s == "Profile" || s == "Login" || s == ForgeOfMagic.Core.Loc.T("Profile") || s == ForgeOfMagic.Core.Loc.T("Login")) { btnText = t; break; }
                 }
             }
             bool loggedIn = session != null && session.IsLoggedIn;
             if (btnText != null)
-                btnText.text = loggedIn ? ForgeOfMagic.Core.Loc.T("Logout") : ForgeOfMagic.Core.Loc.T("Login");
+                btnText.text = loggedIn ? ForgeOfMagic.Core.Loc.T("Profile") : ForgeOfMagic.Core.Loc.T("Login");
 
             // Hesap gerektiren butonlar: misafirken pasif (destesi/koleksiyonu yok).
             if (decksButton)  decksButton.interactable  = loggedIn;
@@ -268,6 +271,14 @@ namespace ForgeOfMagic.MainMenu
         public void OnCreditsClicked()
         {
             // TODO: Credits paneli
+        }
+
+        // Ana menü auth/profile slotu (eski Logout düğmesinin yeri). Giriş yapıldıysa profili açar (Logout içeride);
+        // misafirse eski Login akışına gider (auth paneli). Slot butonunun onClick'ini BUNA bağla.
+        public void OnProfileOrAuthClicked()
+        {
+            if (PlayerSession.Instance?.IsLoggedIn == true) OpenProfilePanel();
+            else OnLogoutClicked();
         }
 
         // Main menu profileOpen düğmesi → profil paneli (OnEnable'da /profile çeker). "Back" → CloseProfilePanel.
