@@ -692,7 +692,9 @@ namespace ForgeOfMagic.Board
 
         void AddIconTooltip(GameObject iconGO, string label)
         {
-            // Tooltip container (gizli, hover'da açılır)
+            // Tooltip container (gizli, hover'da açılır). "Her zaman üstte" davranışı TooltipHover.Show'da override
+            // Canvas ile sağlanır — tooltip AKTİF + RectTransform hazırken kurulur (SetSelected ile aynı kanıtlı desen;
+            // pasif/RectTransform'suz GO'ya canvas eklenince sorting override sessizce uygulanmıyordu).
             var tipGO = new GameObject("Tooltip");
             tipGO.transform.SetParent(iconGO.transform, false);
             tipGO.SetActive(false);

@@ -19,6 +19,7 @@ namespace ForgeOfMagic.Board
 
         RectTransform _rt;
         Canvas        _canvas;
+        Canvas        _tipCanvas;   // tooltip'in kendi override Canvas'ı (ilk Show'da kurulur)
         bool          _shown;
         float         _hideAt;
 
@@ -54,7 +55,26 @@ namespace ForgeOfMagic.Board
             return RectTransformUtility.RectangleContainsScreenPoint(_rt, screenPos, cam);
         }
 
-        void Show() { if (tooltip != null) tooltip.SetActive(true);  _shown = true; }
+        void Show()
+        {
+            if (tooltip != null)
+            {
+                tooltip.SetActive(true);
+                // Her zaman ÜSTTE: yer minyonları sibling-index (reverseZOrder, soldaki üstte) ile katmanlanıyor →
+                // tooltip aksi halde komşu minyonların ALTINDA kalıyor. Override Canvas'ı BURADA kuruyoruz: tooltip
+                // artık aktif ve RectTransform'u hazır (SetActive sonrası) — SetSelected'ın çalışan deseniyle birebir.
+                // Pasif / RectTransform'suz GO'ya canvas eklendiğinde sorting override uygulanmıyordu (asıl bug buydu).
+                // sortingOrder 300 = seçili/saldıran minyonun 200'ünün de üstü. Raycaster YOK (tooltip raycastTarget=false).
+                if (_tipCanvas == null)
+                {
+                    _tipCanvas = tooltip.GetComponent<Canvas>();
+                    if (_tipCanvas == null) _tipCanvas = tooltip.AddComponent<Canvas>();
+                }
+                _tipCanvas.overrideSorting = true;
+                _tipCanvas.sortingOrder    = 300;
+            }
+            _shown = true;
+        }
 
         void Hide()
         {
