@@ -218,14 +218,14 @@ namespace ForgeOfMagic.MainMenu
 
             if (p.favoriteCard != null)
             {
-                if (favoriteCardNameText) favoriteCardNameText.text = p.favoriteCard.name ?? "";
+                if (favoriteCardNameText) favoriteCardNameText.text = Loc.T(p.favoriteCard.name ?? "");
                 if (favoriteCardImage && !string.IsNullOrEmpty(p.favoriteCard.imageUrl))
                     ImageLoader.Instance?.LoadImage(p.favoriteCard.imageUrl, favoriteCardImage);
             }
 
             if (p.favoriteRace != null)
             {
-                if (favoriteRaceNameText) favoriteRaceNameText.text = p.favoriteRace.name ?? "";
+                if (favoriteRaceNameText) favoriteRaceNameText.text = Loc.T(p.favoriteRace.name ?? "");
                 var badge = RaceBadgeFor(p.favoriteRace.race);
                 if (favoriteRaceImage && badge) favoriteRaceImage.sprite = badge;
             }
