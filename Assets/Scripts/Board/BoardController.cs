@@ -1451,10 +1451,10 @@ namespace ForgeOfMagic.Board
             yield return new WaitForSeconds(wait);
         }
 
-        IEnumerator DelayedShake(float delay, string rarity)
+        IEnumerator DelayedShake(float delay, string rarity, RectTransform focus = null)
         {
             yield return new WaitForSeconds(delay);
-            ShakeForRarity(rarity);
+            ShakeForRarity(rarity, focus);
         }
 
         // Sacrifice sesi — player kendi feda edince (SacrificeButtonView) VEYA opponent feda edince (Refresh, aşağıda) çalınır.
@@ -1463,13 +1463,13 @@ namespace ForgeOfMagic.Board
             if (audioSource != null && sacrificeClip != null) audioSource.PlayOneShot(sacrificeClip);
         }
 
-        void PlayCardPlaceSound(CardData card, bool shake = true)
+        void PlayCardPlaceSound(CardData card, bool shake = true, RectTransform focus = null)
         {
             if (card == null) return;
             bool isEpic = card.rarity == "legendary" || card.rarity == "mythic";
             var clip = isEpic ? cardPlayEpicClip : cardPlayNormalClip;
             if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
-            if (isEpic && shake) StartCoroutine(DelayedShake(0.3f, card.rarity));
+            if (isEpic && shake) StartCoroutine(DelayedShake(0.3f, card.rarity, focus));
         }
 
         // Epic (legendary/mythic) kart sahaya inince ekranı anında salla (gecikmesiz).
@@ -1477,12 +1477,16 @@ namespace ForgeOfMagic.Board
         void ShakeIfEpic(CardData card) => ShakeIfEpicRarity(card?.rarity);
 
         // Rarity string'ine göre epik shake — shadow minyonda kart gizli ama event rarity gönderir.
-        void ShakeIfEpicRarity(string rarity) => ShakeForRarity(rarity);
+        void ShakeIfEpicRarity(string rarity, RectTransform focus = null) => ShakeForRarity(rarity, focus);
 
         // Rarity → shake şiddeti (TEK yer). Legendary = epik; Mythic = 1.8× şiddet (daha kuvvetli).
-        void ShakeForRarity(string rarity)
+        void ShakeForRarity(string rarity, RectTransform focus = null)
         {
-            if (rarity == "mythic")         ForgeOfMagic.Effects.CameraShake.Instance?.ShakeMythic();
+            if (rarity == "mythic")
+            {
+                ForgeOfMagic.Effects.CameraShake.Instance?.ShakeMythic();
+                ForgeOfMagic.Effects.PowerUpVignette.Instance?.Play(focus);   // mythic: shake + oynanan unit'e oturan altın power-up vignette
+            }
             else if (rarity == "legendary") ForgeOfMagic.Effects.CameraShake.Instance?.ShakeEpic();
         }
 
@@ -2661,7 +2665,7 @@ namespace ForgeOfMagic.Board
             var flyGO   = canvas != null ? Instantiate(cardPrefab, canvas.transform) : null;
             if (flyGO == null) { gm.PlaySelectedCard(); yield break; }
 
-            PlayCardPlaceSound(card);
+            PlayCardPlaceSound(card, focus: flyGO.transform as RectTransform);   // mythic power-up glow uçan kartı takip etsin
             flyGO.transform.SetAsLastSibling();
             var flyView = flyGO.GetComponent<CardView>();
             if (flyView != null)
