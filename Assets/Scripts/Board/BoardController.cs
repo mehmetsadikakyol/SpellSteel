@@ -1100,17 +1100,7 @@ namespace ForgeOfMagic.Board
             {
                 ShowDirgeBadges(snap);
                 yield return new WaitForSeconds(0.85f);
-                // Dirge hero'ya çarptıysa badge SONRASI hero HP'sini yansıt (anim→stat kuralı). Bu yol (player'ın kendi
-                // saldırısı) board minyonlarını refresh ediyor ama hero'ları DEĞİL → dirge-on-hero kaçıyordu: minion
-                // statları güncelleniyordu ama hero HP rakip saldırana kadar eski kalıyordu. Her iki hero için simetrik.
-                // Dirge hero'ya HASAR (DirgeEvents) VEYA HEAL (DirgeHeals — ör. Forest Wisp "restore health to hero") verdiyse
-                // badge SONRASI hero HP'sini uygula. Heal'ler ayrı dizide olduğu için sadece DirgeEvents'e bakmak heal'i kaçırıyordu.
-                bool dirgeHitPlayerHero   = (snap.DirgeEvents?.Exists(de => de.TargetId == "player_hero")   ?? false)
-                                         || (snap.DirgeHeals?.Exists(de => de.TargetId == "player_hero")    ?? false);
-                bool dirgeHitOpponentHero = (snap.DirgeEvents?.Exists(de => de.TargetId == "opponent_hero") ?? false)
-                                         || (snap.DirgeHeals?.Exists(de => de.TargetId == "opponent_hero")  ?? false);
-                if (playerHeroView   != null && dirgeHitPlayerHero)   playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
-                if (opponentHeroView != null && dirgeHitOpponentHero) opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
+                ApplyDirgeHeroHp(snap);   // dirge hero'ya çarptıysa badge SONRASI HP'yi uygula (anim→stat) — tek-sahiplik helper
             }
 
             if (snap.DirgeSummons?.Count > 0) PlaySummonSound();
@@ -1204,7 +1194,7 @@ namespace ForgeOfMagic.Board
                 if (mv != null) { mv.ShowDamage(val); mv.FlashGlow(SaberPreset.SpellDamage); SpawnVfx(heroPowerDamageVfx, mv.VfxAnchor); }
                 yield return new WaitForSeconds(BadgeAnimDuration);   // badge → SONRA ölüm/HP düşüşü (spell/opponent ile aynı: 1.38s)
                 // Dirge hasar badge'leri — hero power dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi.
-                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); ApplyDirgeHeroHp(snap); }
                 bool died = snap.Opponent.Board == null || !snap.Opponent.Board.Exists(m => m.InstanceId == tgtMinion);
                 if (died)
                 {
@@ -3341,7 +3331,7 @@ namespace ForgeOfMagic.Board
                 ShowWarcryDamageBadges(snap.WarcryDamage, opponentHeroView);
                 yield return new WaitForSeconds(0.5f);
                 // Warcry bir dirge'li minyon öldürdüyse dirge diğer minyonlara hasar verdi → badge göster.
-                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); }
+                if (snap.DirgeEvents?.Count > 0 || snap.DirgeStatChanges?.Count > 0 || snap.DirgeHeals?.Count > 0) { ShowDirgeBadges(snap); yield return new WaitForSeconds(0.85f); ApplyDirgeHeroHp(snap); }
                 yield return StartCoroutine(SlideBoardToNewPositions(opponentBoardZone, opponentBoardLayout, snap.Opponent.Board));
                 RefreshOpponentBoardStatsOnly(snap);   // hayatta kalan hedefin HP'si (recreate yok)
             }
@@ -5261,6 +5251,22 @@ namespace ForgeOfMagic.Board
             ShowDirgeBadges(snap.DirgeEvents);
             ShowDirgeStatBadges(snap.DirgeStatChanges);
             ShowDirgeHeals(snap.DirgeHeals);
+        }
+
+        // Dirge bir hero'ya HASAR (DirgeEvents) veya HEAL (DirgeHeals — ör. Forest Wisp) verdiyse, badge gösterildikten
+        // SONRA o hero'nun HP'sini snapshot değerine uygular (anim→stat kuralı). ShowDirgeBadges yalnız badge gösterir;
+        // HP'yi call-site uygular → bu helper o uygulamanın TEK sahibi. Eskiden her oyuncu-aksiyonu yolu bunu ayrı/eksik
+        // yapıyordu: saldırı/büyü yolları uyguluyordu ama hero-power + minyon-warcry yolları player hero'yu KAÇIRIYORDU
+        // (dirge -N badge çıkıp HP düşmüyordu — ör. hero power'la öldürülen Black Dragon'un all_enemies dirge'i).
+        // Oyuncu aksiyonu = atomik snapshot → snap.*.Health finaldir, erken-zıplama yok. Değişmeyen hero'ya Refresh no-op.
+        void ApplyDirgeHeroHp(GameSnapshot snap)
+        {
+            bool hitPlayer   = (snap.DirgeEvents?.Exists(de => de.TargetId == "player_hero")   ?? false)
+                            || (snap.DirgeHeals?.Exists(de => de.TargetId == "player_hero")    ?? false);
+            bool hitOpponent = (snap.DirgeEvents?.Exists(de => de.TargetId == "opponent_hero") ?? false)
+                            || (snap.DirgeHeals?.Exists(de => de.TargetId == "opponent_hero")  ?? false);
+            if (playerHeroView   != null && hitPlayer)   playerHeroView.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+            if (opponentHeroView != null && hitOpponent) opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
         }
 
         // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
