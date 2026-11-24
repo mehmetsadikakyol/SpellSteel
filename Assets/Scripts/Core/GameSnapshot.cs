@@ -83,6 +83,9 @@ namespace ForgeOfMagic.Core
         // Dirge tetiklendikten sonra player hero HP/Armor — badge animasyonu biter bitmez uygulanır
         public int             PlayerHealthAfterDirge      { get; set; }
         public int             PlayerArmorAfterDirge       { get; set; }
+        // Dirge RAKİP hero'ya çarptıysa (kendi dirge'li minyonum bu saldırıda ölünce) — opponent hero HP/Armor post-dirge
+        public int             OpponentHealthAfterDirge    { get; set; }
+        public int             OpponentArmorAfterDirge     { get; set; }
         // Bu saldırının dirge'i sonucunda summon edilen minyonlar
         public List<BoardMinion> AttackDirgeSummons        { get; set; }
         public List<string>      AttackAegisAbsorbedIds    { get; set; }

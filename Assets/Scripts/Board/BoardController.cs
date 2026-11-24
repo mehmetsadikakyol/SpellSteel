@@ -4312,12 +4312,22 @@ namespace ForgeOfMagic.Board
                     {
                         ShowDirgeBadges(atkDirgeEvents);
                         yield return new WaitForSeconds(0.85f);
-                        // Badge animasyonu bitti — dirge player hero'ya çarptıysa HP'yi hemen yansıt (ölüm dahil)
-                        bool dirgeHitPlayerHero = false;
+                        // Badge animasyonu bitti — dirge HER İKİ hero'ya da çarpmış olabilir (combat'ta iki taraf da ölür):
+                        // player hero (rakip dirge'li minyonu öldü → onun dirge'i bana) + opponent hero (benim dirge'li
+                        // minyonum öldü → all_enemies dirge'i rakip hero'ya). İkisini de per-attack *HealthAfterDirge ile
+                        // HEMEN yansıt (final snap DEĞİL → çoklu-saldırı/lifesteal turunda bu saldırının değeri). Eskiden
+                        // sadece player hero vardı → kendi dirge'li minyonum (ör. Black Dragon) rakip saldırısında ölünce
+                        // rakip hero'nun -N badge'i çıkıp HP'si sonraki tura (ben oynayana) kadar düşmüyordu.
+                        bool dirgeHitPlayerHero = false, dirgeHitOpponentHero = false;
                         foreach (var de in atkDirgeEvents)
-                            if (de.TargetId == "player_hero") { dirgeHitPlayerHero = true; break; }
+                        {
+                            if (de.TargetId == "player_hero")   dirgeHitPlayerHero   = true;
+                            if (de.TargetId == "opponent_hero") dirgeHitOpponentHero = true;
+                        }
                         if (playerHeroView != null && dirgeHitPlayerHero)
                             playerHeroView.Refresh(snap.Player.Hero, attackEvents[i].PlayerHealthAfterDirge, attackEvents[i].PlayerArmorAfterDirge);
+                        if (opponentHeroView != null && dirgeHitOpponentHero)
+                            opponentHeroView.Refresh(snap.Opponent.Hero, attackEvents[i].OpponentHealthAfterDirge, attackEvents[i].OpponentArmorAfterDirge);
                         // Dirge'den ölen minyonları kaldır
                         var dirgDeadOpp    = attackEvents[i].AttackDirgeDeadOpponentIds ?? new List<string>();
                         var dirgDeadPlayer = attackEvents[i].AttackDirgeDeadPlayerIds   ?? new List<string>();
@@ -4384,18 +4394,22 @@ namespace ForgeOfMagic.Board
             }
 
             // ── Attack-tetiklemeli dirge HEAL (owner ekranı) ──
-            // Per-attack yolu (AttackDirgeEvents) yalnız dirge DAMAGE taşır; heal top-level snap.DirgeHeals'te.
-            // Minion-section'daki ShowDirgeBadges(snap) saf-attack'ta (minionEvents boş) çalışmaz → owner, KENDİ
-            // hero'sunu iyileştiren dirge'i ('player_hero') hiç görmezdi (badge/ses/değer yok). Burada render et:
-            // badge+ses+glow ShowDirgeHeals'te; HP'yi badge SONRASI uygula (anim-önce-stat).
-            // Guard: SADECE saf-attack (minion/spell/hero-power YOK) → yukarıdaki üç ShowDirgeBadges(snap)
-            // branch'i çalışmadı demektir; çift-render olmaz. PvP'de aksiyonlar ayrı snapshot → zaten ayrık.
+            // Per-attack yolu (AttackDirgeEvents) yalnız dirge DAMAGE taşır; heal'ler (hero VEYA minyon) top-level
+            // snap.DirgeHeals'te. Minion-section'daki ShowDirgeBadges(snap) saf-attack'ta (minionEvents boş) çalışmaz →
+            // owner'ın dirge heal'i (ör. Archangel all_friendly_heal → dost minyonlar, ya da Forest Wisp → kendi hero'su)
+            // hiç görünmezdi. Burada render et: badge+ses+glow ShowDirgeHeals'te; HP'yi badge SONRASI uygula (anim-önce-stat)
+            // — hero HP burada, minyon HP aşağıdaki board Refresh'te (4421). Bu blok saldırı döngüsü BİTTİKTEN sonra →
+            // snap.*.Health final (iki hero da güvenli). Guard: SADECE saf-attack → yukarıdaki ShowDirgeBadges(snap)
+            // branch'leri çalışmadı → çift-render yok. PvP'de aksiyonlar ayrı snapshot → zaten ayrık.
             if (attackEvents.Count > 0 && minionEvents.Count == 0 && spellEvents.Count == 0 && heroPowerEvents.Count == 0
-                && snap.DirgeHeals != null && snap.DirgeHeals.Exists(h => h.TargetId == "player_hero"))
+                && snap.DirgeHeals != null && snap.DirgeHeals.Count > 0)
             {
                 ShowDirgeHeals(snap.DirgeHeals);
                 yield return new WaitForSeconds(0.85f);
-                playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+                if (snap.DirgeHeals.Exists(h => h.TargetId == "player_hero"))
+                    playerHeroView?.Refresh(snap.Player.Hero, snap.Player.Health, snap.Player.Armor);
+                if (snap.DirgeHeals.Exists(h => h.TargetId == "opponent_hero"))
+                    opponentHeroView?.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
             }
 
             // ── 4+5. Board'ları güncelle (tüm ölümler per-attack zaten işlendi) ─
@@ -5269,22 +5283,38 @@ namespace ForgeOfMagic.Board
             if (opponentHeroView != null && hitOpponent) opponentHeroView.Refresh(snap.Opponent.Hero, snap.Opponent.Health, snap.Opponent.Armor);
         }
 
-        // Dirge target:hero heal → ilgili hero'ya heal badge (ör. Forest Wisp: "Restore 3 health to your hero").
-        // Damage alanı heal miktarını taşır (server dirgeHeals). Bu SADECE badge; HP'yi eager path'lerde Refresh,
-        // deferred player-action path'lerinde (SlideRefreshBoth Faz B) badge SONRASI call-site uygular.
+        // Dirge heal badge: hero'ya (ör. Forest Wisp "Restore 3 health to your hero") VEYA minyonlara (ör. Archangel
+        // dirge all_friendly_heal "Restore N health to all friendly units" → targetId = instanceId). Damage alanı heal
+        // miktarını taşır (server dirgeHeals). Bu SADECE badge; HP'yi board/hero Refresh'i badge SONRASI uygular.
         void ShowDirgeHeals(List<DirgeEvent> heals)
         {
             if (heals == null || heals.Count == 0) return;
+            bool any = false;
             foreach (var h in heals)
             {
-                HeroView target = h.TargetId == "player_hero" ? playerHeroView
-                                : h.TargetId == "opponent_hero" ? opponentHeroView
-                                : null;
-                if (target == null) continue;
-                target.ShowHeal(h.Damage);
-                target.FlashGlow(SaberPreset.SpellRegen);   // diğer heal'lerle tutarlı yeşil glow (eksikti)
-                if (audioSource != null && spellHealClip != null) audioSource.PlayOneShot(spellHealClip);   // heal sesi (eksikti)
+                if (h.TargetId == "player_hero" || h.TargetId == "opponent_hero")
+                {
+                    HeroView hero = h.TargetId == "player_hero" ? playerHeroView : opponentHeroView;
+                    if (hero == null) continue;
+                    hero.ShowHeal(h.Damage);
+                    hero.FlashGlow(SaberPreset.SpellRegen);   // yeşil heal glow (diğer heal'lerle tutarlı)
+                    any = true;
+                }
+                else   // minyon heal'i: targetId = instanceId → iki board'da da ara (dirge damage badge'iyle aynı tarama)
+                {
+                    foreach (Transform child in playerBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && mv.MinionId == h.TargetId) { mv.ShowHeal(h.Damage); mv.FlashGlow(SaberPreset.SpellRegen); any = true; break; }
+                    }
+                    foreach (Transform child in opponentBoardZone)
+                    {
+                        var mv = child.GetComponent<MinionView>();
+                        if (mv != null && mv.MinionId == h.TargetId) { mv.ShowHeal(h.Damage); mv.FlashGlow(SaberPreset.SpellRegen); any = true; break; }
+                    }
+                }
             }
+            if (any && audioSource != null && spellHealClip != null) audioSource.PlayOneShot(spellHealClip);   // tek sefer (çoklu minyon heal'inde ses spam'i yok)
         }
 
         // Dirge all_friendly buff → etkilenen dost minyonlara "+N" atak badge'i (warcry buff badge'iyle aynı makine: ShowStatChange).

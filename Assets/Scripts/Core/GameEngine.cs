@@ -688,6 +688,8 @@ namespace ForgeOfMagic.Core
                 List<string>     perAttackAegisAbsorbed      = null;
                 int              perAttackPlayerHealthAfterDirge = 0;
                 int              perAttackPlayerArmorAfterDirge  = 0;
+                int              perAttackOpponentHealthAfterDirge = 0;
+                int              perAttackOpponentArmorAfterDirge  = 0;
                 _aegisAbsorbedIds.Clear();
                 if (bestTarget != null)
                 {
@@ -717,6 +719,9 @@ namespace ForgeOfMagic.Core
                     // Player HP/Armor after dirge — captured immediately so badge animation can apply it
                     int playerHealthAfterDirge = _player.Health;
                     int playerArmorAfterDirge  = _player.Armor;
+                    // Opponent (CPU) hero HP/Armor after dirge — my own dirge minion dying to this attack hits opp hero
+                    int opponentHealthAfterDirge = _opponent.Health;
+                    int opponentArmorAfterDirge  = _opponent.Armor;
                     // Per-attack dirge dead: dead after dirge minus those already dead from combat
                     var atkDirgeDeadPlayer   = _player.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadPlayer.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
                     var atkDirgeDeadOpponent = _opponent.Board.FindAll(m => m.Health <= 0 && !atkCombatDeadOpponent.Contains(m.InstanceId)).ConvertAll(m => m.InstanceId);
@@ -733,6 +738,8 @@ namespace ForgeOfMagic.Core
                     perAttackAegisAbsorbed            = _aegisAbsorbedIds.Count > 0 ? new List<string>(_aegisAbsorbedIds) : null;
                     perAttackPlayerHealthAfterDirge   = playerHealthAfterDirge;
                     perAttackPlayerArmorAfterDirge    = playerArmorAfterDirge;
+                    perAttackOpponentHealthAfterDirge = opponentHealthAfterDirge;
+                    perAttackOpponentArmorAfterDirge  = opponentArmorAfterDirge;
                 }
                 else
                 {
@@ -764,6 +771,8 @@ namespace ForgeOfMagic.Core
                     AttackAegisAbsorbedIds      = perAttackAegisAbsorbed,
                     PlayerHealthAfterDirge      = perAttackPlayerHealthAfterDirge,
                     PlayerArmorAfterDirge       = perAttackPlayerArmorAfterDirge,
+                    OpponentHealthAfterDirge    = perAttackOpponentHealthAfterDirge,
+                    OpponentArmorAfterDirge     = perAttackOpponentArmorAfterDirge,
                 });
                 Log($"[OppTurn] Event recorded: {minion.Card.name}({minion.InstanceId}) → {targetId} | OpponentBoard after=[{string.Join(", ", _opponent.Board.Select(m => m.Card.name + "(" + m.InstanceId + ")"))}]");
 
@@ -1579,6 +1588,16 @@ namespace ForgeOfMagic.Core
                         foreach (var m in boost) m.Attack += val;
                         Log($"[Dirge] {dying.Card.name} ({friendlySide}): all_friendly +{val} ATK → [{string.Join(", ", boost.Select(m => m.Card.name))}]");
                         _log.Add($"Dirge: {dying.Card.name} gave all friendly units +{val} Attack.");
+                        break;
+                    }
+                    case "all_friendly_heal":
+                    {
+                        // Dost tüm (yaşayan) minyonları base_health'e kadar iyileştir (server ile aynı; yerel motor state mirror'ı).
+                        // Heal badge'i yerel motorda yok (all_friendly'nin attack badge'i de yok) — tutorial heal-dirge kartı kullanmıyor.
+                        var healed = friendly.Board.FindAll(m => m.Health > 0);
+                        foreach (var m in healed) { int actual = Math.Min(val, m.Card.base_health - m.Health); if (actual > 0) HealMinion(m, actual); }
+                        Log($"[Dirge] {dying.Card.name} ({friendlySide}): all_friendly_heal +{val} HP → [{string.Join(", ", healed.Select(m => m.Card.name))}]");
+                        _log.Add($"Dirge: {dying.Card.name} restored {val} health to all friendly units.");
                         break;
                     }
                 }
