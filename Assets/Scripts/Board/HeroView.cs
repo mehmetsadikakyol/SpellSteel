@@ -177,8 +177,8 @@ namespace ForgeOfMagic.Board
 
         public void SetupHeroPower(HeroPower hp, bool interactable)
         {
-            if (heroPowerNameText)     heroPowerNameText.text  = hp?.name        ?? "";
-            if (heroPowerDescText)     heroPowerDescText.text  = hp?.description ?? "";
+            if (heroPowerNameText)     heroPowerNameText.text  = ForgeOfMagic.Core.Loc.T(hp?.name        ?? "");
+            if (heroPowerDescText)     heroPowerDescText.text  = ForgeOfMagic.Core.Loc.T(hp?.description ?? "");
             if (heroPowerTooltipPanel) heroPowerTooltipPanel.SetActive(false);
 
             if (heroPowerButton != null)

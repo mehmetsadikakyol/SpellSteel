@@ -57,7 +57,7 @@ namespace ForgeOfMagic.MainMenu
         public void Setup(MarketCard card, Action<MarketCard> onBuy, Action<MarketCard> onPreview)
         {
             _card = card;
-            if (nameText)  nameText.text  = card.name;
+            if (nameText)  nameText.text  = ForgeOfMagic.Core.Loc.T(card.name);
             // Ücretsiz slot (price 0 — ilk slot) "0" yerine "FREE" gösterir.
             if (priceText)
             {

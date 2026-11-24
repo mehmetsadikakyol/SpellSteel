@@ -52,10 +52,10 @@ namespace ForgeOfMagic.MainMenu
         public void Setup(DeckCardData card, string badge, bool dimmed, Action<DeckCardData> onClick,
                           string actionLabel = "", Action<DeckCardData> onPreview = null, bool owned = true)
         {
-            if (buttonLabel) buttonLabel.text = actionLabel;
+            if (buttonLabel) buttonLabel.text = ForgeOfMagic.Core.Loc.T(actionLabel);
             _card = card;
 
-            if (nameText) nameText.text = card.name;
+            if (nameText) nameText.text = ForgeOfMagic.Core.Loc.T(card.name);
             if (manaText) manaText.text = card.mana_cost.ToString();
 
             bool minion = card.CardType == CardType.Minion;

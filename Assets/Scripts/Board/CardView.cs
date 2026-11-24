@@ -92,9 +92,9 @@ namespace ForgeOfMagic.Board
                 nameText.enableAutoSizing = true;
                 nameText.fontSizeMin      = 9;
                 nameText.fontSizeMax      = 16;
-                nameText.text             = card.name;
+                nameText.text             = Loc.T(card.name);
             }
-            if (descText)     descText.text     = card.description ?? "";
+            if (descText)     descText.text     = Loc.T(card.description ?? "");
             ApplyStat(manaCostText, card.mana_cost, card.base_mana_cost);
 
             if (attackText) attackText.gameObject.SetActive(card.CardType == CardType.Minion);

@@ -446,7 +446,7 @@ namespace ForgeOfMagic.MainMenu
         void UpdateTitle()
         {
             if (titleText)
-                titleText.text = $"{_deck.name}  {DeckTotal()}/{DECK_SIZE}";
+                titleText.text = $"{ForgeOfMagic.Core.Loc.T(_deck.name)}  {DeckTotal()}/{DECK_SIZE}";
             RefreshSelectedSlotTint();
         }
 

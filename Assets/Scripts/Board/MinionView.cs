@@ -598,7 +598,8 @@ namespace ForgeOfMagic.Board
             string d = null;
             if (CardSpecificKeywords.Contains(type)) d = CardAbilityEffect(type);   // kart-spesifik
             if (string.IsNullOrEmpty(d))             d = AbilityDesc(type);          // fallback: genel açıklama
-            return string.IsNullOrEmpty(d) ? label : $"<b>{label}:</b> {d}";
+            string loc = Loc.T(label);   // keyword etiketi + açıklaması aktif dile çevrilir (tabloda yoksa İngilizce kalır)
+            return string.IsNullOrEmpty(d) ? loc : $"<b>{loc}:</b> {Loc.T(d)}";
         }
 
         // Minyon kartındaki verilen tipteki ability'nin kart-spesifik effect metni. Yoksa null.
