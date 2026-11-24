@@ -68,8 +68,8 @@ namespace ForgeOfMagic.Tutorial
         public void ShowDialogue(string speaker, string body, AudioClip voice, bool tapToContinue, Action onNext)
         {
             if (dialoguePanel) dialoguePanel.SetActive(true);
-            if (speakerText) speakerText.text = speaker ?? "";
-            if (bodyText)    bodyText.text    = body ?? "";
+            if (speakerText) speakerText.text = ForgeOfMagic.Core.Loc.T(speaker ?? "");
+            if (bodyText)    bodyText.text    = ForgeOfMagic.Core.Loc.T(body ?? "");
             if (nextButton)  nextButton.gameObject.SetActive(tapToContinue);
             _onNext = onNext;
 

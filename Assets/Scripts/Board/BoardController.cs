@@ -2244,10 +2244,10 @@ namespace ForgeOfMagic.Board
                 ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
                     ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
                     : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? snap.Player.Hero?.name))
-                : TutorialPlayerNameOr(snap.Player.Hero?.name);
+                : ForgeOfMagic.Core.Loc.T(TutorialPlayerNameOr(snap.Player.Hero?.name));
             string opponentName = ForgeOfMagic.Network.NetworkGameManager.IsActive
                 ? ForgeOfMagic.Network.NetworkGameManager.OpponentDisplayName
-                : snap.Opponent.Hero?.name;
+                : ForgeOfMagic.Core.Loc.T(snap.Opponent.Hero?.name);
 
             // Rakip animasyonu oynayacaksa (ya da kuyrukta animasyon varsa) player hero HP'sini
             // anında uygulama — animasyon PlayerHealthBeforeOpponentTurn'den başlatıp sürükler.
@@ -2763,7 +2763,7 @@ namespace ForgeOfMagic.Board
                     ? (!string.IsNullOrEmpty(ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName)
                         ? ForgeOfMagic.Network.NetworkGameManager.PlayerDisplayName
                         : (ForgeOfMagic.Core.PlayerSession.Instance?.Username ?? spellSnap.Player.Hero?.name))
-                    : TutorialPlayerNameOr(spellSnap.Player.Hero?.name);
+                    : ForgeOfMagic.Core.Loc.T(TutorialPlayerNameOr(spellSnap.Player.Hero?.name));
                 playerHeroView?.Refresh(spellSnap.Player.Hero, spellSnap.Player.Health, spellSnap.Player.Armor, pName);
                 // Rakip hero HP — player hero ile SİMETRİK: hasar/AoE büyüsü rakip hero'ya vurduysa (ör. Goblin Ambush:
                 // all_enemies_and_hero) badge SONRASI burada uygula. Ana Refresh'te deferOppHp (+_pendingSpellAnimation)
