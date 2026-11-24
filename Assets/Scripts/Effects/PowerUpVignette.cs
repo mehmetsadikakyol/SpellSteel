@@ -13,12 +13,18 @@ namespace ForgeOfMagic.Effects
     {
         public static PowerUpVignette Instance { get; private set; }
 
+        public enum GlowBlend { Normal, Additive }   // Normal = yumuşak alfa; Additive = daha canlı/parlak
+
         [Header("Tepe alfalar (0..1)")]
         public float dimAlpha      = 0.5f;    // tüm ekranı karartan düz siyah katman
         public float vignetteAlpha = 0.85f;   // kenarları karartan radial vignette
-        public float glowAlpha     = 0.8f;    // merkezdeki altın parıltı
+        public float glowAlpha     = 0.8f;    // merkezdeki parıltı
         public float flashAlpha    = 0.4f;    // ilk ani parlama
-        public float glowSizeFactor = 1.5f;   // glow çapı ≈ bu × ekran yüksekliği
+
+        [Header("Glow ince ayar")]
+        public Color     glowColor     = new Color(1f, 0.85f, 0.45f, 1f);   // parıltı rengi (sıcak altın)
+        public GlowBlend glowBlend     = GlowBlend.Normal;                  // Additive = daha parlak power-up
+        public float     glowSizeFactor = 1.5f;                             // glow çapı ≈ bu × ekran yüksekliği
 
         [Header("Süreler (sn)")]
         public float riseTime = 0.12f;
@@ -32,6 +38,7 @@ namespace ForgeOfMagic.Effects
         RectTransform _focus;
         Vector2 _lastGlow;
         bool _haveGlow;
+        Material _additiveMat;
         static Sprite _white;
 
         void Awake()
@@ -46,10 +53,11 @@ namespace ForgeOfMagic.Effects
         // Çalışırken tekrar gelirse baştan oynatır (zararsız).
         public void Play(RectTransform focus = null)
         {
-            if (_root == null) return;
+            if (_root == null) Build();   // sahne değişiminde kök overlay yok olduysa yeniden kur
             _focus = focus;
             _haveGlow = false;
             _root.SetActive(true);
+            _glow.material = glowBlend == GlowBlend.Additive ? AdditiveMaterial() : null;   // null → default UI (Normal)
             if (_co != null) StopCoroutine(_co);
             _co = StartCoroutine(Run());
         }
@@ -70,7 +78,7 @@ namespace ForgeOfMagic.Effects
                 SetA(_vignette, vignetteAlpha * eased);
                 UpdateGlowTransform();   // glow her frame oynanan unit'i (ya da son konumunu) takip eder
                 float pulse = 1f + 0.12f * Mathf.Sin(t * 18f);   // tutma fazında parıltı hafif nabız atar
-                SetA(_glow, glowAlpha * eased * pulse);
+                _glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, Mathf.Clamp01(glowAlpha * eased * pulse));
                 float flash = t < rise ? t / rise : Mathf.Max(0f, 1f - (t - rise) / (rise * 1.5f));
                 SetA(_flash, flashAlpha * flash);
                 yield return null;
@@ -103,10 +111,22 @@ namespace ForgeOfMagic.Effects
             return RectTransformUtility.WorldToScreenPoint(cam, rt.position);
         }
 
+        // Additive glow material'ı (Resources'taki custom UI shader'dan). Yüklenemezse null → Play Normal'e düşer.
+        Material AdditiveMaterial()
+        {
+            if (_additiveMat == null)
+            {
+                var sh = Resources.Load<Shader>("ForgeOfMagicUIAdditive");
+                if (sh != null) _additiveMat = new Material(sh);
+            }
+            return _additiveMat;
+        }
+
         void Build()
         {
             _root = new GameObject("PowerUpOverlay");
-            _root.transform.SetParent(transform, false);
+            // Sahne KÖKÜNDE bırak (başka Canvas'ın ALTINA parent'lanmasın): nested canvas'ta Unity renderMode + sortingOrder'ı
+            // yok sayar ve ekran-pikseli konumlandırma bozulur (glow hep merkeze düşer). Kök overlay her wiring'de doğru çalışır.
             var canvas = _root.AddComponent<Canvas>();
             canvas.renderMode  = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 32000;   // HUD dahil her şeyin üstünde
@@ -159,9 +179,9 @@ namespace ForgeOfMagic.Effects
         static Sprite VignetteSprite() =>
             RadialSprite(256, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 1f), 0.30f, 1.0f, 1.6f);
 
-        // Merkezi parlak sıcak altın, dışa doğru şeffaflaşan parıltı.
+        // Beyaz alfa-maskesi (merkez opak → kenar şeffaf); renk Image.color (glowColor) ile verilir → Inspector'dan ayarlanır.
         static Sprite GlowSprite() =>
-            RadialSprite(256, new Color(1f, 0.92f, 0.6f, 1f), new Color(1f, 0.7f, 0.25f, 0f), 0f, 0.62f, 1.5f);
+            RadialSprite(256, new Color(1f, 1f, 1f, 1f), new Color(1f, 1f, 1f, 0f), 0f, 0.62f, 1.5f);
 
         // Merkezden normalize uzaklık inner..outer arası t'ye maplenir (power ile eğrilir); renk+alfa center→edge lerp.
         static Sprite RadialSprite(int size, Color center, Color edge, float inner, float outer, float power)

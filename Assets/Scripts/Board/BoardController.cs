@@ -3232,11 +3232,11 @@ namespace ForgeOfMagic.Board
             float     descriptionAreaOffset = 50f;
             Vector3   endWorld       = boardRT.TransformPoint(new Vector3(targetLocal.x, targetLocal.y - descriptionAreaOffset, 0f));
 
-            PlayCardPlaceSound(snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null);
-
             // Flying card: canvas'a bağlı, kart görünümünde
             var flyGO   = Instantiate(cardPrefab, canvas.transform);
             flyGO.transform.SetAsLastSibling();
+            PlayCardPlaceSound(snap.Player.Board.Count > 0 ? snap.Player.Board[snap.Player.Board.Count - 1]?.Card : null,
+                               focus: flyGO.transform as RectTransform);   // glow uçan kartı takip etsin
             var flyView = flyGO.GetComponent<CardView>();
             if (flyView != null)
             {
